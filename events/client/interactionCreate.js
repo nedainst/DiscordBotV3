@@ -23,7 +23,7 @@ const GAME_PREFIXES = ['game_hub', 'ttt_', 'bj_', 'slot_', 'rps_', 'trivia_', 'g
  */
 function attachAckGuard(interaction) {
   let timer = null;
-  let isAcking = false;
+  let ackPromise = null;
 
   const originalReply = interaction.reply.bind(interaction);
   const originalDeferReply = interaction.deferReply.bind(interaction);
@@ -38,12 +38,10 @@ function attachAckGuard(interaction) {
     }
   };
 
-  // 1. Wrap reply: jika sudah di-defer (oleh watchdog atau manual), alihkan ke editReply
+  // 1. Wrap reply: jika sudah di-defer (oleh watchdog atau manual), alihkan ke editReply (0ms Promise gate)
   interaction.reply = async function (options) {
     cancelWatchdog();
-    while (isAcking) {
-      await new Promise((r) => setTimeout(r, 25));
-    }
+    if (ackPromise) await ackPromise;
     if (this.deferred && !this.replied) {
       return this.editReply(options);
     }
@@ -53,9 +51,7 @@ function attachAckGuard(interaction) {
   // 2. Wrap deferReply: jika sudah di-defer, no-op untuk mencegah DiscordAPIError[40060]
   interaction.deferReply = async function (options) {
     cancelWatchdog();
-    while (isAcking) {
-      await new Promise((r) => setTimeout(r, 25));
-    }
+    if (ackPromise) await ackPromise;
     if (this.deferred || this.replied) {
       return;
     }
@@ -66,9 +62,7 @@ function attachAckGuard(interaction) {
   if (originalUpdate) {
     interaction.update = async function (options) {
       cancelWatchdog();
-      while (isAcking) {
-        await new Promise((r) => setTimeout(r, 25));
-      }
+      if (ackPromise) await ackPromise;
       if (this.deferred && !this.replied) {
         return this.editReply(options);
       }
@@ -80,9 +74,7 @@ function attachAckGuard(interaction) {
   if (originalDeferUpdate) {
     interaction.deferUpdate = async function (options) {
       cancelWatchdog();
-      while (isAcking) {
-        await new Promise((r) => setTimeout(r, 25));
-      }
+      if (ackPromise) await ackPromise;
       if (this.deferred || this.replied) {
         return;
       }
@@ -99,31 +91,31 @@ function attachAckGuard(interaction) {
   }
 
   // 6. Pasang Timer Watchdog pada 2.200 ms (2.2 detik)
-  // Menjaga margin keamanan 800ms sebelum batas keras 3.0 detik Discord API
-  timer = setTimeout(async () => {
-    if (!interaction.replied && !interaction.deferred && !isAcking) {
-      isAcking = true;
-      try {
-        const isComponent = interaction.isButton() || interaction.isAnySelectMenu();
-        const shouldBeEphemeral =
-          interaction.ephemeral ||
-          isComponent ||
-          interaction.command?.ephemeral === true;
+  timer = setTimeout(() => {
+    if (!interaction.replied && !interaction.deferred && !ackPromise) {
+      ackPromise = (async () => {
+        try {
+          const isComponent = interaction.isButton() || interaction.isAnySelectMenu();
+          const shouldBeEphemeral =
+            interaction.ephemeral ||
+            isComponent ||
+            interaction.command?.ephemeral === true;
 
-        await originalDeferReply({
-          flags: shouldBeEphemeral ? MessageFlags.Ephemeral : undefined,
-        });
+          await originalDeferReply({
+            flags: shouldBeEphemeral ? MessageFlags.Ephemeral : undefined,
+          });
 
-        const identifier = interaction.commandName || interaction.customId || 'unknown';
-        console.warn(
-          `[ACK WATCHDOG] Auto-deferred interaksi '${identifier}' (>2.2s query/AI/async processing). ` +
-          `Batas waktu respons berhasil diperpanjang hingga 15 menit.`
-        );
-      } catch (err) {
-        // Abaikan jika interaksi sudah di-ACK atau koneksi terputus
-      } finally {
-        isAcking = false;
-      }
+          const identifier = interaction.commandName || interaction.customId || 'unknown';
+          console.warn(
+            `[ACK WATCHDOG] Auto-deferred interaksi '${identifier}' (>2.2s query/AI/async processing). ` +
+            `Batas waktu respons berhasil diperpanjang hingga 15 menit.`
+          );
+        } catch (err) {
+          // Abaikan jika interaksi sudah di-ACK atau koneksi terputus
+        } finally {
+          ackPromise = null;
+        }
+      })();
     }
   }, 2200);
 

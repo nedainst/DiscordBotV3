@@ -53,7 +53,14 @@ prisma = global.__prismaInstance;
 async function connectDatabase() {
   try {
     await prisma.$connect();
-    console.log('[DATABASE] ✅ Berhasil terhubung ke database (Prisma ORM).');
+    // Aktifkan SQLite WAL mode & tuning cache agar baca/tulis paralel jauh lebih cepat tanpa lock
+    if ((process.env.DATABASE_URL || '').startsWith('file:')) {
+      await prisma.$queryRawUnsafe('PRAGMA journal_mode = WAL;').catch(() => {});
+      await prisma.$queryRawUnsafe('PRAGMA synchronous = NORMAL;').catch(() => {});
+      await prisma.$queryRawUnsafe('PRAGMA busy_timeout = 5000;').catch(() => {});
+      await prisma.$queryRawUnsafe('PRAGMA cache_size = -16000;').catch(() => {});
+    }
+    console.log('[DATABASE] ✅ Berhasil terhubung ke database (Prisma ORM • WAL Mode).');
     return true;
   } catch (error) {
     console.error('[DATABASE] ❌ Gagal terhubung ke database:', error.message);

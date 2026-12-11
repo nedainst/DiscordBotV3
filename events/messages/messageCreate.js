@@ -14,6 +14,14 @@ const {
   analyzeMentions,
   recordAutoModStrike,
 } = require('../../utils/security/autoModEngine.js');
+const { levelAchievementManager } = require('../../utils/levelAchievementManager.js');
+const { communityManager } = require('../../utils/communityManager.js');
+const { rpgCraftingManager } = require('../../utils/rpgCraftingManager.js');
+const wordChainManager = require('../../utils/games/wordChainManager.js');
+const { trackMessageForDrop } = require('../../utils/chatDropManager.js');
+const { handleChannelActivity: handleStickyActivity } = require('../../utils/stickyMessageManager.js');
+const { touchTicketActivity } = require('../../utils/ticketManager.js');
+const { socialEmbedManager } = require('../../utils/socialEmbed/socialEmbedManager.js');
 
 // Memory tracker untuk deteksi spam per user: userId -> Array of timestamps
 const userMessageMap = new Map();
@@ -112,40 +120,33 @@ module.exports = {
       handleMessageXp(message, serverConfig).catch((err) =>
         console.warn('[LEVELING MESSAGE ERROR]', err.message)
       );
-      try {
-        const { levelAchievementManager } = require('../../utils/levelAchievementManager.js');
-        levelAchievementManager.awardXp({
-          guildId: message.guild.id,
-          userId: message.author.id,
-          amount: 15,
-          source: 'message',
-        }).then(async (res) => {
-          if (res?.roleRewardAssigned && message.member) {
-            const role = message.guild.roles.cache.get(res.roleRewardAssigned.roleId);
-            if (role && !message.member.roles.cache.has(role.id)) {
-              await message.member.roles.add(role).catch(() => {});
-            }
+      levelAchievementManager.awardXp({
+        guildId: message.guild.id,
+        userId: message.author.id,
+        amount: 15,
+        source: 'message',
+      }).then(async (res) => {
+        if (res?.roleRewardAssigned && message.member) {
+          const role = message.guild.roles.cache.get(res.roleRewardAssigned.roleId);
+          if (role && !message.member.roles.cache.has(role.id)) {
+            await message.member.roles.add(role).catch(() => {});
           }
-        }).catch(() => {});
-      } catch (_) {}
+        }
+      }).catch(() => {});
     }
 
     // AUTO-RESPONSE ENGINE (Non-blocking)
-    try {
-      const { communityManager } = require('../../utils/communityManager.js');
-      communityManager.matchMessage(message.guild.id, message.content).then(async (match) => {
-        if (match) {
-          const payload = { content: match.responseText };
-          if (match.responseEmbed) payload.embeds = [match.responseEmbed];
-          await message.channel.send(payload).catch(() => {});
-        }
-      }).catch(() => {});
-    } catch (_) {}
+    communityManager.matchMessage(message.guild.id, message.content).then(async (match) => {
+      if (match) {
+        const payload = { content: match.responseText };
+        if (match.responseEmbed) payload.embeds = [match.responseEmbed];
+        await message.channel.send(payload).catch(() => {});
+      }
+    }).catch(() => {});
 
     // SISTEM QUEST HARIAN & STREAK AKTIVITAS (Non-blocking)
     try {
       recordQuestProgress(message.guild.id, message.author.id, 'chat', 1);
-      const { rpgCraftingManager } = require('../../utils/rpgCraftingManager.js');
       rpgCraftingManager.recordQuestActivity(message.guild.id, message.author.id, 'CHAT', 1).catch(() => {});
 
       // Cek apakah ada sesi permainan Tebak Kata aktif di channel ini
@@ -161,7 +162,6 @@ module.exports = {
       }
 
       // Cek apakah ada sesi Sambung Kata aktif di channel ini
-      const wordChainManager = require('../../utils/games/wordChainManager.js');
       if (wordChainManager.getSession(message.channel.id)) {
         wordChainManager.processMessage(message).catch((err) =>
           console.warn('[WORDCHAIN MESSAGE ERROR]', err.message)
@@ -170,18 +170,15 @@ module.exports = {
 
       // Random Chat Drop (Peti Harta Karun Acak di channel aktif)
       if (serverConfig.chatDropEnabled) {
-        const { trackMessageForDrop } = require('../../utils/chatDropManager.js');
         trackMessageForDrop(message, serverConfig).catch((err) =>
           console.warn('[CHATDROP ERROR]', err.message)
         );
       }
 
       // Sticky Message (Otomatis menjaga pesan tempel tetap di paling bawah channel)
-      const { handleChannelActivity: handleStickyActivity } = require('../../utils/stickyMessageManager.js');
       handleStickyActivity(message);
 
       // Perbarui aktivitas terakhir jika pesan berada di dalam channel tiket aktif
-      const { touchTicketActivity } = require('../../utils/ticketManager.js');
       touchTicketActivity(message.channel.id);
     } catch (_) {}
 
@@ -206,13 +203,12 @@ module.exports = {
       }
     }
 
-    // FITUR SOCIAL MEDIA EMBEDDER (Deteksi Tautan Otomatis)
-    try {
-      const { socialEmbedManager } = require('../../utils/socialEmbed/socialEmbedManager.js');
+    // FITUR SOCIAL MEDIA EMBEDDER (Deteksi Tautan Otomatis — fast-path hanya jika ada http)
+    if (message.content && message.content.includes('http')) {
       socialEmbedManager.handleMessage(message).catch((err) => {
         console.warn('[SOCIAL EMBEDDER MESSAGE ERROR]', err.message);
       });
-    } catch (_) {}
+    }
 
     // Fast-Exit: Jika tidak ada fitur keamanan pesan yang aktif di server ini, lewati langsung (Hemat CPU 80%!)
     const hasActiveSecurity =

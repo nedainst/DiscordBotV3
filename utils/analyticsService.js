@@ -10,22 +10,36 @@
 const { prisma } = require('./db/prismaClient.js');
 
 class AnalyticsService {
+  constructor() {
+    // Buffer in-memory per guildId:date untuk memangkas 99% write lock SQLite pada hot path pesan & command
+    this.pendingBuckets = new Map();
+    this.ensuredGuilds = new Set();
+    this.isFlushing = false;
+
+    const flushTimer = setInterval(() => {
+      this.flushPendingMetrics().catch(() => {});
+    }, 30 * 1000);
+    if (typeof flushTimer.unref === 'function') flushTimer.unref();
+  }
+
   /**
-   * Pastikan record guild ada di database sebelum mencatat metrik
+   * Pastikan record guild ada di database sebelum mencatat metrik (dengan cache in-memory)
    * @param {string} guildId 
    */
   async ensureGuild(guildId) {
+    if (this.ensuredGuilds.has(guildId)) return;
     try {
       await prisma.guild.upsert({
         where: { id: guildId },
         update: {},
         create: { id: guildId },
       });
+      this.ensuredGuilds.add(guildId);
     } catch (_) {}
   }
 
   /**
-   * Catat metrik harian ke basis data (Aggregated Counter)
+   * Catat metrik harian secara O(1) di memori lalu flush berkala setiap 30 detik
    * @param {string} guildId
    * @param {'MESSAGE'|'JOIN'|'LEAVE'|'TICKET'|'MOD_ACTION'|'VOICE'|'COMMAND'} metricType
    * @param {object} [metadata={}]
@@ -35,89 +49,119 @@ class AnalyticsService {
     if (!guildId) return false;
 
     const date = new Date().toISOString().slice(0, 10); // YYYY-MM-DD
+    const key = `${guildId}:${date}`;
+    let bucket = this.pendingBuckets.get(key);
+    if (!bucket) {
+      bucket = {
+        guildId,
+        date,
+        messagesCount: 0,
+        joinsCount: 0,
+        leavesCount: 0,
+        ticketsCount: 0,
+        modActionsCount: 0,
+        activeVoiceUsers: 0,
+        commands: {},
+      };
+      this.pendingBuckets.set(key, bucket);
+    }
+
+    if (metricType === 'COMMAND') {
+      const cmdName = (metadata.commandName || 'unknown').toLowerCase();
+      bucket.commands[cmdName] = (bucket.commands[cmdName] || 0) + 1;
+      return true;
+    }
+
+    if (metricType === 'VOICE') {
+      const count = Number(metadata.activeUsers) || 1;
+      if (count > bucket.activeVoiceUsers) bucket.activeVoiceUsers = count;
+      return true;
+    }
+
+    const fieldMap = {
+      MESSAGE: 'messagesCount',
+      JOIN: 'joinsCount',
+      LEAVE: 'leavesCount',
+      TICKET: 'ticketsCount',
+      MOD_ACTION: 'modActionsCount',
+    };
+    const field = fieldMap[metricType];
+    if (!field) return false;
+
+    bucket[field] += 1;
+    return true;
+  }
+
+  /**
+   * Flush seluruh metrik yang terkumpul di memori ke Prisma dalam 1 batch efisien
+   */
+  async flushPendingMetrics() {
+    if (this.isFlushing || this.pendingBuckets.size === 0) return;
+    this.isFlushing = true;
+
+    const snapshot = Array.from(this.pendingBuckets.values());
+    this.pendingBuckets.clear();
 
     try {
-      await this.ensureGuild(guildId);
+      for (const b of snapshot) {
+        try {
+          await this.ensureGuild(b.guildId);
+          const hasCommands = Object.keys(b.commands).length > 0;
+          const existing = (hasCommands || b.activeVoiceUsers > 0)
+            ? await prisma.guildDailyMetric.findUnique({
+                where: { guildId_date: { guildId: b.guildId, date: b.date } },
+              }).catch(() => null)
+            : null;
 
-      // Tangani command usage spesifik
-      if (metricType === 'COMMAND') {
-        const cmdName = (metadata.commandName || 'unknown').toLowerCase();
-        const existing = await prisma.guildDailyMetric.findUnique({
-          where: { guildId_date: { guildId, date } },
-        });
+          let mergedCommandsJson;
+          if (hasCommands) {
+            let cmdMap = {};
+            if (existing?.commandsUsageJson) {
+              try {
+                cmdMap = JSON.parse(existing.commandsUsageJson);
+              } catch (_) {}
+            }
+            for (const [cmd, cnt] of Object.entries(b.commands)) {
+              cmdMap[cmd] = (cmdMap[cmd] || 0) + cnt;
+            }
+            mergedCommandsJson = JSON.stringify(cmdMap);
+          }
 
-        let commandMap = {};
-        if (existing?.commandsUsageJson) {
-          try {
-            commandMap = JSON.parse(existing.commandsUsageJson);
-          } catch (_) {}
-        }
-        commandMap[cmdName] = (commandMap[cmdName] || 0) + 1;
+          const newMaxVoice = b.activeVoiceUsers > 0
+            ? Math.max(existing?.activeVoiceUsers || 0, b.activeVoiceUsers)
+            : undefined;
 
-        await prisma.guildDailyMetric.upsert({
-          where: { guildId_date: { guildId, date } },
-          create: {
-            guildId,
-            date,
-            commandsUsageJson: JSON.stringify(commandMap),
-          },
-          update: {
-            commandsUsageJson: JSON.stringify(commandMap),
-          },
-        });
-        return true;
+          const createData = {
+            guildId: b.guildId,
+            date: b.date,
+            messagesCount: b.messagesCount,
+            joinsCount: b.joinsCount,
+            leavesCount: b.leavesCount,
+            ticketsCount: b.ticketsCount,
+            modActionsCount: b.modActionsCount,
+            ...(newMaxVoice !== undefined ? { activeVoiceUsers: newMaxVoice } : {}),
+            ...(mergedCommandsJson !== undefined ? { commandsUsageJson: mergedCommandsJson } : {}),
+          };
+
+          const updateData = {
+            ...(b.messagesCount > 0 ? { messagesCount: { increment: b.messagesCount } } : {}),
+            ...(b.joinsCount > 0 ? { joinsCount: { increment: b.joinsCount } } : {}),
+            ...(b.leavesCount > 0 ? { leavesCount: { increment: b.leavesCount } } : {}),
+            ...(b.ticketsCount > 0 ? { ticketsCount: { increment: b.ticketsCount } } : {}),
+            ...(b.modActionsCount > 0 ? { modActionsCount: { increment: b.modActionsCount } } : {}),
+            ...(newMaxVoice !== undefined ? { activeVoiceUsers: newMaxVoice } : {}),
+            ...(mergedCommandsJson !== undefined ? { commandsUsageJson: mergedCommandsJson } : {}),
+          };
+
+          await prisma.guildDailyMetric.upsert({
+            where: { guildId_date: { guildId: b.guildId, date: b.date } },
+            create: createData,
+            update: updateData,
+          });
+        } catch (_) {}
       }
-
-      // Tangani Voice concurrent update
-      if (metricType === 'VOICE') {
-        const count = Number(metadata.activeUsers) || 1;
-        const existing = await prisma.guildDailyMetric.findUnique({
-          where: { guildId_date: { guildId, date } },
-        });
-
-        const newMax = existing ? Math.max(existing.activeVoiceUsers, count) : count;
-
-        await prisma.guildDailyMetric.upsert({
-          where: { guildId_date: { guildId, date } },
-          create: {
-            guildId,
-            date,
-            activeVoiceUsers: newMax,
-          },
-          update: {
-            activeVoiceUsers: newMax,
-          },
-        });
-        return true;
-      }
-
-      // Tangani metric incremental standar
-      const incrementField = {
-        MESSAGE: 'messagesCount',
-        JOIN: 'joinsCount',
-        LEAVE: 'leavesCount',
-        TICKET: 'ticketsCount',
-        MOD_ACTION: 'modActionsCount',
-      }[metricType];
-
-      if (!incrementField) return false;
-
-      await prisma.guildDailyMetric.upsert({
-        where: { guildId_date: { guildId, date } },
-        create: {
-          guildId,
-          date,
-          [incrementField]: 1,
-        },
-        update: {
-          [incrementField]: { increment: 1 },
-        },
-      });
-
-      return true;
-    } catch (err) {
-      console.warn(`[AnalyticsService] Gagal mencatat metrik ${metricType} untuk guild ${guildId}:`, err.message);
-      return false;
+    } finally {
+      this.isFlushing = false;
     }
   }
 

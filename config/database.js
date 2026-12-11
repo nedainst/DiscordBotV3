@@ -152,7 +152,7 @@ function getServerConfig(guildId) {
   if (!cachedConfigs) loadStorage();
   const server = (guildId && cachedConfigs[guildId]) || {};
 
-  return {
+  const resolved = {
     verifyChannel: server.verifyChannel || null,
     verifyRole: server.verifyRole || null,
     verifyRemoveRole: server.verifyRemoveRole || null,
