@@ -24,17 +24,20 @@ if (fs.existsSync(skiaPrebuild)) {
   }
 }
 
-// 3. Otomatis generate Prisma Client agar '.prisma/client/default' langsung tersedia
+// 3. Otomatis generate Prisma Client & buat tabel SQLite (kompatibel Node & Bun)
 try {
   if (!process.env.DATABASE_URL) {
     process.env.DATABASE_URL = 'file:./dev.db';
   }
+  const localPrisma = path.join(__dirname, '..', 'node_modules', '.bin', process.platform === 'win32' ? 'prisma.cmd' : 'prisma');
+  const prismaCmd = fs.existsSync(localPrisma) ? `"${localPrisma}"` : 'npx prisma';
+
   console.log('📦 [POSTINSTALL] Menjalankan Prisma Generate...');
-  execSync('npx prisma generate', { stdio: 'inherit' });
+  execSync(`${prismaCmd} generate`, { stdio: 'inherit' });
   console.log('✅ [POSTINSTALL] Prisma Client berhasil dibuat!');
 
   console.log('🗄️ [POSTINSTALL] Menyelaraskan tabel database SQLite (Prisma db push)...');
-  execSync('npx prisma db push --skip-generate', { stdio: 'inherit' });
+  execSync(`${prismaCmd} db push --skip-generate`, { stdio: 'inherit' });
   console.log('✅ [POSTINSTALL] Tabel database Prisma siap digunakan!');
 } catch (err) {
   console.warn('⚠️ [POSTINSTALL WARN] Prisma setup:', err.message);

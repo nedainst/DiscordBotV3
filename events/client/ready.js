@@ -68,14 +68,6 @@ module.exports = {
       }
     }
 
-    // Atur Status & Aktivitas Bot (Mendukung Kustomisasi & Auto-Rotasi)
-    try {
-      const { initPresence } = require('../../utils/activityManager.js');
-      initPresence(client);
-    } catch (presenceErr) {
-      console.error('❌ [INIT PRESENCE ERROR] Gagal mengatur status presence bot:', presenceErr);
-    }
-
     // Bersihkan voice chat sementara yang kosong dari sesi sebelumnya
     try {
       await cleanupGhostVoiceChannels(client);
