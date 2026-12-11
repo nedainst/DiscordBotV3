@@ -1,0 +1,34 @@
+{
+  "name": "botdiscord",
+  "version": "1.0.0",
+  "description": "Multi-purpose Discord Bot with Advanced Moderation, Security, Games, Tickets, and Web Dashboard",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "test": "node tests/run_all_tests.js",
+    "deploy": "node deploy-commands.js",
+    "pm2": "pm2 start ecosystem.config.js",
+    "pm2:restart": "pm2 restart sentinel-bot",
+    "pm2:logs": "pm2 logs sentinel-bot",
+    "docker:up": "docker compose up -d",
+    "docker:down": "docker compose down",
+    "clean-music": "node clean-music.js",
+    "postinstall": "node bin/postinstall.js"
+  },
+  "dependencies": {
+    "@prisma/client": "^5.22.0",
+    "captcha-canvas": "^3.4.0",
+    "cookie-parser": "^1.4.7",
+    "discord.js": "^14.14.0",
+    "dotenv": "^16.3.1",
+    "express": "^5.2.1",
+    "prisma": "^5.22.0",
+    "skia-canvas": "^3.0.8",
+    "tweetnacl": "^1.0.3"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "author": "",
+  "license": "ISC"
+}

@@ -1,0 +1,15 @@
+version: '3.8'
+
+services:
+  botdiscord:
+    build: .
+    container_name: sentinel-discord-bot
+    restart: unless-stopped
+    env_file:
+      - .env
+    ports:
+      - "3000:3000"
+    volumes:
+      # Persistensi data config, tiket, saran, giveaway, dan uploads kartu
+      - ./data:/usr/src/app/data
+      - ./dashboard/public/uploads:/usr/src/app/dashboard/public/uploads

@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Transkrip Tiket #101 • Suite Guild</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-dark: #1e1f22;
+      --bg-secondary: #2b2d31;
+      --bg-tertiary: #111214;
+      --text-normal: #dbdee1;
+      --text-muted: #949ba4;
+      --text-header: #f2f3f5;
+      --brand: #5865f2;
+      --brand-hover: #4752c4;
+      --danger: #f23f43;
+    }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      background-color: var(--bg-dark);
+      color: var(--text-normal);
+      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      font-size: 14.5px;
+      line-height: 1.5;
+      padding: 30px 20px;
+    }
+    .container { max-width: 950px; margin: 0 auto; }
+    .ticket-header {
+      background: var(--bg-secondary);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 12px;
+      padding: 24px;
+      margin-bottom: 25px;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.25);
+    }
+    .header-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+    .ticket-badge {
+      background: var(--brand);
+      color: #fff;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 6px;
+      font-size: 13px;
+    }
+    .server-name { font-size: 1.3rem; font-weight: 700; color: var(--text-header); }
+    .ticket-meta-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 12px;
+      margin-top: 15px;
+      padding-top: 15px;
+      border-top: 1px solid rgba(255, 255, 255, 0.05);
+    }
+    .meta-item { font-size: 13px; }
+    .meta-label { color: var(--text-muted); font-weight: 500; }
+    .meta-value { color: var(--text-header); font-weight: 600; margin-top: 2px; }
+    .chat-messages { display: flex; flex-direction: column; gap: 16px; }
+    .chat-message { display: flex; gap: 14px; padding: 6px 10px; border-radius: 6px; transition: background 0.15s; }
+    .chat-message:hover { background: rgba(255, 255, 255, 0.02); }
+    .avatar { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; flex-shrink: 0; }
+    .message-body { flex: 1; min-width: 0; }
+    .message-header { display: flex; align-items: baseline; gap: 8px; margin-bottom: 3px; }
+    .author-name { font-weight: 600; color: var(--text-header); }
+    .bot-badge {
+      background: var(--brand);
+      color: #fff;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 5px;
+      border-radius: 4px;
+    }
+    .timestamp { font-size: 11.5px; color: var(--text-muted); }
+    .message-content { color: var(--text-normal); word-break: break-word; }
+    .inline-code {
+      font-family: 'JetBrains Mono', monospace;
+      background: var(--bg-tertiary);
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-size: 12.5px;
+    }
+    pre code {
+      display: block;
+      background: var(--bg-tertiary);
+      border: 1px solid rgba(255, 255, 255, 0.05);
+      padding: 10px;
+      border-radius: 6px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12.5px;
+      overflow-x: auto;
+      margin: 6px 0;
+    }
+    .discord-embed {
+      background: var(--bg-secondary);
+      border-left: 4px solid var(--brand);
+      border-radius: 4px;
+      padding: 12px 16px;
+      margin-top: 8px;
+      max-width: 600px;
+    }
+    .embed-title { font-weight: 700; color: var(--text-header); margin-bottom: 6px; }
+    .embed-description { color: var(--text-normal); font-size: 13.5px; margin-bottom: 8px; }
+    .embed-fields { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 8px; }
+    .embed-field { width: 100%; }
+    .embed-field.inline { width: calc(50% - 6px); }
+    .field-name { font-size: 12.5px; font-weight: 600; color: var(--text-muted); }
+    .field-value { font-size: 13px; color: var(--text-normal); margin-top: 2px; }
+    .embed-footer { font-size: 11.5px; color: var(--text-muted); margin-top: 10px; }
+    .attachment-image img { max-width: 100%; max-height: 350px; border-radius: 8px; margin-top: 8px; border: 1px solid rgba(255, 255, 255, 0.05); }
+    .attachment-file { margin-top: 6px; font-size: 13px; }
+    .attachment-file a { color: #00a8fc; text-decoration: none; }
+    .attachment-file a:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="ticket-header">
+      <div class="header-top">
+        <h1 class="server-name">🏛️ Suite Guild</h1>
+        <span class="ticket-badge">TIKET #101</span>
+      </div>
+      <div class="ticket-meta-grid">
+        <div class="meta-item">
+          <div class="meta-label">Saluran Tiket</div>
+          <div class="meta-value">#tiket-bantuan-101</div>
+        </div>
+        <div class="meta-item">
+          <div class="meta-label">Pembuat Tiket</div>
+          <div class="meta-value">TicketCreator#1234</div>
+        </div>
+        <div class="meta-item">
+          <div class="meta-label">Kategori Layanan</div>
+          <div class="meta-value">Bantuan Umum</div>
+        </div>
+        <div class="meta-item">
+          <div class="meta-label">Subjek / Topik</div>
+          <div class="meta-value">Tiket Bantuan</div>
+        </div>
+        <div class="meta-item">
+          <div class="meta-label">Waktu Ekspor</div>
+          <div class="meta-value">19/10/2026, 13.26.43 WIB</div>
+        </div>
+        <div class="meta-item">
+          <div class="meta-label">Total Pesan</div>
+          <div class="meta-value">2 Pesan</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="chat-messages">
+      
+      <div class="chat-message">
+        <img class="avatar" src="https://example.com/avatar2.png" alt="StaffMember" />
+        <div class="message-body">
+          <div class="message-header">
+            <span class="author-name">StaffMember</span>
+            
+            <span class="timestamp">Invalid Date</span>
+          </div>
+          <div class="message-content">Halo! Ada kendala apa yang bisa kami bantu?</div>
+          
+          
+        </div>
+      </div>
+    
+      <div class="chat-message">
+        <img class="avatar" src="https://example.com/avatar.png" alt="TicketCreator" />
+        <div class="message-body">
+          <div class="message-header">
+            <span class="author-name">TicketCreator</span>
+            
+            <span class="timestamp">Invalid Date</span>
+          </div>
+          <div class="message-content">Halo, saya butuh bantuan mengenai akun!</div>
+          
+          
+        </div>
+      </div>
+    
+    </div>
+  </div>
+</body>
+</html>
