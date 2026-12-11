@@ -30,7 +30,8 @@ module.exports = {
       });
     }
 
-    const currentMode = config.verifyMode || 'image';
+    const resolved = VerifyManager.resolveEffectiveMode(config, check.trust, check.raidActive);
+    const currentMode = resolved.mode;
 
     // ========================================================
     // MODE 1: ⚡ 1-Klik Langsung (Tanpa Tantangan)

@@ -3,6 +3,7 @@ const BotEmbed = require('./embedBuilder.js');
 const { LogManager } = require('./logManager.js');
 const captchaManager = require('./captchaManager.js');
 const VerifyIntelligence = require('./verifyIntelligence.js');
+const { isRaidModeActive } = require('./security/antiRaidGuard.js');
 const botConfig = require('../config.json');
 
 const VERIFY_METHOD_NAMES = {
@@ -87,32 +88,77 @@ class VerifyManager {
       }
     }
 
-    // 5. Cek Skor Kepercayaan Akun (Anti-Alt Smart Detector)
-    const minTrust = serverConfig.verifyMinTrustScore || 0;
-    if (minTrust > 0) {
-      const trust = VerifyIntelligence.calculateTrustScore(interaction.member);
-      if (trust.score < minTrust) {
-        VerifyIntelligence.recordStats(interaction.guildId, 'alt_blocked');
-        LogManager.logVerifyFailed(interaction.guild, interaction.user, {
-          method: VERIFY_METHOD_NAMES[serverConfig.verifyMode] || serverConfig.verifyMode,
-          reason: 'Skor Kepercayaan Rendah (Anti-Alt Detection)',
-          details: `Skor Akun: ${trust.score}% (${trust.rating}). Syarat minimal: ${minTrust}%.`,
-        }).catch(() => {});
+    // 5. Cek Skor Kepercayaan Akun & Mode Siaga Raid
+    const trust = VerifyIntelligence.calculateTrustScore(interaction.member);
+    const raidActive = isRaidModeActive(interaction.guildId);
 
-        return {
-          allowed: false,
-          embed: BotEmbed.error(
-            'Deteksi Risiko Akun (Alt/Bot Shield)',
-            `Akun Anda tidak memenuhi batas minimal Skor Kepercayaan server (**${trust.score}%** / syarat min: **${minTrust}%**).\n\n` +
-              `• **Kategori:** ${trust.badge} \`${trust.rating}\`\n` +
-              `• **Penyebab:** Akun terlalu baru atau menggunakan foto profil default.\n\n` +
-              `Hubungi Administrator atau Staf server jika ini adalah akun resmi Anda.`
-          ),
-        };
-      }
+    // Jika sedang terjadi Raid Wave & akun memiliki skor sangat rendah (<25), tolak sementara
+    if (raidActive && trust.score < 25) {
+      VerifyIntelligence.recordStats(interaction.guildId, 'alt_blocked');
+      LogManager.logVerifyFailed(interaction.guild, interaction.user, {
+        method: VERIFY_METHOD_NAMES[serverConfig.verifyMode] || serverConfig.verifyMode,
+        reason: 'Diblokir oleh Mode Siaga Raid (Akun Risiko Tinggi)',
+        details: `Skor Akun: ${trust.score}/100 (${trust.rating}) saat Raid Mode aktif.`,
+      }).catch(() => {});
+
+      return {
+        allowed: false,
+        embed: BotEmbed.error(
+          '🚨 Mode Siaga Raid Aktif',
+          `Server sedang dalam pengawasan ketat akibat lonjakan member masuk.\n\n` +
+            `• **Skor Kepercayaan Anda:** ${trust.badge} \`${trust.score}/100\` (${trust.rating})\n` +
+            `Silakan tunggu beberapa menit hingga situasi normal atau hubungi Staf server.`
+        ),
+      };
     }
 
-    return { allowed: true };
+    const minTrust = serverConfig.verifyMinTrustScore || 0;
+    if (minTrust > 0 && trust.score < minTrust) {
+      VerifyIntelligence.recordStats(interaction.guildId, 'alt_blocked');
+      LogManager.logVerifyFailed(interaction.guild, interaction.user, {
+        method: VERIFY_METHOD_NAMES[serverConfig.verifyMode] || serverConfig.verifyMode,
+        reason: 'Skor Kepercayaan Rendah (Anti-Alt Detection)',
+        details: `Skor Akun: ${trust.score}% (${trust.rating}). Syarat minimal: ${minTrust}%.`,
+      }).catch(() => {});
+
+      return {
+        allowed: false,
+        embed: BotEmbed.error(
+          'Deteksi Risiko Akun (Alt/Bot Shield)',
+          `Akun Anda tidak memenuhi batas minimal Skor Kepercayaan server (**${trust.score}%** / syarat min: **${minTrust}%**).\n\n` +
+            `• **Kategori:** ${trust.badge} \`${trust.rating}\`\n` +
+            `• **Penyebab:** Akun terlalu baru atau menggunakan foto profil default.\n\n` +
+            `Hubungi Administrator atau Staf server jika ini adalah akun resmi Anda.`
+        ),
+      };
+    }
+
+    return { allowed: true, trust, raidActive };
+  }
+
+  /**
+   * Smart Step-Up Verification:
+   * Jika Strict Mode aktif dan akun berisiko (Trust Score < 50) atau server sedang Raid Mode,
+   * mode verifikasi ringan (direct/rules/emoji) otomatis dinaikkan ke tantangan Captcha/Math.
+   */
+  static resolveEffectiveMode(serverConfig, trust, raidActive = false) {
+    const baseMode = serverConfig.verifyMode || 'image';
+    if (serverConfig.verifyStrictMode === false) {
+      return { mode: baseMode, steppedUp: false };
+    }
+
+    const isLowTrust = trust && trust.score < 50;
+    const isEasyMode = baseMode === 'direct' || baseMode === 'rules' || baseMode === 'emoji';
+
+    if (isEasyMode && (isLowTrust || raidActive)) {
+      return {
+        mode: raidActive ? 'text' : 'math',
+        steppedUp: true,
+        reason: raidActive ? 'Mode Siaga Raid Aktif' : `Trust Score Rendah (${trust.score}/100)`,
+      };
+    }
+
+    return { mode: baseMode, steppedUp: false };
   }
 
   /**

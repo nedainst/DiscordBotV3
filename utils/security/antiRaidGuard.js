@@ -229,6 +229,16 @@ async function handleMemberJoin(member) {
   };
 }
 
+function isRaidModeActive(guildId) {
+  const state = activeRaidState.get(guildId);
+  if (!state) return false;
+  if (Date.now() - state.triggeredAt > RAID_MODE_DURATION_MS) {
+    activeRaidState.delete(guildId);
+    return false;
+  }
+  return true;
+}
+
 function resetRaidTracker(guildId) {
   if (guildId) {
     joinTracker.delete(guildId);
@@ -242,5 +252,6 @@ function resetRaidTracker(guildId) {
 module.exports = {
   handleMemberJoin,
   recordJoinAndDetectSpike,
+  isRaidModeActive,
   resetRaidTracker,
 };

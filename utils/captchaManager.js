@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 let Captcha = null;
 try {
   ({ Captcha } = require('captcha-canvas'));
@@ -40,6 +41,7 @@ class CaptchaManager {
   constructor() {
     this.sessions = new Map();
     this.lockouts = new Map();
+    this.lockoutStrikes = new Map();
     this.attemptsTracker = new Map();
     // Karakter alfanumerik tanpa ambigu (menghindari 0, O, 1, I, l)
     this.charset = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
@@ -66,9 +68,9 @@ class CaptchaManager {
   }
 
   /**
-   * Catat percobaan salah dan kunci user jika melampaui batas percobaan
+   * Catat percobaan salah dan kunci user dengan durasi progresif (5m -> 15m -> 60m)
    */
-  recordFailedAttempt(userId, maxAttempts = 3, lockMinutes = 5) {
+  recordFailedAttempt(userId, maxAttempts = 3, baseLockMinutes = 5) {
     const currentAttempts = (this.attemptsTracker.get(userId) || 0) + 1;
     this.attemptsTracker.set(userId, currentAttempts);
 
@@ -78,6 +80,10 @@ class CaptchaManager {
     }
 
     if (currentAttempts >= maxAttempts) {
+      const strikeCount = (this.lockoutStrikes.get(userId) || 0) + 1;
+      this.lockoutStrikes.set(userId, strikeCount);
+      const lockMinutes = strikeCount >= 3 ? 60 : strikeCount === 2 ? 15 : baseLockMinutes;
+
       const lockUntil = Date.now() + lockMinutes * 60 * 1000;
       this.lockouts.set(userId, lockUntil);
       this.sessions.delete(userId);
@@ -88,6 +94,7 @@ class CaptchaManager {
         maxAttempts,
         remainingAttempts: 0,
         lockMinutes,
+        strikeCount,
       };
     }
 
@@ -104,19 +111,34 @@ class CaptchaManager {
    */
   clearLockout(userId) {
     this.lockouts.delete(userId);
+    this.lockoutStrikes.delete(userId);
     this.attemptsTracker.delete(userId);
   }
 
   /**
-   * Hasilkan kode alfanumerik acak
+   * Hasilkan kode alfanumerik acak secara kriptografis (CSPRNG)
    */
   generateCode(length = 6) {
     let result = '';
     for (let i = 0; i < length; i++) {
-      const randomIndex = Math.floor(Math.random() * this.charset.length);
+      const randomIndex = crypto.randomInt(0, this.charset.length);
       result += this.charset[randomIndex];
     }
     return result;
+  }
+
+  /**
+   * Batasi jumlah refresh gambar captcha per sesi (maks 3x) agar tidak di-spam
+   */
+  canRefresh(userId, maxRefreshes = 3) {
+    const session = this.getSession(userId);
+    if (!session) return { allowed: true, count: 0 };
+    const count = session.refreshCount || 0;
+    if (count >= maxRefreshes) {
+      return { allowed: false, count };
+    }
+    session.refreshCount = count + 1;
+    return { allowed: true, count: session.refreshCount };
   }
 
   /**
@@ -141,6 +163,7 @@ class CaptchaManager {
         buffer,
         attempts: 0,
         maxAttempts,
+        createdAt: Date.now(),
         expiresAt,
       });
 
@@ -154,6 +177,7 @@ class CaptchaManager {
         code: fallbackCode,
         attempts: 0,
         maxAttempts,
+        createdAt: Date.now(),
         expiresAt: Date.now() + ttlMs,
       });
       return { buffer: null, code: fallbackCode };
@@ -165,13 +189,20 @@ class CaptchaManager {
    * Memilih 1 target emoji dan 3 decoy acak dalam urutan teracak
    */
   createEmojiSession(userId, maxAttempts = 3, ttlMs = 5 * 60 * 1000) {
-    // Acak kolam emoji
-    const shuffledPool = [...EMOJI_POOL].sort(() => 0.5 - Math.random());
+    // Fisher-Yates shuffle dengan crypto.randomInt
+    const shuffledPool = [...EMOJI_POOL];
+    for (let i = shuffledPool.length - 1; i > 0; i--) {
+      const j = crypto.randomInt(0, i + 1);
+      [shuffledPool[i], shuffledPool[j]] = [shuffledPool[j], shuffledPool[i]];
+    }
     const target = shuffledPool[0];
     const distractors = shuffledPool.slice(1, 4);
 
-    // Gabungkan dan acak ulang 4 opsi tombol
-    const options = [target, ...distractors].sort(() => 0.5 - Math.random());
+    const options = [target, ...distractors];
+    for (let i = options.length - 1; i > 0; i--) {
+      const j = crypto.randomInt(0, i + 1);
+      [options[i], options[j]] = [options[j], options[i]];
+    }
 
     const expiresAt = Date.now() + ttlMs;
     this.sessions.set(userId, {
@@ -182,6 +213,7 @@ class CaptchaManager {
       options,
       attempts: 0,
       maxAttempts,
+      createdAt: Date.now(),
       expiresAt,
     });
 
@@ -198,23 +230,23 @@ class CaptchaManager {
    */
   createMathSession(userId, maxAttempts = 3, ttlMs = 5 * 60 * 1000) {
     const types = ['add', 'sub', 'mul'];
-    const chosenType = types[Math.floor(Math.random() * types.length)];
+    const chosenType = types[crypto.randomInt(0, types.length)];
     let question = '';
     let code = '';
 
     if (chosenType === 'mul') {
-      const a = Math.floor(Math.random() * 8) + 2; // 2..9
-      const b = Math.floor(Math.random() * 8) + 2; // 2..9
+      const a = crypto.randomInt(2, 10); // 2..9
+      const b = crypto.randomInt(2, 10); // 2..9
       question = `${a} × ${b}`;
       code = String(a * b);
     } else if (chosenType === 'sub') {
-      const a = Math.floor(Math.random() * 50) + 30; // 30..79
-      const b = Math.floor(Math.random() * 25) + 5; // 5..29
+      const a = crypto.randomInt(30, 80); // 30..79
+      const b = crypto.randomInt(5, 30); // 5..29
       question = `${a} − ${b}`;
       code = String(a - b);
     } else {
-      const a = Math.floor(Math.random() * 45) + 12;
-      const b = Math.floor(Math.random() * 45) + 12;
+      const a = crypto.randomInt(12, 57);
+      const b = crypto.randomInt(12, 57);
       question = `${a} + ${b}`;
       code = String(a + b);
     }
@@ -226,6 +258,7 @@ class CaptchaManager {
       code,
       attempts: 0,
       maxAttempts,
+      createdAt: Date.now(),
       expiresAt,
     });
 
@@ -244,6 +277,7 @@ class CaptchaManager {
       code,
       attempts: 0,
       maxAttempts,
+      createdAt: Date.now(),
       expiresAt,
     });
 
@@ -276,6 +310,9 @@ class CaptchaManager {
 
     const isMatch = chosenKey === session.targetKey;
     if (isMatch) {
+      if (session.createdAt && Date.now() - session.createdAt < 650) {
+        return { valid: false, reason: 'TOO_FAST' };
+      }
       this.sessions.delete(userId);
       this.attemptsTracker.delete(userId);
       return { valid: true };
@@ -301,6 +338,9 @@ class CaptchaManager {
     const actualCode = session.code;
     const isValid = (inputCode || '').trim().toUpperCase() === actualCode.toUpperCase();
     if (isValid) {
+      if (session.createdAt && Date.now() - session.createdAt < 700) {
+        return { valid: false, reason: 'TOO_FAST' };
+      }
       this.sessions.delete(userId);
       this.attemptsTracker.delete(userId);
       return { valid: true };

@@ -176,6 +176,7 @@ function getServerConfig(guildId) {
     verifyRulesContent: server.verifyRulesContent || null,
     verifyAltDetectionEnabled: server.verifyAltDetectionEnabled !== undefined ? server.verifyAltDetectionEnabled : true,
     verifyMinTrustScore: server.verifyMinTrustScore !== undefined ? Number(server.verifyMinTrustScore) : 0,
+    verifyStrictMode: server.verifyStrictMode !== undefined ? Boolean(server.verifyStrictMode) : true,
     verifyStats: {
       totalVerified: server.verifyStats?.totalVerified || 0,
       totalFailed: server.verifyStats?.totalFailed || 0,

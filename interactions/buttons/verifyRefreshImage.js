@@ -23,6 +23,20 @@ module.exports = {
       });
     }
 
+    // 1b. Batasi spam tombol Ganti Gambar (maksimal 3x per sesi)
+    const refreshCheck = captchaManager.canRefresh(interaction.user.id, 3);
+    if (!refreshCheck.allowed) {
+      return interaction.reply({
+        embeds: [
+          BotEmbed.warning(
+            'Batas Ganti Gambar Tercapai',
+            'Anda sudah mengganti gambar captcha sebanyak **3 kali** pada sesi ini. Silakan jawab gambar yang tersedia atau tunggu sesi berakhir.'
+          ),
+        ],
+        ephemeral: true,
+      });
+    }
+
     const config = getServerConfig(interaction.guildId);
 
     // Ambil sesi yang sedang berjalan untuk mempertahankan sisa percobaan
@@ -40,10 +54,11 @@ module.exports = {
       });
     }
 
-    // Pertahankan riwayat percobaan sebelumnya
+    // Pertahankan riwayat percobaan & hitungan refresh
     const newSession = captchaManager.getSession(interaction.user.id);
     if (newSession) {
       newSession.attempts = currentAttempts;
+      newSession.refreshCount = refreshCheck.count;
     }
 
     const remainingAttempts = Math.max(1, maxAttempts - currentAttempts);
