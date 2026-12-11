@@ -33,4 +33,5 @@ Thumbs.db
 scratch/
 tmp/
 temp/
-bin/
+bin/*
+!bin/postinstall.js
