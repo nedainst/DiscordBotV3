@@ -57,25 +57,25 @@ function buildHelpHomeEmbed(client, guild, member) {
 
     embed.addFields(
       {
-        name: '👥 Ikhtisar Perintah Member Biasa',
+        name: '👥 Ikhtisar Perintah Member',
         value:
           '• **Informasi:** `/info <server|user|bot|avatar|ping>`\n' +
           '• **Misi & Level:** `/level <rank|leaderboard>`, `/quests`, `/profile`, `/badges`, `/streak`\n' +
-          '• **Ekonomi & Toko:** `/eco <balance|daily|shop>`\n' +
-          '• **Arcade Games:** `/game <hub|blackjack|tictactoe|slot|rps|trivia|...>`\n' +
-          '• **Komunitas:** `/suggest`, `/report`, `/poll`\n' +
-          '• **Utilitas:** `/afk`, `/activity`, `/gif`, `/help`',
+          '• **Ekonomi & Toko:** `/eco <balance|daily|work|shop|transfer|...>`\n' +
+          '• **Hiburan & Games:** `/game <hub|blackjack|tictactoe|slot|rps|trivia|...>`, `/wordchain`\n' +
+          '• **Komunitas:** `/confess`, `/suggest`, `/report`, `/poll`, `/ticket`, `/voice`\n' +
+          '• **Utilitas:** `/remind`, `/afk`, `/gif`, `/faq`, `/menu`, `/help`',
         inline: false,
       },
       {
         name: '👑 Ikhtisar Perintah Admin & Staf',
         value:
-          '• **Moderasi Terpadu:** `/mod <ban|unban|kick|timeout|untimeout|warn|clear|slowmode|lockdown|unlock>`\n' +
-          '• **Pertahanan Siber:** `/security <antinuke|restricted|permissions|filters|logs>`\n' +
-          '• **Verifikasi 2.0:** `/verify <setup|settings|analytics>`\n' +
-          '• **Pusat Setup Server:** `/setup <dashboard|welcome|leave|ticket|voice|reactionrole|report|suggestion|level|games>`\n' +
-          '• **Pengadilan & Laporan:** `/judge`, `/reports`, `/suggestions`\n' +
-          '• **Event & Broadcast:** `/announcement`, `/giveaway`, `/embed-builder`, `/backup`, `/restart`',
+          '• **Setup Cepat 1-Klik:** `/quick-setup` *(Paling disarankan untuk server baru/cepat!)*\n' +
+          '• **Pusat Setup Lengkap:** `/setup <dashboard|welcome|leave|ticket|voice|reactionrole|report|suggestion|level|games>`\n' +
+          '• **Setup Engagement:** `/setup-starboard`, `/setup-chatdrop`, `/setup-confession`, `/sticky`\n' +
+          '• **Moderasi Terpadu:** `/mod <ban|unban|kick|timeout|untimeout|warn|clear|slowmode|lockdown|unlock|case|history>`\n' +
+          '• **Pertahanan Siber & Verifikasi:** `/security <antinuke|restricted|permissions|filters|logs>`, `/verify <setup|settings|analytics>`\n' +
+          '• **Event & Alat Staf:** `/announcement`, `/giveaway`, `/embed-studio`, `/judge`, `/backup`, `/restart`',
         inline: false,
       },
       {
