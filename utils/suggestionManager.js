@@ -385,13 +385,20 @@ function getSuggestionStats(guildId) {
   };
 }
 
-function buildProgressBar(upCount, downCount) {
+function buildProgressBar(upCount, downCount, threshold = 5) {
   const total = upCount + downCount;
   const netScore = upCount - downCount;
   const scorePrefix = netScore > 0 ? `+${netScore}` : `${netScore}`;
 
+  const targetHint =
+    threshold > 0
+      ? upCount >= threshold
+        ? '⭐ **POPULER**'
+        : `🎯 \`${upCount}/${threshold}\` menuju Populer`
+      : '';
+
   if (total === 0) {
-    return '⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜ **0%** *(Belum ada pemilih)*';
+    return `⬛⬛⬛⬛⬛⬛⬛⬛⬛⬛ **0%** *(Belum ada suara)*${targetHint ? `\n${targetHint}` : ''}`;
   }
 
   const percentage = Math.round((upCount / total) * 100);
@@ -401,7 +408,7 @@ function buildProgressBar(upCount, downCount) {
   const filledStr = '🟩'.repeat(filledBlocks);
   const emptyStr = '🟥'.repeat(emptyBlocks);
 
-  return `${filledStr}${emptyStr} **${percentage}%** *(👍 ${upCount} • 👎 ${downCount} | Skor: \`${scorePrefix}\`)*`;
+  return `${filledStr}${emptyStr} **${percentage}%** *(👍 ${upCount} • 👎 ${downCount} | Skor: \`${scorePrefix}\`)*${targetHint ? `\n${targetHint}` : ''}`;
 }
 
 function getCategoryEmoji(category) {
@@ -451,32 +458,45 @@ function generateSuggestionEmbed(sug, options = {}) {
     embedColor = '#6B7280'; // Gray
   }
 
-  const progressBar = buildProgressBar(upCount, downCount);
+  const progressBar = buildProgressBar(upCount, downCount, threshold);
   const isPopular = threshold > 0 && upCount >= threshold;
 
   // Format author info with anonymity respect
   let authorFieldText = `<@${sug.authorId}> (\`${sug.authorTag || 'User'}\`)`;
+  let authorHeaderName = sug.authorTag || 'Anggota Server';
+  let authorHeaderIcon = sug.authorAvatar || undefined;
+
   if (sug.isAnonymous) {
     if (viewerIsStaff) {
       authorFieldText = `<@${sug.authorId}> (\`${sug.authorTag || 'User'}\`) *(🕵️ Mode Anonim)*`;
+      authorHeaderName = `${sug.authorTag || 'User'} (Mode Anonim)`;
     } else {
-      authorFieldText = '👤 *Anggota Anonim* *(Disamarkan demi privasi)*';
+      authorFieldText = '🕵️ *Anggota Anonim* *(Disamarkan demi privasi)*';
+      authorHeaderName = 'Anggota Anonim';
+      authorHeaderIcon = undefined;
     }
   }
 
   const catEmoji = getCategoryEmoji(sug.category);
-  const titleStar = isPopular ? ' ⭐ [POPULER]' : '';
+  const titleStar = isPopular ? ' ⭐' : '';
+  const safeDesc = String(sug.description || '')
+    .replace(/@everyone/gi, '@\u200beveryone')
+    .replace(/@here/gi, '@\u200bhere');
 
   const embed = new EmbedBuilder()
     .setColor(embedColor)
-    .setTitle(`${catEmoji} SARAN #${sug.id}: ${sug.title}${titleStar}`)
-    .setDescription(`> ${sug.description.split('\n').join('\n> ')}`)
+    .setAuthor({
+      name: `Saran & Kritik #${sug.id} • ${authorHeaderName}`,
+      iconURL: authorHeaderIcon,
+    })
+    .setTitle(`${catEmoji} ${sug.title}${titleStar}`)
+    .setDescription(`>>> ${safeDesc}`)
     .addFields(
       { name: '👤 Pengusul', value: authorFieldText, inline: true },
       { name: '🏷️ Kategori', value: `${catEmoji} \`${sug.category || 'Umum'}\``, inline: true },
-      { name: '📊 Status', value: `**${statusLabel}**`, inline: true },
+      { name: '📌 Status', value: `**${statusLabel}**`, inline: true },
       {
-        name: isPopular ? '🌟 Dukungan Komunitas (Mencapai Target Populer)' : '📊 Dukungan Komunitas',
+        name: isPopular ? '🌟 Dukungan Komunitas (Populer!)' : '📊 Dukungan Komunitas',
         value: `${progressBar}`,
         inline: false,
       }
@@ -486,16 +506,17 @@ function generateSuggestionEmbed(sug, options = {}) {
   if (sug.threadId) {
     embed.addFields({
       name: '💬 Ruang Diskusi',
-      value: `Bahas ide ini bersama anggota lain di <#${sug.threadId}>`,
+      value: `Diskusikan ide ini bersama member lain di <#${sug.threadId}>`,
       inline: false,
     });
   }
 
   if (sug.moderatorNote) {
     const modWho = sug.moderatorId ? `<@${sug.moderatorId}>` : 'Staf Server';
+    const decidedText = sug.decidedAt ? ` • <t:${Math.floor(sug.decidedAt / 1000)}:R>` : '';
     embed.addFields({
-      name: '📝 Catatan Moderator / Staf',
-      value: `${sug.moderatorNote}\n└ *(Diputuskan oleh ${modWho})*`,
+      name: '📝 Tanggapan Resmi Staf',
+      value: `> ${sug.moderatorNote.split('\n').join('\n> ')}\n└ *Oleh ${modWho}${decidedText}*`,
       inline: false,
     });
   }
@@ -527,23 +548,29 @@ function generateSuggestionEmbed(sug, options = {}) {
 function generateSuggestionButtons(sugId, status = 'voting', upCount = 0, downCount = 0) {
   const isClosed = status === 'accepted' || status === 'implemented' || status === 'rejected' || status === 'duplicate';
 
-  let statusBtnLabel = '⚖️ Keputusan Staf';
+  let statusBtnLabel = 'Keputusan Staf';
+  let statusBtnEmoji = '⚖️';
   let statusBtnStyle = ButtonStyle.Secondary;
 
   if (status === 'accepted') {
-    statusBtnLabel = '🟢 Diterima';
+    statusBtnLabel = 'Diterima';
+    statusBtnEmoji = '🟢';
     statusBtnStyle = ButtonStyle.Success;
   } else if (status === 'implemented') {
-    statusBtnLabel = '🚀 Diimplementasikan';
+    statusBtnLabel = 'Dirilis';
+    statusBtnEmoji = '🚀';
     statusBtnStyle = ButtonStyle.Success;
   } else if (status === 'rejected') {
-    statusBtnLabel = '🔴 Ditolak';
+    statusBtnLabel = 'Ditolak';
+    statusBtnEmoji = '🔴';
     statusBtnStyle = ButtonStyle.Danger;
   } else if (status === 'considered') {
-    statusBtnLabel = '🟡 Dipertimbangkan';
+    statusBtnLabel = 'Dipertimbangkan';
+    statusBtnEmoji = '🟡';
     statusBtnStyle = ButtonStyle.Primary;
   } else if (status === 'duplicate') {
-    statusBtnLabel = '📑 Duplikat';
+    statusBtnLabel = 'Duplikat';
+    statusBtnEmoji = '📑';
     statusBtnStyle = ButtonStyle.Secondary;
   }
 
@@ -569,7 +596,7 @@ function generateSuggestionButtons(sugId, status = 'voting', upCount = 0, downCo
       .setCustomId(`btn_sug_decision|${sugId}`)
       .setLabel(statusBtnLabel)
       .setStyle(statusBtnStyle)
-      .setEmoji('⚖️')
+      .setEmoji(statusBtnEmoji)
   );
 
   return [row];

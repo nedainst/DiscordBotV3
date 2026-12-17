@@ -60,7 +60,53 @@ module.exports = {
       status: statusKey,
       moderatorNote: note,
       moderatorId: interaction.user.id,
+      decidedAt: Date.now(),
     });
+
+    // Hadiah apresiasi otomatis untuk pengusul jika saran Disetujui (+150 Koin) atau Dirilis (+300 Koin)
+    let rewardNotice = '';
+    if (updatedSug.authorId && (statusKey === 'accepted' || statusKey === 'implemented')) {
+      const rewardFlag = statusKey === 'implemented' ? 'rewardedImplemented' : 'rewardedAccepted';
+      if (!updatedSug[rewardFlag]) {
+        const rewardCoins = statusKey === 'implemented' ? 300 : 150;
+        const rewardXp = statusKey === 'implemented' ? 100 : 50;
+        updateSuggestion(sugId, { [rewardFlag]: true });
+
+        let paid = false;
+        try {
+          const economyService = require('../../utils/economyService.js');
+          await economyService.modifyBalance({
+            guildId: interaction.guildId,
+            userId: updatedSug.authorId,
+            amount: rewardCoins,
+            type: 'SUGGESTION_REWARD',
+            description: `Apresiasi Saran #${sugId} (${statusKey})`,
+            idempotencyKey: `sug_${statusKey}_${interaction.guildId}_${sugId}`,
+          });
+          paid = true;
+        } catch (_) {}
+
+        if (!paid) {
+          try {
+            const { addCoins } = require('../../utils/gameManager.js');
+            addCoins(interaction.guildId, updatedSug.authorId, rewardCoins);
+          } catch (_) {}
+        }
+
+        try {
+          const { levelAchievementManager } = require('../../utils/levelAchievementManager.js');
+          levelAchievementManager.awardXp({
+            guildId: interaction.guildId,
+            userId: updatedSug.authorId,
+            amount: rewardXp,
+            source: 'admin',
+            cooldownMs: 0,
+          }).catch(() => {});
+        } catch (_) {}
+
+        rewardNotice = `\n🎁 **Bonus Apresiasi Pengusul:** \`+${rewardCoins} Koin\` • \`+${rewardXp} XP\``;
+      }
+    }
 
     const serverConfig = getServerConfig(interaction.guildId);
     const upCount = (updatedSug.upvotes || []).length;
@@ -96,7 +142,7 @@ module.exports = {
               new EmbedBuilder()
                 .setColor(embedColor)
                 .setTitle(`📢 Update Staf: ${statusLabel}`)
-                .setDescription(`Keputusan resmi dari <@${interaction.user.id}>:\n> ${note}`)
+                .setDescription(`Keputusan resmi dari <@${interaction.user.id}>:\n> ${note}${rewardNotice}`)
                 .setTimestamp(),
             ],
           }).catch(() => {});

@@ -2,9 +2,11 @@ const { MessageFlags } = require('discord.js');
 const { getServerConfig } = require('../../config/database.js');
 const {
   getSuggestion,
+  updateSuggestion,
   voteSuggestion,
   generateSuggestionEmbed,
   generateSuggestionButtons,
+  getGuildChannel,
 } = require('../../utils/suggestionManager.js');
 
 module.exports = {
@@ -54,28 +56,71 @@ module.exports = {
     const downCount = (updatedSug.downvotes || []).length;
     const action = updatedSug._lastAction;
 
+    const totalVotes = upCount + downCount;
+    const pct = totalVotes > 0 ? Math.round((upCount / totalVotes) * 100) : 0;
+    const net = upCount - downCount;
+    const netStr = net > 0 ? `+${net}` : `${net}`;
+    const summarySuffix = `\n📊 *Skor saat ini: \`${netStr}\` (${pct}% setuju dari ${totalVotes} pemilih)*`;
+
     let feedbackText = '';
     if (action === 'upvoted') {
-      feedbackText = '👍 Anda memberikan dukungan (**Setuju**) untuk usulan ini!';
+      feedbackText = `👍 Anda memberikan dukungan (**Setuju**) untuk Saran #${sugId}!${summarySuffix}`;
     } else if (action === 'unvoted_up') {
-      feedbackText = '🔄 Anda membatalkan dukungan Anda pada usulan ini.';
+      feedbackText = `🔄 Anda membatalkan dukungan Anda pada Saran #${sugId}.${summarySuffix}`;
     } else if (action === 'downvoted') {
-      feedbackText = '👎 Anda memberikan suara (**Menolak**) untuk usulan ini.';
+      feedbackText = `👎 Anda memberikan suara (**Menolak**) untuk Saran #${sugId}.${summarySuffix}`;
     } else if (action === 'unvoted_down') {
-      feedbackText = '🔄 Anda membatalkan penolakan Anda pada usulan ini.';
+      feedbackText = `🔄 Anda membatalkan penolakan Anda pada Saran #${sugId}.${summarySuffix}`;
     } else if (action === 'switched_to_up') {
-      feedbackText = '🔄 Suara Anda diubah menjadi **Setuju** (Upvote)!';
+      feedbackText = `🔄 Suara Anda diubah menjadi **Setuju** (Upvote)!${summarySuffix}`;
     } else if (action === 'switched_to_down') {
-      feedbackText = '🔄 Suara Anda diubah menjadi **Menolak** (Downvote)!';
+      feedbackText = `🔄 Suara Anda diubah menjadi **Menolak** (Downvote)!${summarySuffix}`;
     } else {
-      feedbackText = '✅ Suara Anda berhasil dicatat!';
+      feedbackText = `✅ Suara Anda berhasil dicatat!${summarySuffix}`;
     }
 
+    const threshold = serverConfig.suggestionUpvoteThreshold || 5;
     const embed = generateSuggestionEmbed(updatedSug, {
       viewerIsStaff: false,
-      threshold: serverConfig.suggestionUpvoteThreshold || 5,
+      threshold,
     });
     const components = generateSuggestionButtons(sugId, updatedSug.status, upCount, downCount);
+
+    // Milestone Populer: Beri apresiasi +50 Koin & pengumuman di Thread saat pertama kali mencapai target
+    if (threshold > 0 && upCount >= threshold && !updatedSug.popularNotified) {
+      updateSuggestion(sugId, { popularNotified: true });
+      if (updatedSug.authorId) {
+        (async () => {
+          let paid = false;
+          try {
+            const economyService = require('../../utils/economyService.js');
+            await economyService.modifyBalance({
+              guildId: interaction.guildId,
+              userId: updatedSug.authorId,
+              amount: 50,
+              type: 'SUGGESTION_POPULAR',
+              description: `Bonus Saran #${sugId} Mencapai Populer`,
+              idempotencyKey: `sug_pop_${interaction.guildId}_${sugId}`,
+            });
+            paid = true;
+          } catch (_) {}
+          if (!paid) {
+            try {
+              const { addCoins } = require('../../utils/gameManager.js');
+              addCoins(interaction.guildId, updatedSug.authorId, 50);
+            } catch (_) {}
+          }
+          if (updatedSug.threadId) {
+            const thread = await getGuildChannel(interaction.guild, updatedSug.threadId);
+            if (thread) {
+              await thread.send({
+                content: `🌟 **MILESTONE POPULER!** Saran **#${sugId}** berhasil mencapai **${upCount} dukungan**! Pengusul mendapatkan bonus apresiasi **+50 Koin** 🎉`,
+              }).catch(() => {});
+            }
+          }
+        })().catch(() => {});
+      }
+    }
 
     try {
       await interaction.update({ embeds: [embed], components });
