@@ -12,20 +12,71 @@ const { getServerConfig } = require('../config/database.js');
 const config = require('../config.json');
 const {
   buildVoicePublicBanner,
-  buildVoiceControlPayload,
-  syncOwnerDmPanel,
+  updateVoiceControlBanner,
   deleteOldOwnerDmPanel,
 } = require('./tempVoicePanel.js');
 const { tempVoiceBridge } = require('./tempVoiceBridge.js');
 
 const DATA_DIR = path.join(__dirname, '..', 'data');
 const TEMP_VOICE_FILE = path.join(DATA_DIR, 'tempVoiceChannels.json');
+const TEMP_VOICE_PREFS_FILE = path.join(DATA_DIR, 'tempVoicePrefs.json');
 
-// In-memory tracker untuk temporary voice channels
-const tempVoiceChannels = new Map(); // channelId -> { ownerId, guildId, createdAt }
+// In-memory tracker untuk temporary voice channels & preferensi template user
+const tempVoiceChannels = new Map(); // channelId -> { ownerId, guildId, createdAt, bannerMessageId }
+const userVoicePrefs = new Map(); // `${guildId}:${userId}` -> { name, userLimit, bitrate }
+const bannerRefreshTimers = new Map();
 
 // Lock concurrency per-user untuk mencegah double trigger/duplikasi channel
 const creatingUserLock = new Set();
+
+function loadUserVoicePrefs() {
+  try {
+    if (fs.existsSync(TEMP_VOICE_PREFS_FILE)) {
+      const data = JSON.parse(fs.readFileSync(TEMP_VOICE_PREFS_FILE, 'utf-8') || '{}');
+      userVoicePrefs.clear();
+      for (const [k, v] of Object.entries(data)) userVoicePrefs.set(k, v);
+    }
+  } catch (_) {}
+}
+
+let prefsWriteTimer = null;
+function saveUserVoicePrefs() {
+  if (prefsWriteTimer) clearTimeout(prefsWriteTimer);
+  prefsWriteTimer = setTimeout(async () => {
+    try {
+      if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
+      const obj = Object.fromEntries(userVoicePrefs.entries());
+      await fs.promises.writeFile(TEMP_VOICE_PREFS_FILE, JSON.stringify(obj, null, 2), 'utf-8');
+    } catch (_) {}
+  }, 400);
+}
+
+function getUserVoicePref(guildId, userId) {
+  return userVoicePrefs.get(`${guildId}:${userId}`) || null;
+}
+
+function setUserVoicePref(guildId, userId, pref) {
+  userVoicePrefs.set(`${guildId}:${userId}`, {
+    name: pref.name ? String(pref.name).trim().substring(0, 90) : null,
+    userLimit: Number.isInteger(pref.userLimit) ? Math.max(0, Math.min(99, pref.userLimit)) : 0,
+    bitrate: Number.isInteger(pref.bitrate) ? pref.bitrate : 64000,
+    updatedAt: Date.now(),
+  });
+  saveUserVoicePrefs();
+}
+
+function scheduleBannerRefresh(channel, ownerId, bannerMessageId) {
+  if (!channel || !ownerId) return;
+  const existing = bannerRefreshTimers.get(channel.id);
+  if (existing) clearTimeout(existing);
+  const timer = setTimeout(() => {
+    bannerRefreshTimers.delete(channel.id);
+    updateVoiceControlBanner(channel, ownerId, bannerMessageId).catch(() => {});
+  }, 1500);
+  bannerRefreshTimers.set(channel.id, timer);
+}
+
+loadUserVoicePrefs();
 
 /**
  * Memuat temporary voice channels dari disk
@@ -190,8 +241,28 @@ async function handleVoiceState(oldState, newState) {
           } catch (delErr) {
             // Abaikan jika channel sudah terhapus
           }
+        } else {
+          // Masih ada orang di dalam room: refresh banner & beri tahu jika owner yang keluar
+          const chData = tempVoiceChannels.get(oldState.channelId);
+          if (chData) {
+            scheduleBannerRefresh(oldChannel, chData.ownerId, chData.bannerMessageId);
+            if (chData.ownerId === member.id) {
+              oldChannel.send({
+                content: `👑 Pemilik room (<@${member.id}>) telah keluar. Member yang tersisa bisa klik tombol **👑 Klaim Room** pada panel di atas untuk mengambil alih kendali!`,
+                allowedMentions: { parse: [] },
+              }).catch(() => {});
+            }
+          }
         }
       }
+    }
+  }
+
+  // 1b. REFRESH BANNER: Jika member masuk ke temp voice room yang sudah ada
+  if (newState.channelId && newState.channelId !== oldState.channelId && tempVoiceChannels.has(newState.channelId)) {
+    const joinedData = tempVoiceChannels.get(newState.channelId);
+    if (joinedData && newState.channel) {
+      scheduleBannerRefresh(newState.channel, joinedData.ownerId, joinedData.bannerMessageId);
     }
   }
 
@@ -232,14 +303,20 @@ async function handleVoiceState(oldState, newState) {
         return;
       }
 
-      const channelName = `🔊・Room ${member.displayName || member.user.username}`;
+      const savedPref = getUserVoicePref(guild.id, member.id);
+      const channelName = savedPref?.name || `🔊・Room ${member.displayName || member.user.username}`;
+      const maxGuildBitrate = guild.maximumBitrate || 96000;
+      const targetBitrate = savedPref?.bitrate ? Math.min(savedPref.bitrate, maxGuildBitrate) : 64000;
+      const targetLimit = savedPref?.userLimit || 0;
       const parentCategory = serverConfig.tempVoiceCategory || newState.channel?.parentId;
 
-      // Buat voice channel pribadi baru
+      // Buat voice channel pribadi baru (otomatis terapkan template favorit jika ada)
       const newVoice = await guild.channels.create({
         name: channelName,
         type: ChannelType.GuildVoice,
         parent: parentCategory || undefined,
+        userLimit: targetLimit,
+        bitrate: targetBitrate,
         permissionOverwrites: [
           {
             id: member.id,
@@ -281,20 +358,17 @@ async function handleVoiceState(oldState, newState) {
       // Pindahkan member ke channel yang baru dibuat
       await newState.setChannel(newVoice);
 
-      // 1. Kirim banner publik terproteksi di chat teks voice channel
+      // Kirim Control Deck interaktif langsung di chat teks voice channel (tanpa spam DM!)
       const bannerPayload = buildVoicePublicBanner(newVoice, member.id);
       const bannerMsg = await newVoice.send(bannerPayload).catch(() => null);
 
-      // 2. Kirim panel kontrol rahasia langsung ke DM pemilik room
-      const dmMsgId = await syncOwnerDmPanel(guild.client, member.id, newVoice);
-
-      // Simpan data channel, bannerMessageId, dan dmMessageId
+      // Simpan data channel & bannerMessageId
       tempVoiceChannels.set(newVoice.id, {
         ownerId: member.id,
         guildId: guild.id,
         createdAt: Date.now(),
         bannerMessageId: bannerMsg?.id || null,
-        dmMessageId: dmMsgId || null,
+        dmMessageId: null,
       });
       saveTempVoiceChannels();
     } catch (err) {
@@ -315,4 +389,6 @@ module.exports = {
   saveTempVoiceChannels,
   loadTempVoiceChannels,
   flushTempVoiceSync,
+  getUserVoicePref,
+  setUserVoicePref,
 };
