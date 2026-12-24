@@ -48,7 +48,7 @@ const MOD_COMMAND_SET = new Set([
 // Prefiks Interaksi Komponen (Tombol/Select Menu) yang Terbatas Khusus Admin/Staf
 const ADMIN_COMPONENT_PREFIXES = [
   'sec_', 'perm_', 'setup_', 'v_cfg_', 'v_reset', 'v_test', 'v_preview',
-  'rr_setup_', 'tc_admin_', 'rep_admin_', 'sug_admin_', 'lvl_admin_', 'antinuke_', 'qsetup_', 'chatdrop_', 'confess_setup_', 'confess_mod_'
+  'rr_setup_', 'tc_admin_', 'rep_admin_', 'sug_admin_', 'lvl_admin_', 'antinuke_', 'qsetup_', 'chatdrop_', 'confess_setup_', 'confess_mod_', 'log_'
 ];
 
 // Cache Debounce Log Percobaan Tidak Sah (Anti-Spam Audit Log)

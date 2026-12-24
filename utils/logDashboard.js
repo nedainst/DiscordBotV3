@@ -34,6 +34,7 @@ const LOG_CATEGORIES_LIST = [
 function buildLogSetupDashboard(guildId, guild, activeCategory = 'general') {
   const serverConfig = getServerConfig(guildId);
   const logCategories = serverConfig.logCategories || {};
+  const ignoredChannels = Array.isArray(serverConfig.logIgnoredChannels) ? serverConfig.logIgnoredChannels : [];
 
   // Validasi activeCategory
   const currentCategory = CATEGORY_META[activeCategory] ? activeCategory : 'general';
@@ -79,12 +80,13 @@ function buildLogSetupDashboard(guildId, guild, activeCategory = 'general') {
 
   const embed = new EmbedBuilder()
     .setColor(currentMeta.color || config.colors?.primary || '#5865F2')
-    .setTitle('📋 Panel Kontrol & Setup Saluran Log Server (Pro Edition)')
+    .setTitle('📋 Pusat Kontrol Activity Log 2.0 (Pro Edition)')
     .setDescription(
-      `Pusat kendali audit log komprehensif untuk server **${guild.name}**.\n` +
-      `Anda dapat memisahkan setiap jenis aktivitas audit ke saluran khusus, atau mengalirkannya secara otomatis ke **Saluran Log Umum**.\n\n` +
-      `> 🎯 **Kategori Terpilih Saat Ini:** **${currentMeta.emoji} ${currentMeta.name}**\n` +
-      `> 📌 **Tujuan Saat Ini:** ${currentStatusObj.text} (${currentStatusObj.status})`
+      `Pusat kendali audit aktivitas komprehensif untuk server **${guild.name}**.\n` +
+      `Dilengkapi **Transkrip Purge (.txt)**, **Durasi & Stream Voice**, **Role Terakhir Member Keluar**, **Anti-Loop**, dan **Auto-Setup 1-Klik**.\n\n` +
+      `> 🎯 **Kategori Terpilih:** **${currentMeta.emoji} ${currentMeta.name}**\n` +
+      `> 📌 **Tujuan Saat Ini:** ${currentStatusObj.text} (${currentStatusObj.status})\n` +
+      `> 🔕 **Saluran Diabaikan:** ${ignoredChannels.length > 0 ? ignoredChannels.slice(0, 6).map((id) => `<#${id}>`).join(', ') + (ignoredChannels.length > 6 ? ` (+${ignoredChannels.length - 6})` : '') : '`Tidak ada`'}`
     )
     .addFields(
       {
@@ -206,20 +208,30 @@ function buildLogSetupDashboard(guildId, guild, activeCategory = 'general') {
 
   const rowActions = new ActionRowBuilder().addComponents(
     new ButtonBuilder()
+      .setCustomId('log_btn_autosetup')
+      .setLabel('Auto-Buat Log')
+      .setStyle(ButtonStyle.Primary)
+      .setEmoji('⚡'),
+    new ButtonBuilder()
+      .setCustomId('log_btn_ignore')
+      .setLabel(`Abaikan (${ignoredChannels.length})`)
+      .setStyle(ButtonStyle.Secondary)
+      .setEmoji('🔕'),
+    new ButtonBuilder()
       .setCustomId(`log_btn_test_active|${currentCategory}`)
-      .setLabel(`Tes Log ${currentMeta.emoji}`)
+      .setLabel(`Tes ${currentMeta.emoji}`)
       .setStyle(ButtonStyle.Success)
       .setEmoji('🧪')
       .setDisabled(!canTestCurrent),
     new ButtonBuilder()
       .setCustomId(`log_btn_reset_active|${currentCategory}`)
-      .setLabel('Gunakan Log Umum')
+      .setLabel('Ikut Umum')
       .setStyle(ButtonStyle.Secondary)
       .setEmoji('↩️')
       .setDisabled(!canResetToGeneral),
     new ButtonBuilder()
       .setCustomId('log_btn_refresh')
-      .setLabel('Segarkan Status')
+      .setLabel('Segarkan')
       .setStyle(ButtonStyle.Secondary)
       .setEmoji('🔄')
   );

@@ -11,7 +11,9 @@ module.exports = {
     const serverConfig = getServerConfig(interaction.guildId);
     const currentCats = serverConfig.logCategories || {};
 
-    const currentValue = currentCats[categoryName] !== undefined ? currentCats[categoryName] : true;
+    const currentValue = categoryName === 'voice'
+      ? Boolean(currentCats.voice)
+      : currentCats[categoryName] !== false;
     const newValue = !currentValue;
 
     updateServerConfig(interaction.guildId, {

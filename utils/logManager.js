@@ -3,9 +3,25 @@ const {
   PermissionFlagsBits,
   AuditLogEvent,
   ChannelType,
+  AttachmentBuilder,
 } = require('discord.js');
-const { getServerConfig } = require('../config/database.js');
+const { getServerConfig, updateServerConfig } = require('../config/database.js');
 const config = require('../config.json');
+
+// Pelacak sesi voice untuk menghitung durasi member berada di voice channel
+const voiceSessionMap = new Map();
+
+function formatDuration(ms) {
+  const totalSec = Math.max(1, Math.floor(ms / 1000));
+  const h = Math.floor(totalSec / 3600);
+  const m = Math.floor((totalSec % 3600) / 60);
+  const s = totalSec % 60;
+  const parts = [];
+  if (h > 0) parts.push(`${h}j`);
+  if (m > 0) parts.push(`${m}m`);
+  parts.push(`${s}d`);
+  return parts.join(' ');
+}
 
 /**
  * Pemetaan Channel Tujuan Berdasarkan Kategori Log
@@ -128,7 +144,35 @@ function isCategoryEnabled(guildId, catKey) {
   if (!catKey) return true;
   const serverConfig = getServerConfig(guildId);
   const categories = serverConfig.logCategories || {};
+  if (catKey === 'voice') return Boolean(categories.voice);
+  if (catKey === 'channels' || catKey === 'roles') {
+    if (categories.server === false) return false;
+    return categories[catKey] !== false;
+  }
   return categories[catKey] !== false;
+}
+
+/**
+ * Memeriksa apakah channel termasuk daftar diabaikan (atau channel log itu sendiri untuk anti-loop)
+ */
+function isChannelIgnored(guildId, channelId) {
+  if (!guildId || !channelId) return false;
+  const cfg = getServerConfig(guildId);
+  const ignored = Array.isArray(cfg.logIgnoredChannels) ? cfg.logIgnoredChannels : [];
+  if (ignored.includes(channelId)) return true;
+
+  // Anti-loop: abaikan event pesan yang terjadi di dalam channel log sendiri
+  const logChanIds = [
+    cfg.logChannel,
+    cfg.logJoinChannel,
+    cfg.logLeaveChannel,
+    cfg.logVerifyChannel,
+    cfg.logModChannel,
+    cfg.logMsgChannel,
+    cfg.logVoiceChannel,
+    cfg.logServerChannel,
+  ];
+  return logChanIds.includes(channelId);
 }
 
 /**
@@ -195,6 +239,9 @@ class LogManager {
     if (!targetChannel) return;
 
     const targetText = target ? (target.id ? `${target} (\`${target.id}\`)` : `${target}`) : 'Tidak Diketahui';
+    const modText = moderator
+      ? (moderator.id ? `${moderator} (\`${moderator.tag || moderator.id}\`)` : `${moderator}`)
+      : 'Sistem Keamanan Bot';
     try {
       const { messageRenderer } = require('./messages/messageRenderer.js');
       const rendered = await messageRenderer.render(guild.id, 'MOD_LOG_EMBED', {
@@ -239,6 +286,7 @@ class LogManager {
   static async logMessageDelete(message) {
     if (!message?.guild || message.author?.bot) return;
     if (!isCategoryEnabled(message.guild.id, 'messages')) return;
+    if (isChannelIgnored(message.guild.id, message.channelId)) return;
 
     // Fast-Exit Instan: Cek apakah saluran log pesan aktif sebelum fetch audit logs
     const targetChannel = resolveLogChannel(message.guild, 'msg');
@@ -255,6 +303,8 @@ class LogManager {
       ? `\`\`\`\n${truncate(message.content, 900)}\n\`\`\``
       : '_Pesan tidak memiliki teks (hanya gambar/embed/tidak tercache)_';
 
+    const createdUnix = message.createdTimestamp ? Math.floor(message.createdTimestamp / 1000) : null;
+
     const embed = new EmbedBuilder()
       .setColor(config.colors?.danger || '#EF4444')
       .setTitle('🗑️ Pesan Dihapus')
@@ -263,12 +313,14 @@ class LogManager {
         iconURL: message.author?.displayAvatarURL?.({ dynamic: true }),
       })
       .addFields(
-        { name: 'Penulis Pesan', value: `${message.author} (\`${message.author?.id}\`)`, inline: true },
-        { name: 'Saluran (Channel)', value: `${message.channel}`, inline: true },
-        { name: 'Dihapus Oleh', value: deletedByText, inline: true },
-        { name: 'Isi Pesan yang Dihapus', value: contentText, inline: false }
+        { name: '👤 Penulis Pesan', value: `${message.author} (\`${message.author?.id}\`)`, inline: true },
+        { name: '📍 Saluran', value: `${message.channel}`, inline: true },
+        { name: '🧹 Dihapus Oleh', value: deletedByText, inline: true },
+        ...(createdUnix ? [{ name: '🕒 Dikirim Pada', value: `<t:${createdUnix}:f> (<t:${createdUnix}:R>)`, inline: true }] : []),
+        ...(message.id ? [{ name: '🆔 ID Pesan', value: `\`${message.id}\``, inline: true }] : []),
+        { name: '📝 Isi Pesan yang Dihapus', value: contentText, inline: false }
       )
-      .setFooter({ text: `${message.guild.name} • Audit Pesan`, iconURL: message.guild.iconURL({ dynamic: true }) || undefined })
+      .setFooter({ text: `${message.guild.name} • Activity Log Pesan`, iconURL: message.guild.iconURL({ dynamic: true }) || undefined })
       .setTimestamp();
 
     // Jika ada lampiran gambar/file
@@ -282,7 +334,7 @@ class LogManager {
 
       const firstImage = message.attachments.find((a) => a.contentType?.startsWith('image/'));
       if (firstImage) {
-        embed.setThumbnail(firstImage.proxyURL || firstImage.url);
+        embed.setImage(firstImage.proxyURL || firstImage.url);
       }
     }
 
@@ -295,16 +347,18 @@ class LogManager {
   static async logMessageUpdate(oldMessage, newMessage) {
     const guild = newMessage?.guild || oldMessage?.guild;
     const author = newMessage?.author || oldMessage?.author;
+    const channelId = newMessage?.channelId || oldMessage?.channelId;
     if (!guild || author?.bot) return;
     if (!isCategoryEnabled(guild.id, 'messages')) return;
+    if (isChannelIgnored(guild.id, channelId)) return;
 
     if (oldMessage.content === newMessage.content) return;
 
     const targetChannel = resolveLogChannel(guild, 'msg');
     if (!targetChannel) return;
 
-    const oldText = oldMessage.content ? `\`\`\`\n${truncate(oldMessage.content, 450)}\n\`\`\`` : '_Tidak tercache / Kosong_';
-    const newText = newMessage.content ? `\`\`\`\n${truncate(newMessage.content, 450)}\n\`\`\`` : '_Kosong_';
+    const oldText = oldMessage.content ? `\`\`\`diff\n- ${truncate(oldMessage.content, 440).replace(/\n/g, '\n- ')}\n\`\`\`` : '_Tidak tercache / Kosong_';
+    const newText = newMessage.content ? `\`\`\`diff\n+ ${truncate(newMessage.content, 440).replace(/\n/g, '\n+ ')}\n\`\`\`` : '_Kosong_';
 
     const embed = new EmbedBuilder()
       .setColor(config.colors?.warning || '#F59E0B')
@@ -314,24 +368,25 @@ class LogManager {
         iconURL: author.displayAvatarURL?.({ dynamic: true }),
       })
       .addFields(
-        { name: 'Penulis', value: `${author} (\`${author.id}\`)`, inline: true },
-        { name: 'Saluran', value: `${newMessage.channel || oldMessage.channel}`, inline: true },
-        { name: 'Tautan Cepat', value: `[Lompat ke Pesan](${newMessage.url})`, inline: true },
-        { name: 'Sebelum Diedit', value: oldText, inline: false },
-        { name: 'Setelah Diedit', value: newText, inline: false }
+        { name: '👤 Penulis', value: `${author} (\`${author.id}\`)`, inline: true },
+        { name: '📍 Saluran', value: `${newMessage.channel || oldMessage.channel}`, inline: true },
+        { name: '🔗 Tautan Cepat', value: `[Lompat ke Pesan](${newMessage.url})`, inline: true },
+        { name: '🔴 Sebelum Diedit', value: oldText, inline: false },
+        { name: '🟢 Setelah Diedit', value: newText, inline: false }
       )
-      .setFooter({ text: `${guild.name} • Audit Pesan`, iconURL: guild.iconURL({ dynamic: true }) || undefined })
+      .setFooter({ text: `${guild.name} • Activity Log Pesan`, iconURL: guild.iconURL({ dynamic: true }) || undefined })
       .setTimestamp();
 
-    return sendLog(guild, 'msg', embed);
+    return sendLog(guild, 'msg', embed, { channel: targetChannel });
   }
 
   /**
-   * 4. Log Hapus Pesan Massal (Bulk Message Delete / Purge)
+   * 4. Log Hapus Pesan Massal (Bulk Message Delete / Purge) + Transkrip .txt
    */
   static async logMessageBulkDelete(messages, channel) {
     const guild = channel?.guild;
     if (!guild || !isCategoryEnabled(guild.id, 'messages')) return;
+    if (isChannelIgnored(guild.id, channel.id)) return;
 
     const targetChannel = resolveLogChannel(guild, 'msg');
     if (!targetChannel) return;
@@ -340,18 +395,45 @@ class LogManager {
     const executor = auditEntry?.executor;
     const executorText = executor ? `${executor} (\`${executor.tag}\`)` : 'Tidak Diketahui (Perintah Bot)';
 
+    // Buat transkrip .txt dari pesan yang tercache (kronologis)
+    const sorted = Array.from(messages.values())
+      .filter((m) => m && (m.content || m.attachments?.size > 0))
+      .sort((a, b) => (a.createdTimestamp || 0) - (b.createdTimestamp || 0));
+
+    let transcriptAttachment = null;
+    if (sorted.length > 0) {
+      const lines = sorted.map((m) => {
+        const ts = m.createdTimestamp ? new Date(m.createdTimestamp).toISOString() : '-';
+        const tag = m.author?.tag || m.author?.id || 'Unknown';
+        const att = m.attachments?.size ? ` [Lampiran: ${m.attachments.map((a) => a.name).join(', ')}]` : '';
+        return `[${ts}] ${tag}: ${m.content || ''}${att}`;
+      });
+      const header = `=== TRANSKRIP PURGE #${channel.name} (${guild.name}) ===\nTotal: ${messages.size} pesan | Tercache: ${sorted.length} pesan\n\n`;
+      transcriptAttachment = new AttachmentBuilder(Buffer.from(header + lines.join('\n'), 'utf-8'), {
+        name: `purge-${channel.name}-${Date.now()}.txt`,
+      });
+    }
+
     const embed = new EmbedBuilder()
       .setColor(config.colors?.danger || '#EF4444')
       .setTitle('🧹 Pembersihan Pesan Massal (Purge / Clear)')
       .addFields(
-        { name: 'Saluran', value: `${channel}`, inline: true },
-        { name: 'Jumlah Pesan', value: `**${messages.size}** pesan`, inline: true },
-        { name: 'Dibersihkan Oleh', value: executorText, inline: true }
+        { name: '📍 Saluran', value: `${channel}`, inline: true },
+        { name: '📊 Jumlah Pesan', value: `**${messages.size}** pesan`, inline: true },
+        { name: '🧹 Dibersihkan Oleh', value: executorText, inline: true }
       )
-      .setFooter({ text: `${guild.name} • Audit Pesan`, iconURL: guild.iconURL({ dynamic: true }) || undefined })
+      .setDescription(
+        transcriptAttachment
+          ? `📄 Transkrip **${sorted.length}** pesan yang tercache dilampirkan sebagai file \`.txt\` di bawah.`
+          : '_Tidak ada isi pesan yang tercache untuk transkrip._'
+      )
+      .setFooter({ text: `${guild.name} • Activity Log Pesan`, iconURL: guild.iconURL({ dynamic: true }) || undefined })
       .setTimestamp();
 
-    return sendLog(guild, 'msg', embed, { channel: targetChannel });
+    const extra = { channel: targetChannel };
+    if (transcriptAttachment) extra.files = [transcriptAttachment];
+
+    return sendLog(guild, 'msg', embed, extra);
   }
 
   /**
@@ -390,18 +472,27 @@ class LogManager {
       await sendLog(member.guild, 'join', raidEmbed, { channel: targetChannel });
     }
 
+    const trustBadge = member.user.bot
+      ? '🤖 Akun Bot'
+      : accountAgeDays < 3
+        ? '🔴 Waspada (Akun < 3 Hari)'
+        : accountAgeDays < 14
+          ? '🟡 Akun Baru (< 14 Hari)'
+          : '🟢 Aman (Akun Terverifikasi Usia)';
+
     // 2. Log Member Masuk Normal
     const embed = new EmbedBuilder()
       .setColor(config.colors?.success || '#10B981')
-      .setTitle('📥 Member Baru Bergabung')
+      .setTitle(member.user.bot ? '🤖 Bot Baru Ditambahkan' : '📥 Member Baru Bergabung')
       .setThumbnail(member.user.displayAvatarURL({ dynamic: true }))
       .addFields(
-        { name: 'Member', value: `${member.user} (\`${member.user.tag}\`)`, inline: true },
-        { name: 'ID Pengguna', value: `\`${member.id}\``, inline: true },
-        { name: 'Usia Akun', value: `<t:${createdUnix}:D> (<t:${createdUnix}:R>)`, inline: false },
-        { name: 'Total Anggota Server', value: `**${member.guild.memberCount}** anggota`, inline: true }
+        { name: '👤 Member', value: `${member.user} (\`${member.user.tag}\`)`, inline: true },
+        { name: '🆔 ID Pengguna', value: `\`${member.id}\``, inline: true },
+        { name: '🛡️ Skor Kepercayaan', value: trustBadge, inline: true },
+        { name: '📅 Usia Akun', value: `<t:${createdUnix}:D> (<t:${createdUnix}:R>)`, inline: true },
+        { name: '👥 Total Anggota', value: `**${member.guild.memberCount}** anggota`, inline: true }
       )
-      .setFooter({ text: `${member.guild.name} • Audit Member`, iconURL: member.guild.iconURL({ dynamic: true }) || undefined })
+      .setFooter({ text: `${member.guild.name} • Activity Log Member`, iconURL: member.guild.iconURL({ dynamic: true }) || undefined })
       .setTimestamp();
 
     return sendLog(member.guild, 'join', embed, { channel: targetChannel });
@@ -446,28 +537,39 @@ class LogManager {
       };
     }
 
+    const prevRoles = member.roles?.cache
+      ? member.roles.cache
+          .filter((r) => r.id !== member.guild.id)
+          .sort((a, b) => b.position - a.position)
+          .map((r) => `${r}`)
+      : [];
+    const rolesSummary = prevRoles.length > 0
+      ? truncate(prevRoles.slice(0, 15).join(', ') + (prevRoles.length > 15 ? ` (+${prevRoles.length - 15} lainnya)` : ''), 900)
+      : '_Tidak memiliki role khusus_';
+
     const embed = new EmbedBuilder()
       .setColor(color)
       .setTitle(title)
       .setThumbnail(member.user?.displayAvatarURL?.({ dynamic: true }) || null)
       .addFields(
-        { name: 'Member', value: `${member.user || member.id} (\`${userTag}\`)`, inline: true },
-        { name: 'ID Pengguna', value: `\`${member.id}\``, inline: true },
+        { name: '👤 Member', value: `${member.user || member.id} (\`${userTag}\`)`, inline: true },
+        { name: '🆔 ID Pengguna', value: `\`${member.id}\``, inline: true },
+        { name: '👥 Sisa Anggota', value: `**${member.guild.memberCount}** anggota`, inline: true },
         {
-          name: 'Lama Bergabung',
+          name: '📅 Lama Bergabung',
           value: joinedUnix ? `<t:${joinedUnix}:D> (<t:${joinedUnix}:R>)` : '_Tidak diketahui_',
           inline: false,
         },
-        { name: 'Sisa Anggota Server', value: `**${member.guild.memberCount}** anggota`, inline: true }
+        { name: `🎭 Role Terakhir (${prevRoles.length})`, value: rolesSummary, inline: false }
       )
-      .setFooter({ text: `${member.guild.name} • Audit Member`, iconURL: member.guild.iconURL({ dynamic: true }) || undefined })
+      .setFooter({ text: `${member.guild.name} • Activity Log Member`, iconURL: member.guild.iconURL({ dynamic: true }) || undefined })
       .setTimestamp();
 
     if (actionInfo) {
       embed.addFields({ name: actionInfo.name, value: actionInfo.value, inline: false });
     }
 
-    return sendLog(member.guild, 'leave', embed);
+    return sendLog(member.guild, 'leave', embed, { channel: targetChannel });
   }
 
   /**
@@ -534,7 +636,25 @@ class LogManager {
         .setFooter({ text: `${guild.name} • Audit Member`, iconURL: guild.iconURL({ dynamic: true }) || undefined })
         .setTimestamp();
 
-      await sendLog(guild, 'leave', embed);
+      await sendLog(guild, 'server', embed);
+    }
+
+    // 2b. Cek Perubahan Status Server Boost
+    const wasBoosting = Boolean(oldMember.premiumSinceTimestamp);
+    const isBoosting = Boolean(newMember.premiumSinceTimestamp);
+    if (wasBoosting !== isBoosting) {
+      const embed = new EmbedBuilder()
+        .setColor(isBoosting ? '#F47FFF' : '#6B7280')
+        .setTitle(isBoosting ? '🚀 Member Melakukan Server Boost!' : '💔 Server Boost Berakhir')
+        .setThumbnail(newMember.user.displayAvatarURL({ dynamic: true }))
+        .addFields(
+          { name: '👤 Member', value: `${newMember.user} (\`${newMember.user.tag}\`)`, inline: true },
+          { name: '✨ Total Boost Server', value: `**${guild.premiumSubscriptionCount || 0}** Boost (Tier ${guild.premiumTier || 0})`, inline: true }
+        )
+        .setFooter({ text: `${guild.name} • Activity Log Member`, iconURL: guild.iconURL({ dynamic: true }) || undefined })
+        .setTimestamp();
+
+      await sendLog(guild, 'join', embed);
     }
 
     // 3. Cek Status Timeout (Communication Disabled)
@@ -592,54 +712,75 @@ class LogManager {
     if (!targetChannel) return;
 
     const avatarUrl = member.user.displayAvatarURL({ dynamic: true });
+    const sessionKey = `${guild.id}:${member.id}`;
 
     // 1. Bergabung ke Voice Channel
     if (!oldState.channelId && newState.channelId) {
+      voiceSessionMap.set(sessionKey, Date.now());
       const embed = new EmbedBuilder()
         .setColor(config.colors?.success || '#10B981')
         .setTitle('🔊 Bergabung ke Voice Channel')
         .setThumbnail(avatarUrl)
         .addFields(
-          { name: 'Member', value: `${member.user} (\`${member.user.tag}\`)`, inline: true },
-          { name: 'Saluran Voice', value: `${newState.channel}`, inline: true }
+          { name: '👤 Member', value: `${member.user} (\`${member.user.tag}\`)`, inline: true },
+          { name: '📍 Saluran Voice', value: `${newState.channel}`, inline: true },
+          { name: '👥 Peserta Saat Ini', value: `**${newState.channel?.members?.size || 1}** orang`, inline: true }
         )
-        .setFooter({ text: `${guild.name} • Audit Voice`, iconURL: guild.iconURL({ dynamic: true }) || undefined })
+        .setFooter({ text: `${guild.name} • Activity Log Voice`, iconURL: guild.iconURL({ dynamic: true }) || undefined })
         .setTimestamp();
 
-      return sendLog(guild, 'voice', embed);
+      return sendLog(guild, 'voice', embed, { channel: targetChannel });
     }
 
-    // 2. Meninggalkan Voice Channel
+    // 2. Meninggalkan Voice Channel (hitung durasi + cek apakah di-disconnect staf)
     if (oldState.channelId && !newState.channelId) {
+      const joinedAt = voiceSessionMap.get(sessionKey);
+      voiceSessionMap.delete(sessionKey);
+      const durationText = joinedAt ? formatDuration(Date.now() - joinedAt) : 'Tidak tercatat';
+
+      const disconnectAudit = await fetchAuditLog(guild, AuditLogEvent.MemberDisconnect, null, 5);
+      const disconnectedBy = disconnectAudit?.executor && disconnectAudit.executor.id !== member.id
+        ? `${disconnectAudit.executor} (\`${disconnectAudit.executor.tag}\`)`
+        : null;
+
       const embed = new EmbedBuilder()
-        .setColor(config.colors?.danger || '#EF4444')
-        .setTitle('🔇 Meninggalkan Voice Channel')
+        .setColor(disconnectedBy ? '#DC2626' : (config.colors?.danger || '#EF4444'))
+        .setTitle(disconnectedBy ? '⛔ Dikeluarkan dari Voice Channel' : '🔇 Meninggalkan Voice Channel')
         .setThumbnail(avatarUrl)
         .addFields(
-          { name: 'Member', value: `${member.user} (\`${member.user.tag}\`)`, inline: true },
-          { name: 'Saluran Voice', value: `${oldState.channel || 'Voice Channel'}`, inline: true }
+          { name: '👤 Member', value: `${member.user} (\`${member.user.tag}\`)`, inline: true },
+          { name: '📍 Saluran Voice', value: `${oldState.channel || 'Voice Channel'}`, inline: true },
+          { name: '⏱️ Durasi Sesi', value: `\`${durationText}\``, inline: true },
+          ...(disconnectedBy ? [{ name: '🛡️ Di-disconnect Oleh', value: disconnectedBy, inline: false }] : [])
         )
-        .setFooter({ text: `${guild.name} • Audit Voice`, iconURL: guild.iconURL({ dynamic: true }) || undefined })
+        .setFooter({ text: `${guild.name} • Activity Log Voice`, iconURL: guild.iconURL({ dynamic: true }) || undefined })
         .setTimestamp();
 
-      return sendLog(guild, 'voice', embed);
+      return sendLog(guild, 'voice', embed, { channel: targetChannel });
     }
 
-    // 3. Berpindah Voice Channel
+    // 3. Berpindah Voice Channel (cek apakah dipindahkan staf)
     if (oldState.channelId && newState.channelId && oldState.channelId !== newState.channelId) {
+      if (!voiceSessionMap.has(sessionKey)) voiceSessionMap.set(sessionKey, Date.now());
+      const moveAudit = await fetchAuditLog(guild, AuditLogEvent.MemberMove, null, 5);
+      const movedBy = moveAudit?.executor && moveAudit.executor.id !== member.id
+        ? `${moveAudit.executor} (\`${moveAudit.executor.tag}\`)`
+        : null;
+
       const embed = new EmbedBuilder()
         .setColor(config.colors?.info || '#3B82F6')
-        .setTitle('🔄 Berpindah Voice Channel')
+        .setTitle(movedBy ? '🔀 Dipindahkan ke Voice Channel Lain' : '🔄 Berpindah Voice Channel')
         .setThumbnail(avatarUrl)
         .addFields(
-          { name: 'Member', value: `${member.user} (\`${member.user.tag}\`)`, inline: true },
-          { name: 'Dari Saluran', value: `${oldState.channel || 'Voice Channel'}`, inline: true },
-          { name: 'Ke Saluran', value: `${newState.channel || 'Voice Channel'}`, inline: true }
+          { name: '👤 Member', value: `${member.user} (\`${member.user.tag}\`)`, inline: true },
+          { name: '📤 Dari Saluran', value: `${oldState.channel || 'Voice Channel'}`, inline: true },
+          { name: '📥 Ke Saluran', value: `${newState.channel || 'Voice Channel'}`, inline: true },
+          ...(movedBy ? [{ name: '🛡️ Dipindahkan Oleh', value: movedBy, inline: false }] : [])
         )
-        .setFooter({ text: `${guild.name} • Audit Voice`, iconURL: guild.iconURL({ dynamic: true }) || undefined })
+        .setFooter({ text: `${guild.name} • Activity Log Voice`, iconURL: guild.iconURL({ dynamic: true }) || undefined })
         .setTimestamp();
 
-      return sendLog(guild, 'voice', embed);
+      return sendLog(guild, 'voice', embed, { channel: targetChannel });
     }
 
     // 4. Server Mute / Unmute
@@ -650,14 +791,14 @@ class LogManager {
         .setTitle(isMuted ? '🎙️ Server Mute Diterapkan' : '🎙️ Server Mute Dicabut')
         .setThumbnail(avatarUrl)
         .addFields(
-          { name: 'Member', value: `${member.user} (\`${member.user.tag}\`)`, inline: true },
-          { name: 'Saluran Voice', value: `${newState.channel || oldState.channel}`, inline: true },
-          { name: 'Status', value: isMuted ? '🔴 Mikrofon Dimatikan Server' : '🟢 Mikrofon Diizinkan Kembali', inline: true }
+          { name: '👤 Member', value: `${member.user} (\`${member.user.tag}\`)`, inline: true },
+          { name: '📍 Saluran Voice', value: `${newState.channel || oldState.channel}`, inline: true },
+          { name: '📌 Status', value: isMuted ? '🔴 Mikrofon Dimatikan Server' : '🟢 Mikrofon Diizinkan Kembali', inline: true }
         )
-        .setFooter({ text: `${guild.name} • Audit Voice`, iconURL: guild.iconURL({ dynamic: true }) || undefined })
+        .setFooter({ text: `${guild.name} • Activity Log Voice`, iconURL: guild.iconURL({ dynamic: true }) || undefined })
         .setTimestamp();
 
-      return sendLog(guild, 'voice', embed);
+      return sendLog(guild, 'voice', embed, { channel: targetChannel });
     }
 
     // 5. Server Deafen / Undeafen
@@ -668,14 +809,48 @@ class LogManager {
         .setTitle(isDeaf ? '🎧 Server Deafen Diterapkan' : '🎧 Server Deafen Dicabut')
         .setThumbnail(avatarUrl)
         .addFields(
-          { name: 'Member', value: `${member.user} (\`${member.user.tag}\`)`, inline: true },
-          { name: 'Saluran Voice', value: `${newState.channel || oldState.channel}`, inline: true },
-          { name: 'Status', value: isDeaf ? '🔴 Headphone Dimatikan Server' : '🟢 Headphone Diizinkan Kembali', inline: true }
+          { name: '👤 Member', value: `${member.user} (\`${member.user.tag}\`)`, inline: true },
+          { name: '📍 Saluran Voice', value: `${newState.channel || oldState.channel}`, inline: true },
+          { name: '📌 Status', value: isDeaf ? '🔴 Headphone Dimatikan Server' : '🟢 Headphone Diizinkan Kembali', inline: true }
         )
-        .setFooter({ text: `${guild.name} • Audit Voice`, iconURL: guild.iconURL({ dynamic: true }) || undefined })
+        .setFooter({ text: `${guild.name} • Activity Log Voice`, iconURL: guild.iconURL({ dynamic: true }) || undefined })
         .setTimestamp();
 
-      return sendLog(guild, 'voice', embed);
+      return sendLog(guild, 'voice', embed, { channel: targetChannel });
+    }
+
+    // 6. Live Stream (Screen Share)
+    if (oldState.streaming !== newState.streaming) {
+      const isLive = newState.streaming;
+      const embed = new EmbedBuilder()
+        .setColor(isLive ? '#8B5CF6' : '#6B7280')
+        .setTitle(isLive ? '📺 Mulai Live Stream (Screen Share)' : '📺 Mengakhiri Live Stream')
+        .setThumbnail(avatarUrl)
+        .addFields(
+          { name: '👤 Member', value: `${member.user} (\`${member.user.tag}\`)`, inline: true },
+          { name: '📍 Saluran Voice', value: `${newState.channel || oldState.channel}`, inline: true }
+        )
+        .setFooter({ text: `${guild.name} • Activity Log Voice`, iconURL: guild.iconURL({ dynamic: true }) || undefined })
+        .setTimestamp();
+
+      return sendLog(guild, 'voice', embed, { channel: targetChannel });
+    }
+
+    // 7. Kamera (Video)
+    if (oldState.selfVideo !== newState.selfVideo) {
+      const isCam = newState.selfVideo;
+      const embed = new EmbedBuilder()
+        .setColor(isCam ? '#10B981' : '#6B7280')
+        .setTitle(isCam ? '📷 Menyalakan Kamera di Voice' : '📷 Mematikan Kamera di Voice')
+        .setThumbnail(avatarUrl)
+        .addFields(
+          { name: '👤 Member', value: `${member.user} (\`${member.user.tag}\`)`, inline: true },
+          { name: '📍 Saluran Voice', value: `${newState.channel || oldState.channel}`, inline: true }
+        )
+        .setFooter({ text: `${guild.name} • Activity Log Voice`, iconURL: guild.iconURL({ dynamic: true }) || undefined })
+        .setTimestamp();
+
+      return sendLog(guild, 'voice', embed, { channel: targetChannel });
     }
   }
 
@@ -1059,6 +1234,92 @@ class LogManager {
 
     return sendLog(guild, 'server', embed).catch(() => {});
   }
+  /**
+   * 21. Auto-Setup 1-Klik: Buat Kategori Privat "📋 ACTIVITY LOGS" + 6 Saluran Log Terpisah
+   */
+  static async autoSetupLogChannels(guild) {
+    const botMember = guild.members.me;
+    if (!botMember || !botMember.permissions.has(PermissionFlagsBits.ManageChannels)) {
+      return { ok: false, error: 'Bot membutuhkan izin **Manage Channels** untuk membuat saluran log otomatis.' };
+    }
+
+    const cfg = getServerConfig(guild.id);
+    const overwrites = [
+      { id: guild.roles.everyone.id, deny: [PermissionFlagsBits.ViewChannel] },
+      {
+        id: botMember.id,
+        allow: [
+          PermissionFlagsBits.ViewChannel,
+          PermissionFlagsBits.SendMessages,
+          PermissionFlagsBits.EmbedLinks,
+          PermissionFlagsBits.AttachFiles,
+        ],
+      },
+    ];
+    if (cfg.adminRole && guild.roles.cache.has(cfg.adminRole)) {
+      overwrites.push({ id: cfg.adminRole, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.ReadMessageHistory] });
+    }
+    if (cfg.modRole && guild.roles.cache.has(cfg.modRole)) {
+      overwrites.push({ id: cfg.modRole, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.ReadMessageHistory] });
+    }
+
+    // Cari atau buat kategori
+    let category = guild.channels.cache.find(
+      (c) => c.type === ChannelType.GuildCategory && /activity\s*logs|server\s*logs/i.test(c.name)
+    );
+    if (!category) {
+      category = await guild.channels.create({
+        name: '📋 ACTIVITY LOGS',
+        type: ChannelType.GuildCategory,
+        permissionOverwrites: overwrites,
+      });
+    }
+
+    const specs = [
+      { name: 'log-moderasi', topic: 'Audit tindakan moderasi, ban, kick, timeout, dan keamanan', keys: ['logModChannel'] },
+      { name: 'log-pesan', topic: 'Audit pesan dihapus, diedit, dan transkrip purge massal', keys: ['logMsgChannel'] },
+      { name: 'log-member', topic: 'Audit member masuk, keluar, boost, dan verifikasi', keys: ['logJoinChannel', 'logLeaveChannel', 'logVerifyChannel'] },
+      { name: 'log-voice', topic: 'Audit aktivitas voice channel, durasi sesi, stream, dan kamera', keys: ['logVoiceChannel'] },
+      { name: 'log-server', topic: 'Audit perubahan channel, role, dan nickname', keys: ['logServerChannel'] },
+      { name: 'log-umum', topic: 'Saluran log cadangan utama (Master Fallback)', keys: ['logChannel'] },
+    ];
+
+    const updates = {
+      logCategories: {
+        messages: true,
+        members: true,
+        voice: true,
+        server: true,
+        moderation: true,
+      },
+    };
+    const created = [];
+    const reused = [];
+
+    for (const spec of specs) {
+      let ch = guild.channels.cache.find(
+        (c) => c.type === ChannelType.GuildText && c.name.toLowerCase() === spec.name
+      );
+      if (ch) {
+        reused.push(`<#${ch.id}>`);
+      } else {
+        ch = await guild.channels.create({
+          name: spec.name,
+          type: ChannelType.GuildText,
+          parent: category.id,
+          topic: spec.topic,
+          permissionOverwrites: overwrites,
+        });
+        created.push(`<#${ch.id}>`);
+      }
+      for (const k of spec.keys) {
+        updates[k] = ch.id;
+      }
+    }
+
+    updateServerConfig(guild.id, updates);
+    return { ok: true, category, created, reused };
+  }
 }
 
 module.exports = {
@@ -1067,4 +1328,5 @@ module.exports = {
   CATEGORY_META,
   resolveLogChannel,
   isCategoryEnabled,
+  isChannelIgnored,
 };
