@@ -99,13 +99,9 @@ const HELP_CATEGORIES = {
     emoji: '⚙️',
     color: '#10B981',
     staffOnly: true,
-    shortDesc: 'Quick Setup 1-Klik, Setup Modul, Starboard, Chat Drop, Menfess, & Sticky',
+    shortDesc: 'Semua pengaturan terpusat di 1 perintah /setup + Sticky, Reaction Role, & Integrasi',
     commands: [
-      { name: 'quick-setup', usage: '/quick-setup [preset]', desc: '⭐ Wizard 1-Klik untuk setup server baru maupun konfigurasi cepat bot!' },
-      { name: 'setup', usage: '/setup <menu|dashboard|welcome|leave|ticket|voice|reactionrole|report|suggestion|level|games>', desc: 'Dashboard pengaturan lengkap seluruh modul inti server.' },
-      { name: 'setup-confession', usage: '/setup-confession <set|panel|off|ban|unban|status>', desc: 'Atur channel Menfess Anonim, log rahasia staf, & blokir pelaku.' },
-      { name: 'setup-starboard', usage: '/setup-starboard <set|off|status>', desc: 'Atur papan sorotan pesan populer (Starboard ⭐).' },
-      { name: 'setup-chatdrop', usage: '/setup-chatdrop <on|off|spawn|status>', desc: 'Atur event Random Chat Drop (peti harta karun acak di chat).' },
+      { name: 'setup', usage: '/setup <quick|dashboard|menu|welcome|leave|ticket|voice|reactionrole|report|suggestion|level|games|starboard|chatdrop|confession>', desc: '⭐ 1 perintah terpadu untuk Quick Setup 1-Klik & semua pengaturan modul server!' },
       { name: 'sticky', usage: '/sticky <set|off|status>', desc: 'Pasang Sticky Message yang selalu menempel di paling bawah channel.' },
       { name: 'reactionrole', usage: '/reactionrole <setup|quick|list|edit|add|remove|delete|attach|audit|clean>', desc: 'Buat & kelola panel Reaction Roles (Tombol, Dropdown, & Emoji).' },
       { name: 'manage-channel', usage: '/manage-channel', desc: 'Kelola channel (lock, nuke, slowmode, edit izin) secara cepat.' },
@@ -197,9 +193,9 @@ function buildHelpHomeEmbed(client, guild, member) {
       {
         name: '⚡ Mulai Cepat untuk Admin Server',
         value:
-          '• **Baru pasang bot?** Jalankan **`/quick-setup`** untuk setup otomatis 1-klik!\n' +
-          '• **Moderasi & Keamanan:** `/mod` • `/security` • `/verify` • `/judge`\n' +
-          '• **Pengaturan & Event:** `/setup` • `/setup-confession` • `/setup-starboard` • `/setup-chatdrop` • `/sticky` • `/embed-studio`',
+          '• **Baru pasang bot?** Jalankan **`/setup quick`** untuk setup otomatis 1-klik!\n' +
+          '• **Semua Setup Terpusat:** **`/setup`** (`quick`, `dashboard`, `welcome`, `starboard`, `chatdrop`, `confession`, dll.)\n' +
+          '• **Moderasi & Keamanan:** `/mod` • `/security` • `/verify` • `/judge` • `/sticky` • `/embed-studio`',
         inline: false,
       }
     );

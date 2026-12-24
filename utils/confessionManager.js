@@ -59,7 +59,7 @@ function validateSubmission(guildId, userId, rawText, serverConfig) {
   if (!serverConfig?.confessionEnabled || !serverConfig.confessionChannel) {
     return {
       ok: false,
-      error: 'Fitur Menfess/Confession belum diaktifkan di server ini. Hubungi admin untuk menjalankan `/setup-confession set`.',
+      error: 'Fitur Menfess/Confession belum diaktifkan di server ini. Hubungi admin untuk menjalankan `/setup confession aksi:set`.',
     };
   }
 

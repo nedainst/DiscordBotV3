@@ -3,9 +3,13 @@ const {
   PermissionFlagsBits,
   ChannelType,
   MessageFlags,
+  EmbedBuilder,
 } = require('discord.js');
 const { updateServerConfig, getServerConfig } = require('../../config/database.js');
 const { buildMainSetupDashboard } = require('../../utils/mainSetupDashboard.js');
+const { buildQuickSetupDashboard, executeQuickSetup } = require('../../utils/quickSetupManager.js');
+const { spawnChatDrop } = require('../../utils/chatDropManager.js');
+const { buildConfessionPanel } = require('../../utils/confessionManager.js');
 const { buildWelcomeDashboard } = require('../../utils/welcomeDashboard.js');
 const { buildLeaveDashboard } = require('../../utils/leaveDashboard.js');
 const { buildTicketDashboard, generateTicketPanel } = require('../../utils/ticketDashboard.js');
@@ -22,6 +26,24 @@ module.exports = {
     .setName('setup')
     .setDescription('Pusat Kontrol Setup Seluruh Fitur Server')
     .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
+    // 0. QUICK SETUP (1-KLIK WIZARD)
+    .addSubcommand((sub) =>
+      sub
+        .setName('quick')
+        .setDescription('⚡ Wizard 1-Klik untuk setup server baru maupun konfigurasi cepat bot!')
+        .addStringOption((opt) =>
+          opt
+            .setName('preset')
+            .setDescription('Langsung jalankan preset tertentu (kosongkan untuk buka menu wizard)')
+            .addChoices(
+              { name: '🏘️ Komunitas & Hangout (Buat Channel + Semua Fitur)', value: 'community' },
+              { name: '🎮 Gaming & Party Server (Arcade + Voice Hub)', value: 'gaming' },
+              { name: '🛡️ Keamanan & Anti-Raid Maksimal', value: 'security' },
+              { name: '⚡ Setup Bot Saja (Tanpa Buat Channel Baru)', value: 'bot_only' }
+            )
+            .setRequired(false)
+        )
+    )
     .addSubcommand((sub) =>
       sub
         .setName('menu')
@@ -168,13 +190,139 @@ module.exports = {
       sub
         .setName('games')
         .setDescription('Buka Panel Pengaturan Game & Pembatasan Saluran Khusus Mini-Game')
+    )
+    // 12. STARBOARD
+    .addSubcommand((sub) =>
+      sub
+        .setName('starboard')
+        .setDescription('⭐ Atur papan sorotan pesan populer (Starboard)')
+        .addStringOption((opt) =>
+          opt
+            .setName('aksi')
+            .setDescription('Pilih aksi Starboard')
+            .addChoices(
+              { name: '✅ Aktifkan / Atur Channel', value: 'set' },
+              { name: '🔴 Matikan Starboard', value: 'off' },
+              { name: '📊 Lihat Status', value: 'status' }
+            )
+            .setRequired(true)
+        )
+        .addChannelOption((opt) =>
+          opt.setName('channel').setDescription('Channel tujuan Starboard (wajib untuk aksi Aktifkan)').addChannelTypes(ChannelType.GuildText).setRequired(false)
+        )
+        .addIntegerOption((opt) =>
+          opt.setName('threshold').setDescription('Minimal jumlah bintang (default: 3)').setMinValue(1).setMaxValue(50).setRequired(false)
+        )
+        .addStringOption((opt) => opt.setName('emoji').setDescription('Emoji reaksi (default: ⭐)').setRequired(false))
+        .addBooleanOption((opt) => opt.setName('selfstar').setDescription('Izinkan bintang ke pesan sendiri? (default: false)').setRequired(false))
+    )
+    // 13. CHATDROP
+    .addSubcommand((sub) =>
+      sub
+        .setName('chatdrop')
+        .setDescription('🎁 Atur event Random Chat Drop (Peti Harta Karun Acak)')
+        .addStringOption((opt) =>
+          opt
+            .setName('aksi')
+            .setDescription('Pilih aksi Chat Drop')
+            .addChoices(
+              { name: '✅ Aktifkan Chat Drop', value: 'on' },
+              { name: '🔴 Matikan Chat Drop', value: 'off' },
+              { name: '🎁 Jatuhkan Peti Sekarang', value: 'spawn' },
+              { name: '📊 Lihat Status', value: 'status' }
+            )
+            .setRequired(true)
+        )
+        .addIntegerOption((opt) =>
+          opt.setName('interval').setDescription('Jumlah pesan sebelum peti muncul (default: 35)').setMinValue(10).setMaxValue(500).setRequired(false)
+        )
+        .addIntegerOption((opt) =>
+          opt.setName('cooldown').setDescription('Jeda antar drop dalam detik (default: 600)').setMinValue(60).setMaxValue(7200).setRequired(false)
+        )
+        .addChannelOption((opt) =>
+          opt.setName('channel').setDescription('Batasi 1 channel tertentu (kosongkan = semua channel aktif)').addChannelTypes(ChannelType.GuildText).setRequired(false)
+        )
+    )
+    // 14. CONFESSION / MENFESS
+    .addSubcommand((sub) =>
+      sub
+        .setName('confession')
+        .setDescription('💌 Atur sistem Menfess / Confession Anonim & log moderasi')
+        .addStringOption((opt) =>
+          opt
+            .setName('aksi')
+            .setDescription('Pilih aksi Menfess')
+            .addChoices(
+              { name: '✅ Aktifkan / Atur Channel', value: 'set' },
+              { name: '📌 Pasang Panel Tombol Menfess', value: 'panel' },
+              { name: '🔴 Matikan Menfess', value: 'off' },
+              { name: '⛔ Blokir Member', value: 'ban' },
+              { name: '🔓 Buka Blokir Member', value: 'unban' },
+              { name: '📊 Lihat Status', value: 'status' }
+            )
+            .setRequired(true)
+        )
+        .addChannelOption((opt) =>
+          opt.setName('channel').setDescription('Channel publik Menfess (untuk aksi Aktifkan)').addChannelTypes(ChannelType.GuildText).setRequired(false)
+        )
+        .addChannelOption((opt) =>
+          opt.setName('log_channel').setDescription('Channel privat staf untuk log pengirim asli').addChannelTypes(ChannelType.GuildText).setRequired(false)
+        )
+        .addIntegerOption((opt) =>
+          opt.setName('cooldown').setDescription('Cooldown antar kiriman dalam detik (default: 60)').setMinValue(5).setMaxValue(3600).setRequired(false)
+        )
+        .addBooleanOption((opt) => opt.setName('izinkan_balas').setDescription('Izinkan Balas Anonim di Thread? (default: true)').setRequired(false))
+        .addUserOption((opt) => opt.setName('user').setDescription('Member target (untuk aksi Blokir / Buka Blokir)').setRequired(false))
     ),
 
   async execute(interaction, client) {
     const subcommand = interaction.options.getSubcommand();
 
     // ==========================================
-    // 0. SUBCOMMAND: MENU (NAVIGASI TERPADU)
+    // 0. QUICK SETUP (1-KLIK WIZARD)
+    // ==========================================
+    if (subcommand === 'quick') {
+      const presetKey = interaction.options.getString('preset');
+
+      if (!presetKey) {
+        const dash = buildQuickSetupDashboard(interaction.guild);
+        return interaction.reply({
+          embeds: [dash.embed],
+          components: dash.components,
+          flags: MessageFlags.Ephemeral,
+        });
+      }
+
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+      const result = await executeQuickSetup(interaction.guild, presetKey);
+      if (!result.success) {
+        return interaction.editReply({
+          embeds: [BotEmbed.error('Quick Setup Gagal', result.error)],
+        });
+      }
+
+      const reportEmbed = new EmbedBuilder()
+        .setColor('#10B981')
+        .setTitle(`✅ Quick Setup Selesai • ${result.preset.name}`)
+        .setDescription(`Konfigurasi cepat untuk **${interaction.guild.name}** berhasil diterapkan!`)
+        .addFields(
+          { name: '🚀 Fitur yang Diaktifkan', value: result.enabledFeatures.join('\n').substring(0, 1000) || '-', inline: false },
+          ...(result.createdItems.length > 0
+            ? [{ name: `✨ Dibuat Baru (${result.createdItems.length})`, value: result.createdItems.join(', ').substring(0, 1000), inline: false }]
+            : []),
+          ...(result.reusedItems.length > 0
+            ? [{ name: `♻️ Menggunakan yang Sudah Ada (${result.reusedItems.length})`, value: result.reusedItems.join(', ').substring(0, 1000), inline: false }]
+            : []),
+          { name: '📌 Langkah Berikutnya', value: result.nextSteps, inline: false }
+        )
+        .setFooter({ text: 'Quick Setup Wizard • Aman & Anti-Duplikasi' })
+        .setTimestamp();
+
+      return interaction.editReply({ embeds: [reportEmbed] });
+    }
+
+    // ==========================================
+    // 0b. SUBCOMMAND: MENU (NAVIGASI TERPADU)
     // ==========================================
     if (subcommand === 'menu') {
       const tampilan = interaction.options.getString('tampilan') || 'auto';
@@ -461,6 +609,235 @@ module.exports = {
       return interaction.reply({
         embeds: [dashboard.embed],
         components: dashboard.components,
+        flags: MessageFlags.Ephemeral,
+      });
+    }
+
+    // ==========================================
+    // 12. STARBOARD
+    // ==========================================
+    if (subcommand === 'starboard') {
+      const aksi = interaction.options.getString('aksi');
+      const guildId = interaction.guildId;
+
+      if (aksi === 'set') {
+        const channel = interaction.options.getChannel('channel');
+        if (!channel) {
+          return interaction.reply({
+            embeds: [BotEmbed.error('Channel Diperlukan', 'Pilih opsi `channel` tujuan Starboard saat mengaktifkan fitur ini.')],
+            flags: MessageFlags.Ephemeral,
+          });
+        }
+        const threshold = interaction.options.getInteger('threshold') || 3;
+        const emoji = (interaction.options.getString('emoji') || '⭐').trim();
+        const selfStar = interaction.options.getBoolean('selfstar') ?? false;
+
+        updateServerConfig(guildId, {
+          starboardEnabled: true,
+          starboardChannel: channel.id,
+          starboardThreshold: threshold,
+          starboardEmoji: emoji,
+          starboardSelfStar: selfStar,
+        });
+
+        return interaction.reply({
+          embeds: [
+            BotEmbed.success(
+              '⭐ Starboard Berhasil Diaktifkan',
+              `Pesan dengan minimal **${threshold}x ${emoji}** akan otomatis tampil di <#${channel.id}>.\n• **Self-Star:** ${selfStar ? 'Diizinkan' : 'Tidak diizinkan'}`
+            ),
+          ],
+          flags: MessageFlags.Ephemeral,
+        });
+      }
+
+      if (aksi === 'off') {
+        updateServerConfig(guildId, { starboardEnabled: false });
+        return interaction.reply({
+          embeds: [BotEmbed.info('Starboard Dinonaktifkan', 'Sistem Starboard telah dimatikan untuk server ini.')],
+          flags: MessageFlags.Ephemeral,
+        });
+      }
+
+      const cfg = getServerConfig(guildId);
+      return interaction.reply({
+        embeds: [
+          BotEmbed.info(
+            '⭐ Status Konfigurasi Starboard',
+            `• **Status:** ${cfg.starboardEnabled ? '🟢 Aktif' : '🔴 Nonaktif'}\n` +
+            `• **Channel:** ${cfg.starboardChannel ? `<#${cfg.starboardChannel}>` : '`Belum diatur`'}\n` +
+            `• **Ambang Batas:** \`${cfg.starboardThreshold || 3}x\` ${cfg.starboardEmoji || '⭐'}\n` +
+            `• **Self-Star:** ${cfg.starboardSelfStar ? 'Diizinkan' : 'Tidak diizinkan'}`
+          ),
+        ],
+        flags: MessageFlags.Ephemeral,
+      });
+    }
+
+    // ==========================================
+    // 13. CHATDROP
+    // ==========================================
+    if (subcommand === 'chatdrop') {
+      const aksi = interaction.options.getString('aksi');
+      const guildId = interaction.guildId;
+
+      if (aksi === 'on') {
+        const interval = interaction.options.getInteger('interval') || 35;
+        const cooldown = interaction.options.getInteger('cooldown') || 600;
+        const channel = interaction.options.getChannel('channel');
+
+        updateServerConfig(guildId, {
+          chatDropEnabled: true,
+          chatDropInterval: interval,
+          chatDropCooldownSec: cooldown,
+          chatDropChannels: channel ? [channel.id] : [],
+        });
+
+        return interaction.reply({
+          embeds: [
+            BotEmbed.success(
+              '🎁 Random Chat Drop Diaktifkan!',
+              `Peti harta karun acak akan muncul setiap **${interval} pesan** (cooldown **${Math.floor(cooldown / 60)} menit**).\n` +
+              `• **Target Saluran:** ${channel ? `<#${channel.id}>` : 'Semua channel teks aktif'}`
+            ),
+          ],
+          flags: MessageFlags.Ephemeral,
+        });
+      }
+
+      if (aksi === 'off') {
+        updateServerConfig(guildId, { chatDropEnabled: false });
+        return interaction.reply({
+          embeds: [BotEmbed.info('Random Chat Drop Dimatikan', 'Event peti harta karun acak telah dinonaktifkan.')],
+          flags: MessageFlags.Ephemeral,
+        });
+      }
+
+      if (aksi === 'spawn') {
+        await interaction.reply({ content: '🎁 Menjatuhkan peti harta karun di channel ini...', flags: MessageFlags.Ephemeral });
+        await spawnChatDrop(interaction.channel, guildId, 60);
+        return;
+      }
+
+      const cfg = getServerConfig(guildId);
+      const chanText = cfg.chatDropChannels?.length > 0 ? cfg.chatDropChannels.map((id) => `<#${id}>`).join(', ') : 'Semua channel teks aktif';
+      return interaction.reply({
+        embeds: [
+          BotEmbed.info(
+            '🎁 Status Random Chat Drop',
+            `• **Status:** ${cfg.chatDropEnabled ? '🟢 Aktif' : '🔴 Nonaktif'}\n` +
+            `• **Interval Pesan:** \`${cfg.chatDropInterval || 35} pesan\`\n` +
+            `• **Cooldown:** \`${cfg.chatDropCooldownSec || 600} detik\`\n` +
+            `• **Target Saluran:** ${chanText}`
+          ),
+        ],
+        flags: MessageFlags.Ephemeral,
+      });
+    }
+
+    // ==========================================
+    // 14. CONFESSION / MENFESS
+    // ==========================================
+    if (subcommand === 'confession') {
+      const aksi = interaction.options.getString('aksi');
+      const guildId = interaction.guildId;
+
+      if (aksi === 'set') {
+        const channel = interaction.options.getChannel('channel');
+        if (!channel) {
+          return interaction.reply({
+            embeds: [BotEmbed.error('Channel Diperlukan', 'Pilih opsi `channel` publik Menfess saat mengaktifkan fitur ini.')],
+            flags: MessageFlags.Ephemeral,
+          });
+        }
+        const logChannel = interaction.options.getChannel('log_channel');
+        const cooldown = interaction.options.getInteger('cooldown') || 60;
+        const allowReplies = interaction.options.getBoolean('izinkan_balas') ?? true;
+
+        updateServerConfig(guildId, {
+          confessionEnabled: true,
+          confessionChannel: channel.id,
+          confessionLogChannel: logChannel ? logChannel.id : null,
+          confessionCooldownSec: cooldown,
+          confessionAllowReplies: allowReplies,
+        });
+
+        return interaction.reply({
+          embeds: [
+            BotEmbed.success(
+              '💌 Sistem Menfess Berhasil Diaktifkan!',
+              `• **Channel Menfess:** <#${channel.id}>\n` +
+              `• **Log Rahasia Staf:** ${logChannel ? `<#${logChannel.id}>` : '`Tidak diatur`'}\n` +
+              `• **Cooldown:** \`${cooldown} detik\`\n` +
+              `• **Balas Anonim (Thread):** ${allowReplies ? '🟢 Aktif' : '🔴 Nonaktif'}\n\n` +
+              `_Tips: Jalankan \`/setup confession aksi:panel\` untuk memasang tombol Kirim Menfess._`
+            ),
+          ],
+          flags: MessageFlags.Ephemeral,
+        });
+      }
+
+      if (aksi === 'panel') {
+        const cfg = getServerConfig(guildId);
+        const targetChan = cfg.confessionChannel
+          ? interaction.guild.channels.cache.get(cfg.confessionChannel) || interaction.channel
+          : interaction.channel;
+
+        const panel = buildConfessionPanel();
+        await targetChan.send({ embeds: [panel.embed], components: panel.components });
+        return interaction.reply({
+          embeds: [BotEmbed.success('Panel Menfess Terpasang', `Panel tombol Menfess berhasil dikirim ke <#${targetChan.id}>!`)],
+          flags: MessageFlags.Ephemeral,
+        });
+      }
+
+      if (aksi === 'off') {
+        updateServerConfig(guildId, { confessionEnabled: false });
+        return interaction.reply({
+          embeds: [BotEmbed.info('Menfess Dinonaktifkan', 'Sistem Menfess anonim telah dimatikan.')],
+          flags: MessageFlags.Ephemeral,
+        });
+      }
+
+      if (aksi === 'ban' || aksi === 'unban') {
+        const target = interaction.options.getUser('user');
+        if (!target) {
+          return interaction.reply({
+            embeds: [BotEmbed.error('User Diperlukan', 'Pilih opsi `user` yang ingin diblokir atau dibuka blokirnya.')],
+            flags: MessageFlags.Ephemeral,
+          });
+        }
+        const cfg = getServerConfig(guildId);
+        if (aksi === 'ban') {
+          const banned = new Set(cfg.confessionBannedUsers || []);
+          banned.add(target.id);
+          updateServerConfig(guildId, { confessionBannedUsers: Array.from(banned) });
+          return interaction.reply({
+            embeds: [BotEmbed.warning('Member Diblokir dari Menfess', `${target} (\`${target.tag}\`) tidak dapat mengirim menfess lagi.`)],
+            flags: MessageFlags.Ephemeral,
+          });
+        } else {
+          const banned = (cfg.confessionBannedUsers || []).filter((id) => id !== target.id);
+          updateServerConfig(guildId, { confessionBannedUsers: banned });
+          return interaction.reply({
+            embeds: [BotEmbed.success('Blokir Menfess Dibuka', `${target} (\`${target.tag}\`) dapat mengirim menfess kembali.`)],
+            flags: MessageFlags.Ephemeral,
+          });
+        }
+      }
+
+      const cfg = getServerConfig(guildId);
+      return interaction.reply({
+        embeds: [
+          BotEmbed.info(
+            '💌 Status Sistem Menfess / Confession',
+            `• **Status:** ${cfg.confessionEnabled ? '🟢 Aktif' : '🔴 Nonaktif'}\n` +
+            `• **Channel Menfess:** ${cfg.confessionChannel ? `<#${cfg.confessionChannel}>` : '`Belum diatur`'}\n` +
+            `• **Log Rahasia Staf:** ${cfg.confessionLogChannel ? `<#${cfg.confessionLogChannel}>` : '`Belum diatur`'}\n` +
+            `• **Cooldown:** \`${cfg.confessionCooldownSec || 60} detik\`\n` +
+            `• **User Diblokir:** \`${(cfg.confessionBannedUsers || []).length} akun\``
+          ),
+        ],
         flags: MessageFlags.Ephemeral,
       });
     }

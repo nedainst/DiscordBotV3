@@ -245,7 +245,7 @@ async function executeQuickSetup(guild, presetKey) {
       enabledFeatures,
       nextSteps:
         '• Gunakan `/setup dashboard` untuk memilih channel Welcome, Log, Verify, atau Ticket yang sudah ada.\n' +
-        '• Gunakan `/setup-starboard set` & `/setup-confession set` untuk memasang Starboard dan Menfess.',
+        '• Gunakan `/setup starboard` & `/setup confession` untuk memasang Starboard dan Menfess.',
     };
   }
 
