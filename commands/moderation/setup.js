@@ -11,6 +11,7 @@ const { buildQuickSetupDashboard, executeQuickSetup } = require('../../utils/qui
 const { spawnChatDrop } = require('../../utils/chatDropManager.js');
 const { buildChatDropDashboard } = require('../../utils/chatDropDashboard.js');
 const { buildConfessionPanel } = require('../../utils/confessionManager.js');
+const { buildConfessionDashboard } = require('../../utils/confessionDashboard.js');
 const { buildWelcomeDashboard } = require('../../utils/welcomeDashboard.js');
 const { buildLeaveDashboard } = require('../../utils/leaveDashboard.js');
 const { buildTicketDashboard, generateTicketPanel } = require('../../utils/ticketDashboard.js');
@@ -249,12 +250,13 @@ module.exports = {
     .addSubcommand((sub) =>
       sub
         .setName('confession')
-        .setDescription('💌 Atur sistem Menfess / Confession Anonim & log moderasi')
+        .setDescription('💌 Buka Panel Interaktif Menfess / Confession (atau jalankan aksi cepat)')
         .addStringOption((opt) =>
           opt
             .setName('aksi')
-            .setDescription('Pilih aksi Menfess')
+            .setDescription('Aksi opsional (kosongkan untuk membuka Panel Pengaturan Interaktif)')
             .addChoices(
+              { name: '🎛️ Buka Panel Pengaturan Interaktif (Default)', value: 'dashboard' },
               { name: '✅ Aktifkan / Atur Channel', value: 'set' },
               { name: '📌 Pasang Panel Tombol Menfess', value: 'panel' },
               { name: '🔴 Matikan Menfess', value: 'off' },
@@ -262,7 +264,7 @@ module.exports = {
               { name: '🔓 Buka Blokir Member', value: 'unban' },
               { name: '📊 Lihat Status', value: 'status' }
             )
-            .setRequired(true)
+            .setRequired(false)
         )
         .addChannelOption((opt) =>
           opt.setName('channel').setDescription('Channel publik Menfess (untuk aksi Aktifkan)').addChannelTypes(ChannelType.GuildText).setRequired(false)
@@ -750,8 +752,17 @@ module.exports = {
     // 14. CONFESSION / MENFESS
     // ==========================================
     if (subcommand === 'confession') {
-      const aksi = interaction.options.getString('aksi');
+      const aksi = interaction.options.getString('aksi') || 'dashboard';
       const guildId = interaction.guildId;
+
+      if (aksi === 'dashboard') {
+        const dash = buildConfessionDashboard(guildId, interaction.guild);
+        return interaction.reply({
+          embeds: [dash.embed],
+          components: dash.components,
+          flags: MessageFlags.Ephemeral,
+        });
+      }
 
       if (aksi === 'set') {
         const channel = interaction.options.getChannel('channel');

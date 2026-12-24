@@ -19,12 +19,20 @@ module.exports = {
         .setName('kategori')
         .setDescription('Pilih kategori menfess (opsional)')
         .addChoices(
-          { name: '💭 Curhat', value: 'curhat' },
-          { name: '🤫 Rahasia', value: 'rahasia' },
-          { name: '💌 Crush / Romansa', value: 'crush' },
-          { name: '🌟 Apresiasi', value: 'apresiasi' },
-          { name: '🎲 Random / Santai', value: 'random' }
+          { name: '💭 Curhat & Cerita', value: 'curhat' },
+          { name: '💌 Crush / Pengagum Rahasia', value: 'crush' },
+          { name: '🤫 Rahasia / Pengakuan', value: 'rahasia' },
+          { name: '🌟 Apresiasi & Terima Kasih', value: 'apresiasi' },
+          { name: '😂 Receh & Humor', value: 'humor' },
+          { name: '🎲 Random / Bebas', value: 'random' }
         )
+        .setRequired(false)
+    )
+    .addStringOption((opt) =>
+      opt
+        .setName('untuk')
+        .setDescription('Tujuan pesan / nama panggilan (opsional)')
+        .setMaxLength(80)
         .setRequired(false)
     )
     .addAttachmentOption((opt) =>
@@ -39,6 +47,7 @@ module.exports = {
 
     const pesan = interaction.options.getString('pesan');
     const kategori = interaction.options.getString('kategori') || 'random';
+    const untuk = interaction.options.getString('untuk') || null;
     const gambar = interaction.options.getAttachment('gambar');
 
     const imageUrl = gambar && gambar.contentType?.startsWith('image/') ? gambar.url : null;
@@ -48,6 +57,7 @@ module.exports = {
       author: interaction.user,
       content: pesan,
       categoryKey: kategori,
+      recipient: untuk,
       imageUrl,
     });
 
