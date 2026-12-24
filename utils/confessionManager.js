@@ -7,6 +7,7 @@ const {
   ButtonStyle,
   StringSelectMenuBuilder,
   StringSelectMenuOptionBuilder,
+  AttachmentBuilder,
 } = require('discord.js');
 const { getServerConfig } = require('../config/database.js');
 const { detectPhishingLink, detectBadword } = require('./security/autoModEngine.js');
@@ -131,6 +132,106 @@ function isValidDirectImageUrl(rawUrl) {
   }
 }
 
+const MIME_TO_EXT = {
+  'image/png': 'png',
+  'image/jpeg': 'jpg',
+  'image/jpg': 'jpg',
+  'image/gif': 'gif',
+  'image/webp': 'webp',
+  'image/avif': 'avif',
+};
+
+function isBlockedHost(hostname) {
+  const h = hostname.toLowerCase();
+  return (
+    h === 'localhost' ||
+    h === '::1' ||
+    h === '[::1]' ||
+    h.startsWith('127.') ||
+    h.startsWith('10.') ||
+    h.startsWith('192.168.') ||
+    h.startsWith('169.254.') ||
+    h.startsWith('0.')
+  );
+}
+
+/**
+ * Mengunduh gambar dari attachment slash command (ephemeral) atau link langsung,
+ * memverifikasi bahwa file benar-benar gambar valid, lalu membungkusnya sebagai
+ * AttachmentBuilder agar permanen & tidak pernah muncul "Image failed to load."
+ */
+async function fetchImageAttachment(rawUrl) {
+  const trimmed = String(rawUrl || '').trim();
+  if (!trimmed) return { ok: true, attachment: null, fileName: null };
+
+  let parsed;
+  try {
+    parsed = new URL(trimmed);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return { ok: false, error: '🖼️ Link gambar harus diawali dengan `https://` atau `http://`.' };
+    }
+    if (isBlockedHost(parsed.hostname)) {
+      return { ok: false, error: '🖼️ Link gambar tidak diizinkan.' };
+    }
+  } catch {
+    return { ok: false, error: '🖼️ Format link gambar tidak valid.' };
+  }
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 7000);
+    const res = await fetch(parsed.href, {
+      signal: controller.signal,
+      redirect: 'follow',
+      headers: { 'User-Agent': 'Mozilla/5.0 (compatible; DiscordBot/2.0)' },
+    });
+    clearTimeout(timer);
+
+    if (!res.ok) {
+      return {
+        ok: false,
+        error:
+          `🖼️ Gambar gagal dimuat dari tautan tersebut (HTTP ${res.status}).\n` +
+          '💡 *Gunakan command `/confess` lalu upload langsung lewat opsi `gambar`, atau pakai link gambar langsung (Copy Image Address).*',
+      };
+    }
+
+    const contentType = (res.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+    const ext = MIME_TO_EXT[contentType];
+    if (!ext) {
+      return {
+        ok: false,
+        error:
+          '🖼️ Tautan tersebut bukan file gambar langsung (`.png`, `.jpg`, `.gif`, `.webp`).\n' +
+          '💡 *Tips: Klik kanan gambar → **Copy Image Address**, atau upload langsung lewat `/confess` opsi `gambar`.*',
+      };
+    }
+
+    const arrayBuf = await res.arrayBuffer();
+    const buf = Buffer.from(arrayBuf);
+    if (buf.length === 0 || buf.length > 8 * 1024 * 1024) {
+      return {
+        ok: false,
+        error: '🖼️ Ukuran gambar terlalu besar (maksimal 8 MB) atau file kosong.',
+      };
+    }
+
+    const fileName = `menfess-media.${ext}`;
+    return {
+      ok: true,
+      attachment: new AttachmentBuilder(buf, { name: fileName }),
+      fileName,
+    };
+  } catch {
+    return {
+      ok: false,
+      error:
+        '🖼️ Gagal mengunduh gambar dari tautan tersebut (timeout atau diblokir host).\n' +
+        '💡 *Tips: Gunakan command `/confess` lalu upload gambar langsung lewat opsi `gambar`.*',
+    };
+  }
+}
+
 function buildConfessionEmbed(entry) {
   const cat = CONFESSION_CATEGORIES[entry.categoryKey] || CONFESSION_CATEGORIES.random;
   const likesCount = Array.isArray(entry.likes) ? entry.likes.length : 0;
@@ -147,7 +248,9 @@ function buildConfessionEmbed(entry) {
     embed.addFields({ name: '🎯 Untuk', value: `**${entry.recipient}**`, inline: true });
   }
 
-  if (isValidDirectImageUrl(entry.imageUrl)) {
+  if (entry.imageAttachmentName) {
+    embed.setImage(`attachment://${entry.imageAttachmentName}`);
+  } else if (isValidDirectImageUrl(entry.imageUrl)) {
     embed.setImage(entry.imageUrl);
   }
 
@@ -285,9 +388,6 @@ async function postConfession({ guild, author, content, categoryKey = 'random', 
     return { success: false, error: 'Channel Menfess tidak ditemukan atau bot tidak memiliki akses.' };
   }
 
-  const nextNum = (store.counters[guild.id] || 0) + 1;
-  store.counters[guild.id] = nextNum;
-
   const cleanCatKey = CONFESSION_CATEGORIES[categoryKey] ? categoryKey : 'random';
   const cat = CONFESSION_CATEGORIES[cleanCatKey];
   const cleanRecipient = recipient
@@ -303,19 +403,19 @@ async function postConfession({ guild, author, content, categoryKey = 'random', 
     }
   }
 
-  let cleanImg = null;
+  let imageAttachment = null;
+  let imageAttachmentName = null;
   if (imageUrl && String(imageUrl).trim()) {
-    const trimmedImg = String(imageUrl).trim();
-    if (!isValidDirectImageUrl(trimmedImg)) {
-      return {
-        success: false,
-        error:
-          '🖼️ Link gambar tidak valid atau bukan tautan langsung ke file gambar (`.png`, `.jpg`, `.gif`, `.webp`).\n' +
-          '💡 *Tips: Klik kanan gambar → **Copy Image Address**, atau gunakan command `/confess` lalu upload lewat opsi `gambar`.*',
-      };
+    const fetched = await fetchImageAttachment(imageUrl);
+    if (!fetched.ok) {
+      return { success: false, error: fetched.error };
     }
-    cleanImg = trimmedImg;
+    imageAttachment = fetched.attachment;
+    imageAttachmentName = fetched.fileName;
   }
+
+  const nextNum = (store.counters[guild.id] || 0) + 1;
+  store.counters[guild.id] = nextNum;
 
   const entry = {
     number: nextNum,
@@ -329,7 +429,8 @@ async function postConfession({ guild, author, content, categoryKey = 'random', 
     category: cat.label,
     recipient: cleanRecipient,
     content: check.text,
-    imageUrl: cleanImg,
+    imageUrl: null,
+    imageAttachmentName,
     likes: [],
     replyCount: 0,
     createdAt: Date.now(),
@@ -338,11 +439,16 @@ async function postConfession({ guild, author, content, categoryKey = 'random', 
   const embed = buildConfessionEmbed(entry);
   const components = buildConfessionButtons(entry, serverConfig.confessionAllowReplies !== false);
 
-  const sent = await targetChannel.send({
+  const sendPayload = {
     embeds: [embed],
     components,
     allowedMentions: { parse: [] },
-  }).catch(() => null);
+  };
+  if (imageAttachment) {
+    sendPayload.files = [imageAttachment];
+  }
+
+  const sent = await targetChannel.send(sendPayload).catch(() => null);
 
   if (!sent) {
     return { success: false, error: 'Gagal mengirim pesan ke channel Menfess. Periksa izin bot.' };
