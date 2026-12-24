@@ -752,9 +752,11 @@ function createDashboardApp(client) {
 
     try {
       const { spawnChatDrop } = require('../utils/chatDropManager.js');
-      const drop = await spawnChatDrop(channel, guildId, 60);
+      const allowedModes = ['fastest', 'party', 'key'];
+      const forcedMode = allowedModes.includes(req.body?.mode) ? req.body.mode : null;
+      const drop = await spawnChatDrop(channel, guildId, 60, forcedMode);
       if (!drop) return res.status(500).json({ error: 'Gagal menjatuhkan peti harta karun. Periksa izin kirim pesan bot.' });
-      res.json({ success: true, message: `${drop.tier.label} berhasil dijatuhkan di #${channel.name}!` });
+      res.json({ success: true, message: `${drop.tier.label} (Mode: ${drop.mode}) berhasil dijatuhkan di #${channel.name}!` });
     } catch (err) {
       console.error('[API SPAWN CHATDROP ERROR]', err);
       res.status(500).json({ error: 'Gagal spawn Chat Drop: ' + err.message });

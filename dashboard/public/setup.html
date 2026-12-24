@@ -447,7 +447,7 @@
                 <h3>Random Chat Drop &amp; Leveling</h3>
                 <div class="toggle-list">
                   <label class="toggle-row" for="cfg-chatDropEnabled">
-                    <span><strong>Aktifkan Random Chat Drop</strong><small>Jatuhkan peti koin dan XP acak di channel obrolan aktif.</small></span>
+                    <span><strong>Aktifkan Random Chat Drop</strong><small>Jatuhkan peti 5 tier (Common hingga Mythic) + mode Fastest, Party 5 Orang, &amp; Key Challenge.</small></span>
                     <input type="checkbox" id="cfg-chatDropEnabled" data-key="chatDropEnabled">
                   </label>
                   <label class="toggle-row" for="cfg-levelingEnabled">
@@ -455,22 +455,48 @@
                     <input type="checkbox" id="cfg-levelingEnabled" data-key="levelingEnabled">
                   </label>
                 </div>
-                <div class="field-grid-2" style="margin-top: 12px;">
+
+                <div class="field-stack">
                   <div class="field">
-                    <label for="cfg-chatDropInterval" class="field-label">Interval Pesan Drop</label>
-                    <input type="number" id="cfg-chatDropInterval" class="text-input" min="10" max="500" data-key="chatDropInterval" data-type="number">
+                    <span class="field-label">Preset Cepat Frekuensi Drop</span>
+                    <div class="card-actions" style="margin-top: 2px;">
+                      <button type="button" class="btn btn-secondary btn-sm js-drop-preset" data-interval="60" data-cooldown="900">Santai (60 pesan / 15m)</button>
+                      <button type="button" class="btn btn-secondary btn-sm js-drop-preset" data-interval="35" data-cooldown="600">Normal (35 pesan / 10m)</button>
+                      <button type="button" class="btn btn-secondary btn-sm js-drop-preset" data-interval="15" data-cooldown="180">Ramai (15 pesan / 3m)</button>
+                    </div>
+                  </div>
+                  <div class="field-grid-2">
+                    <div class="field">
+                      <label for="cfg-chatDropInterval" class="field-label">Interval Pesan Drop</label>
+                      <input type="number" id="cfg-chatDropInterval" class="text-input" min="10" max="500" data-key="chatDropInterval" data-type="number">
+                    </div>
+                    <div class="field">
+                      <label for="cfg-chatDropCooldownSec" class="field-label">Cooldown Drop (Detik)</label>
+                      <input type="number" id="cfg-chatDropCooldownSec" class="text-input" min="60" max="7200" data-key="chatDropCooldownSec" data-type="number">
+                    </div>
                   </div>
                   <div class="field">
-                    <label for="cfg-chatDropCooldownSec" class="field-label">Cooldown Drop (Detik)</label>
-                    <input type="number" id="cfg-chatDropCooldownSec" class="text-input" min="60" max="7200" data-key="chatDropCooldownSec" data-type="number">
+                    <label for="cfg-chatDropTargetChannel" class="field-label">Saluran Target Otomatis (Kosongkan = Semua Channel)</label>
+                    <select id="cfg-chatDropTargetChannel" class="select-input js-text-channel-select"></select>
                   </div>
-                </div>
-                <div class="field" style="margin-top: 12px;">
-                  <label for="spawn-drop-channel" class="field-label">Channel Tes Jatuhkan Peti</label>
-                  <select id="spawn-drop-channel" class="select-input js-text-channel-select"></select>
+                  <div class="field-grid-2">
+                    <div class="field">
+                      <label for="spawn-drop-channel" class="field-label">Channel Tes Jatuhkan Peti</label>
+                      <select id="spawn-drop-channel" class="select-input js-text-channel-select"></select>
+                    </div>
+                    <div class="field">
+                      <label for="spawn-drop-mode" class="field-label">Mode Tes Drop</label>
+                      <select id="spawn-drop-mode" class="select-input">
+                        <option value="">Acak (Otomatis)</option>
+                        <option value="fastest">Fastest (1 Pemenang + Speed Bonus)</option>
+                        <option value="party">Party Chest (5 Pemenang)</option>
+                        <option value="key">Key Challenge (3 Kunci)</option>
+                      </select>
+                    </div>
+                  </div>
                 </div>
                 <div class="card-actions">
-                  <button type="button" id="spawn-chatdrop-btn" class="btn btn-secondary">Jatuhkan Peti Sekarang</button>
+                  <button type="button" id="spawn-chatdrop-btn" class="btn btn-primary">Jatuhkan Peti Sekarang</button>
                 </div>
               </div>
             </div>

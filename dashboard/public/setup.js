@@ -151,10 +151,11 @@
       }
     });
 
+    const firstDropChan = Array.isArray(cfg.chatDropChannels) && cfg.chatDropChannels[0] ? cfg.chatDropChannels[0] : '';
+    const targetDropSel = $('cfg-chatDropTargetChannel');
+    if (targetDropSel) targetDropSel.value = firstDropChan;
     const dropChanSel = $('spawn-drop-channel');
-    if (dropChanSel && Array.isArray(cfg.chatDropChannels) && cfg.chatDropChannels[0]) {
-      dropChanSel.value = cfg.chatDropChannels[0];
-    }
+    if (dropChanSel && firstDropChan) dropChanSel.value = firstDropChan;
   }
 
   async function loadGuild(guildId) {
@@ -343,13 +344,37 @@
       }
     });
 
+    document.querySelectorAll('.js-drop-preset').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const interval = Number(btn.dataset.interval);
+        const cooldown = Number(btn.dataset.cooldown);
+        $('cfg-chatDropInterval').value = String(interval);
+        $('cfg-chatDropCooldownSec').value = String(cooldown);
+        state.dirty.chatDropInterval = interval;
+        state.dirty.chatDropCooldownSec = cooldown;
+        state.dirty.chatDropEnabled = true;
+        $('cfg-chatDropEnabled').checked = true;
+        updateSaveBar();
+        showToast('Preset frekuensi Chat Drop diterapkan. Klik Simpan Perubahan.', 'success');
+      });
+    });
+
+    $('cfg-chatDropTargetChannel')?.addEventListener('change', (e) => {
+      const val = e.target.value;
+      state.dirty.chatDropChannels = val ? [val] : [];
+      updateSaveBar();
+    });
+
     $('spawn-chatdrop-btn')?.addEventListener('click', async (e) => {
       const btn = e.currentTarget;
       btn.disabled = true;
       try {
         const res = await apiJson(`/api/guild/${encodeURIComponent(state.activeGuildId)}/spawn-chatdrop`, {
           method: 'POST',
-          body: JSON.stringify({ channelId: $('spawn-drop-channel').value || undefined }),
+          body: JSON.stringify({
+            channelId: $('spawn-drop-channel').value || undefined,
+            mode: $('spawn-drop-mode').value || undefined,
+          }),
         });
         showToast(res.message || 'Peti harta karun berhasil dijatuhkan!', 'success');
       } catch (err) {

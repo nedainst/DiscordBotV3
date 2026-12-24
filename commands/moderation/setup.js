@@ -9,6 +9,7 @@ const { updateServerConfig, getServerConfig } = require('../../config/database.j
 const { buildMainSetupDashboard } = require('../../utils/mainSetupDashboard.js');
 const { buildQuickSetupDashboard, executeQuickSetup } = require('../../utils/quickSetupManager.js');
 const { spawnChatDrop } = require('../../utils/chatDropManager.js');
+const { buildChatDropDashboard } = require('../../utils/chatDropDashboard.js');
 const { buildConfessionPanel } = require('../../utils/confessionManager.js');
 const { buildWelcomeDashboard } = require('../../utils/welcomeDashboard.js');
 const { buildLeaveDashboard } = require('../../utils/leaveDashboard.js');
@@ -220,18 +221,19 @@ module.exports = {
     .addSubcommand((sub) =>
       sub
         .setName('chatdrop')
-        .setDescription('🎁 Atur event Random Chat Drop (Peti Harta Karun Acak)')
+        .setDescription('🎁 Buka Panel Interaktif Random Chat Drop (atau jalankan aksi cepat)')
         .addStringOption((opt) =>
           opt
             .setName('aksi')
-            .setDescription('Pilih aksi Chat Drop')
+            .setDescription('Aksi opsional (kosongkan untuk membuka Panel Pengaturan Interaktif)')
             .addChoices(
+              { name: '🎛️ Buka Panel Interaktif (Default)', value: 'panel' },
               { name: '✅ Aktifkan Chat Drop', value: 'on' },
               { name: '🔴 Matikan Chat Drop', value: 'off' },
               { name: '🎁 Jatuhkan Peti Sekarang', value: 'spawn' },
               { name: '📊 Lihat Status', value: 'status' }
             )
-            .setRequired(true)
+            .setRequired(false)
         )
         .addIntegerOption((opt) =>
           opt.setName('interval').setDescription('Jumlah pesan sebelum peti muncul (default: 35)').setMinValue(10).setMaxValue(500).setRequired(false)
@@ -678,8 +680,17 @@ module.exports = {
     // 13. CHATDROP
     // ==========================================
     if (subcommand === 'chatdrop') {
-      const aksi = interaction.options.getString('aksi');
+      const aksi = interaction.options.getString('aksi') || 'panel';
       const guildId = interaction.guildId;
+
+      if (aksi === 'panel') {
+        const dash = buildChatDropDashboard(guildId, interaction.guild);
+        return interaction.reply({
+          embeds: [dash.embed],
+          components: dash.components,
+          flags: MessageFlags.Ephemeral,
+        });
+      }
 
       if (aksi === 'on') {
         const interval = interaction.options.getInteger('interval') || 35;
