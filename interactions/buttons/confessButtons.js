@@ -115,16 +115,28 @@ module.exports = {
         .setCustomId('confess_modal_cooldown')
         .setTitle('⏱️ Atur Cooldown Menfess');
 
-      const cdInput = new TextInputBuilder()
+      const cdPostInput = new TextInputBuilder()
         .setCustomId('cd_confess_sec')
-        .setLabel('Cooldown antar kiriman (detik, 5 - 3600)')
+        .setLabel('Cooldown Kirim Menfess Baru (detik, 5 - 3600)')
         .setStyle(TextInputStyle.Short)
         .setValue(String(cfg.confessionCooldownSec || 60))
         .setPlaceholder('60')
         .setRequired(true)
         .setMaxLength(4);
 
-      modal.addComponents(new ActionRowBuilder().addComponents(cdInput));
+      const cdReplyInput = new TextInputBuilder()
+        .setCustomId('cd_reply_sec')
+        .setLabel('Cooldown Balas Anonim (detik, 3 - 3600)')
+        .setStyle(TextInputStyle.Short)
+        .setValue(String(cfg.confessionReplyCooldownSec || 15))
+        .setPlaceholder('15')
+        .setRequired(true)
+        .setMaxLength(4);
+
+      modal.addComponents(
+        new ActionRowBuilder().addComponents(cdPostInput),
+        new ActionRowBuilder().addComponents(cdReplyInput)
+      );
       return interaction.showModal(modal);
     }
 

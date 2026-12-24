@@ -15,6 +15,7 @@ function buildConfessionDashboard(guildId, guild) {
   const allowReplies = cfg.confessionAllowReplies !== false;
   const stickyPanel = cfg.confessionStickyPanel !== false;
   const cooldownSec = cfg.confessionCooldownSec || 60;
+  const replyCooldownSec = cfg.confessionReplyCooldownSec || 15;
   const bannedCount = Array.isArray(cfg.confessionBannedUsers) ? cfg.confessionBannedUsers.length : 0;
   const stats = getGuildStats(guildId);
 
@@ -40,7 +41,7 @@ function buildConfessionDashboard(guildId, guild) {
     .addFields(
       { name: '📊 Status Sistem', value: enabled ? '🟢 **AKTIF**' : '🔴 **NONAKTIF**', inline: true },
       { name: '💬 Balas di Thread', value: allowReplies ? '🟢 Aktif' : '🔴 Nonaktif', inline: true },
-      { name: '⏳ Cooldown', value: `**${cooldownSec} detik**`, inline: true },
+      { name: '⏳ Cooldown', value: `Kirim: **${cooldownSec}d** • Balas: **${replyCooldownSec}d**`, inline: true },
       {
         name: '📖 Channel Feed Menfess',
         value: cfg.confessionChannel ? `<#${cfg.confessionChannel}>` : '`Belum dipilih`',

@@ -276,7 +276,10 @@ module.exports = {
           opt.setName('log_channel').setDescription('Channel privat staf untuk log pengirim asli').addChannelTypes(ChannelType.GuildText).setRequired(false)
         )
         .addIntegerOption((opt) =>
-          opt.setName('cooldown').setDescription('Cooldown antar kiriman dalam detik (default: 60)').setMinValue(5).setMaxValue(3600).setRequired(false)
+          opt.setName('cooldown').setDescription('Cooldown kirim menfess baru dalam detik (default: 60)').setMinValue(5).setMaxValue(3600).setRequired(false)
+        )
+        .addIntegerOption((opt) =>
+          opt.setName('cooldown_balas').setDescription('Cooldown balas anonim dalam detik (default: 15)').setMinValue(3).setMaxValue(3600).setRequired(false)
         )
         .addBooleanOption((opt) => opt.setName('izinkan_balas').setDescription('Izinkan Balas Anonim di Thread? (default: true)').setRequired(false))
         .addUserOption((opt) => opt.setName('user').setDescription('Member target (untuk aksi Blokir / Buka Blokir)').setRequired(false))
@@ -778,6 +781,7 @@ module.exports = {
         const panelChannel = interaction.options.getChannel('panel_channel');
         const logChannel = interaction.options.getChannel('log_channel');
         const cooldown = interaction.options.getInteger('cooldown') || 60;
+        const replyCooldown = interaction.options.getInteger('cooldown_balas') || 15;
         const allowReplies = interaction.options.getBoolean('izinkan_balas') ?? true;
 
         updateServerConfig(guildId, {
@@ -786,6 +790,7 @@ module.exports = {
           confessionPanelChannel: panelChannel ? panelChannel.id : null,
           confessionLogChannel: logChannel ? logChannel.id : null,
           confessionCooldownSec: cooldown,
+          confessionReplyCooldownSec: replyCooldown,
           confessionAllowReplies: allowReplies,
         });
 
@@ -796,7 +801,7 @@ module.exports = {
               `• **Channel Feed Menfess:** <#${channel.id}>\n` +
               `• **Channel Panel Kirim:** ${panelChannel ? `<#${panelChannel.id}> *(Terpisah)*` : '`Ikut Channel Feed`'}\n` +
               `• **Log Rahasia Staf:** ${logChannel ? `<#${logChannel.id}>` : '`Tidak diatur`'}\n` +
-              `• **Cooldown:** \`${cooldown} detik\`\n` +
+              `• **Cooldown Kirim / Balas:** \`${cooldown}d\` / \`${replyCooldown}d\`\n` +
               `• **Balas Anonim (Thread):** ${allowReplies ? '🟢 Aktif' : '🔴 Nonaktif'}\n\n` +
               `_Tips: Jalankan \`/setup confession\` untuk memasang panel 1-klik._`
             ),
@@ -867,7 +872,7 @@ module.exports = {
             `• **Status:** ${cfg.confessionEnabled ? '🟢 Aktif' : '🔴 Nonaktif'}\n` +
             `• **Channel Menfess:** ${cfg.confessionChannel ? `<#${cfg.confessionChannel}>` : '`Belum diatur`'}\n` +
             `• **Log Rahasia Staf:** ${cfg.confessionLogChannel ? `<#${cfg.confessionLogChannel}>` : '`Belum diatur`'}\n` +
-            `• **Cooldown:** \`${cfg.confessionCooldownSec || 60} detik\`\n` +
+            `• **Cooldown Kirim / Balas:** \`${cfg.confessionCooldownSec || 60} detik\` / \`${cfg.confessionReplyCooldownSec || 15} detik\`\n` +
             `• **User Diblokir:** \`${(cfg.confessionBannedUsers || []).length} akun\``
           ),
         ],

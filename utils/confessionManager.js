@@ -180,7 +180,7 @@ async function fetchImageAttachment(rawUrl) {
   }
 }
 
-function validateSubmission(guildId, userId, rawText, serverConfig) {
+function validateSubmission(guildId, userId, rawText, serverConfig, type = 'post') {
   if (!serverConfig?.confessionEnabled || !serverConfig.confessionChannel) {
     return {
       ok: false,
@@ -194,17 +194,22 @@ function validateSubmission(guildId, userId, rawText, serverConfig) {
   }
 
   const text = String(rawText || '').trim();
-  if (text.length < 3) return { ok: false, error: 'Pesan menfess terlalu pendek (minimal 3 karakter).' };
-  if (text.length > 1800) return { ok: false, error: 'Pesan menfess terlalu panjang (maksimal 1800 karakter).' };
+  if (text.length < 3) return { ok: false, error: 'Pesan terlalu pendek (minimal 3 karakter).' };
+  if (text.length > 1800) return { ok: false, error: 'Pesan terlalu panjang (maksimal 1800 karakter).' };
 
-  const cooldownSec = Math.max(5, Number(serverConfig.confessionCooldownSec) || 60);
-  const cdKey = `${guildId}:${userId}`;
+  const isReply = type === 'reply';
+  const cooldownSec = isReply
+    ? Math.max(3, Number(serverConfig.confessionReplyCooldownSec) || 15)
+    : Math.max(5, Number(serverConfig.confessionCooldownSec) || 60);
+  const cdKey = `${guildId}:${userId}:${isReply ? 'reply' : 'post'}`;
   const lastAt = cooldownMap.get(cdKey) || 0;
   const elapsedSec = Math.floor((Date.now() - lastAt) / 1000);
   if (elapsedSec < cooldownSec) {
     return {
       ok: false,
-      error: `⏳ Harap tunggu **${cooldownSec - elapsedSec} detik** lagi sebelum mengirim menfess berikutnya.`,
+      error: isReply
+        ? `⏳ Harap tunggu **${cooldownSec - elapsedSec} detik** lagi sebelum membalas menfess lagi.`
+        : `⏳ Harap tunggu **${cooldownSec - elapsedSec} detik** lagi sebelum mengirim menfess baru.`,
     };
   }
 
@@ -563,7 +568,7 @@ async function deleteConfessionMessage(guild, confessionNumber) {
 
 async function postConfession({ guild, author, content, categoryKey = 'random', recipient = null, imageUrl = null }) {
   const serverConfig = getServerConfig(guild.id);
-  const check = validateSubmission(guild.id, author.id, content, serverConfig);
+  const check = validateSubmission(guild.id, author.id, content, serverConfig, 'reply');
   if (!check.ok) return { success: false, error: check.error };
 
   const targetChannel =
@@ -642,7 +647,7 @@ async function postConfession({ guild, author, content, categoryKey = 'random', 
   }
 
   entry.messageId = sent.id;
-  cooldownMap.set(`${guild.id}:${author.id}`, Date.now());
+  cooldownMap.set(`${guild.id}:${author.id}:post`, Date.now());
   store.entries[`${guild.id}:${nextNum}`] = entry;
 
   const keys = Object.keys(store.entries);
@@ -713,7 +718,7 @@ async function postConfessionReply({ guild, author, confessionNumber, content })
     return { success: false, error: 'Fitur balasan anonim sedang dinonaktifkan di server ini.' };
   }
 
-  const check = validateSubmission(guild.id, author.id, content, serverConfig);
+  const check = validateSubmission(guild.id, author.id, content, serverConfig, 'reply');
   if (!check.ok) return { success: false, error: check.error };
 
   const entry = store.entries[`${guild.id}:${confessionNumber}`];
@@ -781,7 +786,7 @@ async function postConfessionReply({ guild, author, confessionNumber, content })
   if (!sent) return { success: false, error: 'Gagal mengirim balasan anonim.' };
 
   entry.replyCount = (entry.replyCount || 0) + 1;
-  cooldownMap.set(`${guild.id}:${author.id}`, Date.now());
+  cooldownMap.set(`${guild.id}:${author.id}:reply`, Date.now());
   scheduleSave();
 
   if (parentMsg) {
@@ -808,7 +813,8 @@ function getEntry(guildId, confessionNumber) {
 }
 
 function clearCooldown(guildId, userId) {
-  cooldownMap.delete(`${guildId}:${userId}`);
+  cooldownMap.delete(`${guildId}:${userId}:post`);
+  cooldownMap.delete(`${guildId}:${userId}:reply`);
 }
 
 module.exports = {

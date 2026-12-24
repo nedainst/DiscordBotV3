@@ -14,24 +14,33 @@ module.exports = {
   async execute(interaction) {
     const [baseId, param] = interaction.customId.split('|');
 
-    // 1. Admin mengubah Cooldown dari Dashboard Setup
+    // 1. Admin mengubah Cooldown Kirim & Cooldown Balas dari Dashboard Setup
     if (baseId === 'confess_modal_cooldown') {
-      const rawSec = interaction.fields.getTextInputValue('cd_confess_sec').trim();
-      const parsed = parseInt(rawSec, 10);
+      const rawPost = interaction.fields.getTextInputValue('cd_confess_sec').trim();
+      const rawReply = interaction.fields.getTextInputValue('cd_reply_sec').trim();
+      const parsedPost = parseInt(rawPost, 10);
+      const parsedReply = parseInt(rawReply, 10);
 
-      if (Number.isNaN(parsed) || parsed < 5 || parsed > 3600) {
+      if (
+        Number.isNaN(parsedPost) || parsedPost < 5 || parsedPost > 3600 ||
+        Number.isNaN(parsedReply) || parsedReply < 3 || parsedReply > 3600
+      ) {
         return interaction.reply({
           embeds: [
             BotEmbed.error(
               'Cooldown Tidak Valid',
-              'Masukkan angka antara **5** hingga **3600** detik (contoh: `60`).'
+              '• **Cooldown Kirim:** angka antara **5 – 3600** detik (contoh: `60`).\n' +
+              '• **Cooldown Balas:** angka antara **3 – 3600** detik (contoh: `15`).'
             ),
           ],
           flags: MessageFlags.Ephemeral,
         });
       }
 
-      updateServerConfig(interaction.guildId, { confessionCooldownSec: parsed });
+      updateServerConfig(interaction.guildId, {
+        confessionCooldownSec: parsedPost,
+        confessionReplyCooldownSec: parsedReply,
+      });
       const dash = buildConfessionDashboard(interaction.guildId, interaction.guild);
 
       if (interaction.isFromMessage()) {
