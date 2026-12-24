@@ -105,6 +105,32 @@ function validateSubmission(guildId, userId, rawText, serverConfig) {
   return { ok: true, text: sanitized };
 }
 
+const DIRECT_IMAGE_EXT_RE = /\.(png|jpe?g|gif|webp|avif)$/i;
+const DIRECT_IMAGE_HOSTS = new Set([
+  'cdn.discordapp.com',
+  'media.discordapp.net',
+  'media.tenor.com',
+  'c.tenor.com',
+  'media1.tenor.com',
+  'i.imgur.com',
+  'i.redd.it',
+  'media.giphy.com',
+  'i.giphy.com',
+]);
+
+function isValidDirectImageUrl(rawUrl) {
+  if (!rawUrl) return false;
+  try {
+    const u = new URL(String(rawUrl).trim());
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return false;
+    if (DIRECT_IMAGE_EXT_RE.test(u.pathname)) return true;
+    if (DIRECT_IMAGE_HOSTS.has(u.hostname.toLowerCase())) return true;
+    return false;
+  } catch {
+    return false;
+  }
+}
+
 function buildConfessionEmbed(entry) {
   const cat = CONFESSION_CATEGORIES[entry.categoryKey] || CONFESSION_CATEGORIES.random;
   const likesCount = Array.isArray(entry.likes) ? entry.likes.length : 0;
@@ -121,7 +147,7 @@ function buildConfessionEmbed(entry) {
     embed.addFields({ name: '🎯 Untuk', value: `**${entry.recipient}**`, inline: true });
   }
 
-  if (entry.imageUrl && /^https?:\/\//i.test(entry.imageUrl)) {
+  if (isValidDirectImageUrl(entry.imageUrl)) {
     embed.setImage(entry.imageUrl);
   }
 
@@ -267,7 +293,29 @@ async function postConfession({ guild, author, content, categoryKey = 'random', 
   const cleanRecipient = recipient
     ? String(recipient).trim().replace(/@everyone/gi, '@\u200beveryone').replace(/@here/gi, '@\u200bhere').substring(0, 80)
     : null;
-  const cleanImg = imageUrl && /^https?:\/\/\S+$/i.test(String(imageUrl).trim()) ? String(imageUrl).trim() : null;
+
+  if (cleanRecipient) {
+    if (detectPhishingLink(cleanRecipient).matched) {
+      return { success: false, error: '🚨 Kolom "Untuk" ditolak karena mengandung tautan mencurigakan.' };
+    }
+    if (serverConfig.antiBadwords && detectBadword(cleanRecipient, serverConfig.badwordsList).matched) {
+      return { success: false, error: '🚫 Kolom "Untuk" ditolak karena mengandung kata yang dilarang di server ini.' };
+    }
+  }
+
+  let cleanImg = null;
+  if (imageUrl && String(imageUrl).trim()) {
+    const trimmedImg = String(imageUrl).trim();
+    if (!isValidDirectImageUrl(trimmedImg)) {
+      return {
+        success: false,
+        error:
+          '🖼️ Link gambar tidak valid atau bukan tautan langsung ke file gambar (`.png`, `.jpg`, `.gif`, `.webp`).\n' +
+          '💡 *Tips: Klik kanan gambar → **Copy Image Address**, atau gunakan command `/confess` lalu upload lewat opsi `gambar`.*',
+      };
+    }
+    cleanImg = trimmedImg;
+  }
 
   const entry = {
     number: nextNum,
