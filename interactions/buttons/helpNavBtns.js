@@ -1,14 +1,14 @@
+const { MessageFlags } = require('discord.js');
 const {
   isStaffMember,
   buildHelpHomeEmbed,
-  buildHelpMemberEmbed,
-  buildHelpAdminEmbed,
+  buildHelpCategoryEmbed,
   buildHelpNavButtons,
   buildHelpSelectMenu,
 } = require('../../commands/utility/help.js');
 
 module.exports = {
-  customId: ['help_nav_home', 'help_nav_member', 'help_nav_admin'],
+  customId: ['help_nav_home', 'help_nav_games', 'help_nav_member', 'help_nav_apps', 'help_nav_admin'],
 
   async execute(interaction, client) {
     const customId = interaction.customId;
@@ -16,30 +16,35 @@ module.exports = {
     const member = interaction.member;
     const isStaff = isStaffMember(member);
 
-    // Proteksi: Blokir member biasa jika mengklik tombol Admin
     if (customId === 'help_nav_admin' && !isStaff) {
       return interaction.reply({
-        content: '❌ **Akses Ditolak:** Anda tidak memiliki izin untuk mengakses panduan khusus Admin & Staf Server.',
-        ephemeral: true,
+        content: '❌ **Akses Ditolak:** Hanya Admin & Staf Server yang dapat membuka panduan pengaturan & moderasi.',
+        flags: MessageFlags.Ephemeral,
       });
     }
 
     let embed;
-    let currentTab = 'home';
+    let activeKey = 'home';
 
     if (customId === 'help_nav_home') {
       embed = buildHelpHomeEmbed(client, guild, member);
-      currentTab = 'home';
+      activeKey = 'home';
+    } else if (customId === 'help_nav_games') {
+      embed = buildHelpCategoryEmbed(client, guild, 'games_eco');
+      activeKey = 'games_eco';
     } else if (customId === 'help_nav_member') {
-      embed = buildHelpMemberEmbed(client, guild, member);
-      currentTab = 'member';
+      embed = buildHelpCategoryEmbed(client, guild, 'community');
+      activeKey = 'community';
+    } else if (customId === 'help_nav_apps') {
+      embed = buildHelpCategoryEmbed(client, guild, 'apps');
+      activeKey = 'apps';
     } else if (customId === 'help_nav_admin') {
-      embed = buildHelpAdminEmbed(client, guild, member);
-      currentTab = 'admin';
+      embed = buildHelpCategoryEmbed(client, guild, 'setup');
+      activeKey = 'setup';
     }
 
-    const navRow = buildHelpNavButtons(currentTab, isStaff);
-    const selectRow = buildHelpSelectMenu(isStaff);
+    const navRow = buildHelpNavButtons(activeKey, isStaff);
+    const selectRow = buildHelpSelectMenu(isStaff, activeKey);
 
     return interaction.update({
       embeds: [embed],

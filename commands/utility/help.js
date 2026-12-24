@@ -6,13 +6,134 @@ const {
   ButtonStyle,
   StringSelectMenuBuilder,
   StringSelectMenuOptionBuilder,
-  PermissionFlagsBits
+  PermissionFlagsBits,
+  MessageFlags,
 } = require('discord.js');
 const botConfig = require('../../config.json');
 
 /**
- * Pengecekan apakah user memiliki peran Staf/Moderator/Admin
+ * Direktori Terpusat Seluruh Command Aktif (Sinkron dengan 48 Slash Commands + 10 Context Menus)
  */
+const HELP_CATEGORIES = {
+  games_eco: {
+    key: 'games_eco',
+    label: 'Hiburan, Arcade & Ekonomi',
+    emoji: '🎮',
+    color: '#F43F5E',
+    staffOnly: false,
+    shortDesc: 'Mini-game arcade, sambung kata, koin, toko, level & quest',
+    commands: [
+      { name: 'game', usage: '/game <hub|blackjack|tictactoe|slot|rps|trivia|tebakangka|coinflip|daily|leaderboard|profile>', desc: 'Pusat Arcade & 7 mini-game interaktif berhadiah koin.' },
+      { name: 'wordchain', usage: '/wordchain <start|stop|stats>', desc: 'Game multiplayer Sambung Kata berantai dengan combo & rekor server.' },
+      { name: 'eco', usage: '/eco <menu|balance|daily|weekly|work|transfer|deposit|withdraw|shop|buy|inventory|use|leaderboard|history>', desc: 'Sistem ekonomi koin lengkap, bank, transfer, & toko server.' },
+      { name: 'level', usage: '/level <menu|rank|leaderboard>', desc: 'Cek kartu rank XP, level, dan papan peringkat keaktifan server.' },
+      { name: 'quests', usage: '/quests', desc: 'Lihat & klaim misi harian/mingguan berhadiah koin & XP.' },
+      { name: 'profile', usage: '/profile [user]', desc: 'Tampilkan kartu profil komunitas, level, ekonomi, & pencapaian.' },
+      { name: 'badges', usage: '/badges', desc: 'Lihat koleksi lencana (badge) prestasi milikmu.' },
+      { name: 'streak', usage: '/streak', desc: 'Cek catatan login/aktivitas harian beruntun (streak).' },
+    ],
+  },
+  community: {
+    key: 'community',
+    label: 'Komunitas, Menfess & Utilitas',
+    emoji: '💬',
+    color: '#38BDF8',
+    staffOnly: false,
+    shortDesc: 'Menfess anonim, saran, pengingat, AFK, tiket, voice, & info',
+    commands: [
+      { name: 'confess', usage: '/confess pesan:<isi> [kategori] [gambar]', desc: 'Kirim pesan Menfess / Confession 100% anonim (bisa dibalas di Thread).' },
+      { name: 'suggest', usage: '/suggest <buat|form|list|view|my|batalkan>', desc: 'Kirim saran & kritik server dengan voting, milestone populer, & hadiah.' },
+      { name: 'remind', usage: '/remind <buat|daftar|hapus|jadwal|jadwal_daftar>', desc: 'Buat pengingat pribadi (DM/channel) atau pesan terjadwal rutin.' },
+      { name: 'info', usage: '/info <menu|server|user|bot|avatar|ping>', desc: 'Cek info server, profil member, avatar HD, status bot, & ping.' },
+      { name: 'afk', usage: '/afk [alasan]', desc: 'Aktifkan status AFK dengan ringkasan otomatis siapa saja yang me-mention kamu.' },
+      { name: 'ticket', usage: '/ticket <panel|claim|unclaim|close|reopen|add|remove|transcript|stats|cleanup|config>', desc: 'Layanan tiket bantuan pribadi & manajemen tiket staf.' },
+      { name: 'voice', usage: '/voice <lock|unlock|limit|rename|claim|permit|reject|transfer|info>', desc: 'Kelola room Temp Voice pribadi (kunci, limit, rename, izin).' },
+      { name: 'poll', usage: '/poll', desc: 'Buat jajak pendapat / voting cepat interaktif.' },
+      { name: 'report', usage: '/report <user|pesan|form>', desc: 'Laporkan pelanggaran member atau pesan bermasalah ke staf.' },
+      { name: 'gif', usage: '/gif <cari|trending|reaksi|panel>', desc: 'Cari dan kirim GIF reaksi keren dari Tenor.' },
+      { name: 'faq', usage: '/faq <search|list|add|delete>', desc: 'Cari jawaban cepat dari daftar FAQ server.' },
+      { name: 'menu', usage: '/menu', desc: 'Buka menu pintasan interaktif semua fitur utama bot.' },
+    ],
+  },
+  apps: {
+    key: 'apps',
+    label: 'Menu Klik Kanan (Apps)',
+    emoji: '🖱️',
+    color: '#A855F7',
+    staffOnly: false,
+    shortDesc: 'Aksi cepat tanpa mengetik — cukup klik kanan pesan atau profil user',
+    commands: [
+      { name: 'Get Avatar', usage: 'Klik Kanan User → Apps → Get Avatar', desc: 'Ambil foto profil HD milik member secara instan.' },
+      { name: 'Lihat Info Member', usage: 'Klik Kanan User → Apps → Lihat Info Member', desc: 'Tampilkan detail akun, tanggal join, dan role member.' },
+      { name: 'Laporkan Member', usage: 'Klik Kanan User → Apps → Laporkan Member', desc: 'Buka form laporan cepat untuk member tersebut.' },
+      { name: 'Simpan ke DM', usage: 'Klik Kanan Pesan → Apps → Simpan ke DM', desc: 'Bookmark pesan penting langsung ke DM kamu.' },
+      { name: 'Kutip Pesan', usage: 'Klik Kanan Pesan → Apps → Kutip Pesan', desc: 'Ubah pesan menjadi kartu kutipan rapi.' },
+      { name: 'Report Message', usage: 'Klik Kanan Pesan → Apps → Report Message', desc: 'Laporkan pesan pelanggaran beserta link bukti ke staf.' },
+      { name: 'Jadikan Saran / Kritik', usage: 'Klik Kanan Pesan → Apps → Jadikan Saran / Kritik', desc: 'Konversi ide bagus di chat menjadi entri Saran resmi.' },
+      { name: 'Peringatkan Member (Staf)', usage: 'Klik Kanan User → Apps → Peringatkan Member', desc: '[Staf] Berikan warning resmi ke member secara instan.' },
+      { name: 'Timeout Member (Staf)', usage: 'Klik Kanan User → Apps → Timeout Member', desc: '[Staf] Berikan timeout cepat ke member pelanggar.' },
+      { name: 'Edit Embed Message (Staf)', usage: 'Klik Kanan Pesan Bot → Apps → Edit Embed Message', desc: '[Staf] Edit pesan embed bot secara langsung.' },
+    ],
+  },
+  moderation: {
+    key: 'moderation',
+    label: 'Moderasi & Keamanan',
+    emoji: '🛡️',
+    color: '#EF4444',
+    staffOnly: true,
+    shortDesc: 'Moderasi terpadu, Anti-Nuke, Anti-Raid, Verifikasi Ketat, & Sidang',
+    commands: [
+      { name: 'mod', usage: '/mod <menu|ban|unban|kick|timeout|untimeout|warn|clear|purge|slowmode|lockdown|unlock|case|history|appeal|modlog|config>', desc: 'Pusat komando moderasi lengkap dengan penomoran Case & sistem banding.' },
+      { name: 'security', usage: '/security <menu|antinuke|restricted|permissions|filters|logs>', desc: 'Panel Anti-Nuke, AutoMod (Phishing, Spam, Badwords, Raid), Audit Log & Izin.' },
+      { name: 'verify', usage: '/verify <menu|setup|settings|analytics>', desc: 'Verifikasi 2.0 (Captcha, Math, Emoji, Strict Step-Up & Raid Gate).' },
+      { name: 'judge', usage: '/judge <open|list|record|cancel>', desc: 'Sistem Sidang Pengadilan Rakyat interaktif dengan voting & vonis.' },
+      { name: 'reports', usage: '/reports <list|view|stats>', desc: 'Kelola antrean laporan pelanggaran masuk dari member.' },
+      { name: 'suggestions', usage: '/suggestions <list|review|stats|broadcast|delete>', desc: 'Tinjau, terima, rilis, atau kelola saran & kritik komunitas.' },
+      { name: 'role', usage: '/role <add|remove>', desc: 'Tambahkan atau cabut role member dengan pengecekan hierarki aman.' },
+      { name: 'protect', usage: '/protect <menu>', desc: 'Panel perlindungan cepat & kontrol darurat server.' },
+    ],
+  },
+  setup: {
+    key: 'setup',
+    label: 'Setup Cepat & Pengaturan Server',
+    emoji: '⚙️',
+    color: '#10B981',
+    staffOnly: true,
+    shortDesc: 'Quick Setup 1-Klik, Setup Modul, Starboard, Chat Drop, Menfess, & Sticky',
+    commands: [
+      { name: 'quick-setup', usage: '/quick-setup [preset]', desc: '⭐ Wizard 1-Klik untuk setup server baru maupun konfigurasi cepat bot!' },
+      { name: 'setup', usage: '/setup <menu|dashboard|welcome|leave|ticket|voice|reactionrole|report|suggestion|level|games>', desc: 'Dashboard pengaturan lengkap seluruh modul inti server.' },
+      { name: 'setup-confession', usage: '/setup-confession <set|panel|off|ban|unban|status>', desc: 'Atur channel Menfess Anonim, log rahasia staf, & blokir pelaku.' },
+      { name: 'setup-starboard', usage: '/setup-starboard <set|off|status>', desc: 'Atur papan sorotan pesan populer (Starboard ⭐).' },
+      { name: 'setup-chatdrop', usage: '/setup-chatdrop <on|off|spawn|status>', desc: 'Atur event Random Chat Drop (peti harta karun acak di chat).' },
+      { name: 'sticky', usage: '/sticky <set|off|status>', desc: 'Pasang Sticky Message yang selalu menempel di paling bawah channel.' },
+      { name: 'reactionrole', usage: '/reactionrole <setup|quick|list|edit|add|remove|delete|attach|audit|clean>', desc: 'Buat & kelola panel Reaction Roles (Tombol, Dropdown, & Emoji).' },
+      { name: 'manage-channel', usage: '/manage-channel', desc: 'Kelola channel (lock, nuke, slowmode, edit izin) secara cepat.' },
+      { name: 'manage-category', usage: '/manage-category', desc: 'Kunci/buka massal seluruh channel dalam satu kategori.' },
+      { name: 'socialembed', usage: '/socialembed <status|toggle|platform|limits|channel>', desc: 'Atur auto-embed video/post TikTok, Instagram, X/Twitter, Reddit, & YouTube.' },
+      { name: 'webhook', usage: '/webhook <add|list|remove|test|history|github|rss>', desc: 'Integrasi Webhook, notifikasi GitHub, dan feed RSS otomatis.' },
+    ],
+  },
+  admin_tools: {
+    key: 'admin_tools',
+    label: 'Event, Studio & Maintenance',
+    emoji: '📢',
+    color: '#F59E0B',
+    staffOnly: true,
+    shortDesc: 'Pengumuman, Giveaway, Embed Studio, Admin Ekonomi/Level, Backup & Restart',
+    commands: [
+      { name: 'announcement', usage: '/announcement', desc: 'Wizard pembuatan pengumuman resmi dengan embed estetik.' },
+      { name: 'giveaway', usage: '/giveaway', desc: 'Buat, akhiri, atau reroll undian giveaway otomatis berhadiah.' },
+      { name: 'embed-studio', usage: '/embed-studio <studio|edit|buat|template|presets|json|panduan>', desc: 'Studio visual pembuat & editor pesan embed interaktif.' },
+      { name: 'eco-admin', usage: '/eco-admin <menu|tambah-koin|kurangi-koin|tambah-barang|hapus-barang|riwayat-ledger>', desc: 'Kelola saldo koin member, item toko, & audit transaksi.' },
+      { name: 'level-admin', usage: '/level-admin <menu|tambah-xp|kurangi-xp|set-level|reset-member|reset-server>', desc: 'Kelola XP dan level member atau reset musiman.' },
+      { name: 'quest-admin', usage: '/quest-admin <give-badge|reset-daily|set-streak>', desc: 'Berikan badge eksklusif, reset quest harian, atau atur streak.' },
+      { name: 'backup', usage: '/backup <export|status|verify|validate|restore>', desc: 'Cadangkan, verifikasi, atau pulihkan database & konfigurasi server.' },
+      { name: 'restart', usage: '/restart', desc: 'Simpan semua cache ke disk dan restart bot secara aman.' },
+    ],
+  },
+};
+
 function isStaffMember(member) {
   if (!member) return false;
   return (
@@ -24,94 +145,61 @@ function isStaffMember(member) {
   );
 }
 
-/**
- * 1. EMBED BERANDA & RINGKASAN UMUM
- */
+function getAllSearchableCommands(isStaff) {
+  const results = [];
+  for (const cat of Object.values(HELP_CATEGORIES)) {
+    if (cat.staffOnly && !isStaff) continue;
+    for (const cmd of cat.commands) {
+      results.push({ ...cmd, category: cat });
+    }
+  }
+  return results;
+}
+
 function buildHelpHomeEmbed(client, guild, member) {
   const isStaff = isStaffMember(member);
+  const totalCmds = client?.commands?.size || 58;
 
   const embed = new EmbedBuilder()
-    .setColor(botConfig.colors.primary)
+    .setColor(botConfig.colors?.primary || '#5865F2')
     .setAuthor({
-      name: `PUSAT BANTUAN & DOKUMENTASI • ${guild.name.toUpperCase()}`,
+      name: `PUSAT BANTUAN • ${guild.name.toUpperCase()}`,
       iconURL: guild.iconURL({ dynamic: true }) || undefined,
     })
-    .setTitle(`🛡️ Panduan Penggunaan Bot: ${client.user.username}`)
+    .setTitle(`✨ Panduan Lengkap ${client.user.username}`)
     .setThumbnail(client.user.displayAvatarURL({ dynamic: true, size: 256 }))
+    .setDescription(
+      `Selamat datang! Semua perintah bot kini telah dirapikan agar lebih **ringkas, cepat, dan mudah digunakan**.\n\n` +
+      `• **Mode Tampilan:** ${isStaff ? '👑 Admin & Staf (Akses Penuh)' : '👥 Member Komunitas'}\n` +
+      `• **Total Perintah Aktif:** \`${totalCmds}\` perintah terpadu\n` +
+      `• **Cari Cepat:** Ketik \`/help cari:<nama>\` untuk langsung melihat detail perintah apa pun!`
+    )
+    .addFields(
+      {
+        name: '🎮 Hiburan & Ekonomi',
+        value: '`/game` • `/wordchain` • `/eco` • `/level` • `/quests` • `/profile` • `/badges` • `/streak`',
+        inline: false,
+      },
+      {
+        name: '💬 Komunitas & Utilitas',
+        value: '`/confess` • `/suggest` • `/remind` • `/info` • `/afk` • `/ticket` • `/voice` • `/poll` • `/report` • `/gif` • `/faq`',
+        inline: false,
+      }
+    )
     .setFooter({
-      text: `${guild.name} • Gunakan tombol atau menu di bawah untuk bernavigasi`,
+      text: 'Gunakan tombol cepat atau menu dropdown di bawah untuk membuka detail kategori',
       iconURL: client.user.displayAvatarURL({ dynamic: true }) || undefined,
     })
     .setTimestamp();
 
   if (isStaff) {
-    embed.setDescription(
-      `Selamat datang di pusat bantuan resmi **${client.user.username}**!\n` +
-      `👑 **Mode Tampilan:** Admin / Staf Server\n\n` +
-      `Bot ini telah dilengkapi sistem **Keamanan Anti-Raid, Verifikasi Captcha Modal, Audit Logging Lengkap, Mini-Games Arcade, Ekonomi Koin, Voice Room Otomatis, dan Tribunal Sidang Pengadilan**.\n\n` +
-      `👉 **Pilih panduan cepat menggunakan tombol di bawah:**\n` +
-      `• Tekan **👥 Khusus Member Biasa** untuk melihat direktori perintah publik.\n` +
-      `• Tekan **👑 Khusus Admin & Staf** untuk melihat panduan moderasi, setup bot, dan manajemen server.\n\n` +
-      `*(Atau gunakan menu dropdown di bawah untuk melihat rincian per kategori)*`
-    );
-
     embed.addFields(
       {
-        name: '👥 Ikhtisar Perintah Member',
+        name: '⚡ Mulai Cepat untuk Admin Server',
         value:
-          '• **Informasi:** `/info <server|user|bot|avatar|ping>`\n' +
-          '• **Misi & Level:** `/level <rank|leaderboard>`, `/quests`, `/profile`, `/badges`, `/streak`\n' +
-          '• **Ekonomi & Toko:** `/eco <balance|daily|work|shop|transfer|...>`\n' +
-          '• **Hiburan & Games:** `/game <hub|blackjack|tictactoe|slot|rps|trivia|...>`, `/wordchain`\n' +
-          '• **Komunitas:** `/confess`, `/suggest`, `/report`, `/poll`, `/ticket`, `/voice`\n' +
-          '• **Utilitas:** `/remind`, `/afk`, `/gif`, `/faq`, `/menu`, `/help`',
-        inline: false,
-      },
-      {
-        name: '👑 Ikhtisar Perintah Admin & Staf',
-        value:
-          '• **Setup Cepat 1-Klik:** `/quick-setup` *(Paling disarankan untuk server baru/cepat!)*\n' +
-          '• **Pusat Setup Lengkap:** `/setup <dashboard|welcome|leave|ticket|voice|reactionrole|report|suggestion|level|games>`\n' +
-          '• **Setup Engagement:** `/setup-starboard`, `/setup-chatdrop`, `/setup-confession`, `/sticky`\n' +
-          '• **Moderasi Terpadu:** `/mod <ban|unban|kick|timeout|untimeout|warn|clear|slowmode|lockdown|unlock|case|history>`\n' +
-          '• **Pertahanan Siber & Verifikasi:** `/security <antinuke|restricted|permissions|filters|logs>`, `/verify <setup|settings|analytics>`\n' +
-          '• **Event & Alat Staf:** `/announcement`, `/giveaway`, `/embed-studio`, `/judge`, `/backup`, `/restart`',
-        inline: false,
-      },
-      {
-        name: '🖱️ Aplikasi Menu Klik Kanan (Apps Context Menus)',
-        value:
-          '• **User (Klik Kanan Member):** `Get Avatar`, `Lihat Info Member`, `Laporkan Member`, `Peringatkan Member`, `Timeout Member`\n' +
-          '• **Pesan (Klik Kanan Pesan):** `Simpan ke DM`, `Kutip Pesan`, `Report Message`, `Edit Embed Message`, `Jadikan Saran / Kritik`',
-        inline: false,
-      }
-    );
-  } else {
-    embed.setDescription(
-      `Selamat datang di pusat bantuan resmi **${client.user.username}**!\n` +
-      `👥 **Mode Tampilan:** Member Komunitas\n\n` +
-      `Temukan seluruh fitur interaktif komunitas seperti **Ekonomi Koin, Mini-Games Arcade, Leveling XP, Voice Room Otomatis, dan Layanan Komunitas**.\n\n` +
-      `👉 **Pilih panduan cepat menggunakan tombol di bawah:**\n` +
-      `• Tekan **👥 Khusus Member Biasa** untuk melihat direktori perintah lengkap.\n` +
-      `• Atau gunakan menu dropdown di bawah untuk melihat rincian per kategori.`
-    );
-
-    embed.addFields(
-      {
-        name: '👥 Ikhtisar Perintah Member Biasa',
-        value:
-          '• **Misi & Prestasi:** `/quests`, `/profile`, `/badges`, `/streak`, `/rank`, `/leaderboard`\n' +
-          '• **Ekonomi & Toko:** `/daily`, `/balance`, `/shop`\n' +
-          '• **Arcade Games:** `/game`, `/blackjack`, `/tictactoe`, `/slot`, `/rps`, `/trivia`\n' +
-          '• **Komunitas:** `/suggest`, `/report`, `/poll`\n' +
-          '• **Utilitas:** `/afk`, `/avatar`, `/userinfo`, `/serverinfo`, `/botinfo`, `/gif`, `/ping`',
-        inline: false,
-      },
-      {
-        name: '🖱️ Aplikasi Menu Klik Kanan Member (Apps Context Menus)',
-        value:
-          '• **User (Klik Kanan Member):** `Apps > Get Avatar`, `Apps > Lihat Info Member`, `Apps > Laporkan Member`\n' +
-          '• **Pesan (Klik Kanan Pesan):** `Apps > Simpan ke DM`, `Apps > Kutip Pesan`, `Apps > Report Message`, `Apps > Jadikan Saran / Kritik`',
+          '• **Baru pasang bot?** Jalankan **`/quick-setup`** untuk setup otomatis 1-klik!\n' +
+          '• **Moderasi & Keamanan:** `/mod` • `/security` • `/verify` • `/judge`\n' +
+          '• **Pengaturan & Event:** `/setup` • `/setup-confession` • `/setup-starboard` • `/setup-chatdrop` • `/sticky` • `/embed-studio`',
         inline: false,
       }
     );
@@ -120,645 +208,205 @@ function buildHelpHomeEmbed(client, guild, member) {
   return embed;
 }
 
-/**
- * 2. EMBED KHUSUS MEMBER BIASA
- */
-function buildHelpMemberEmbed(client, guild, member) {
-  return new EmbedBuilder()
-    .setColor('#5865F2')
-    .setAuthor({
-      name: `PANDUAN KHUSUS MEMBER • ${guild.name.toUpperCase()}`,
-      iconURL: guild.iconURL({ dynamic: true }) || undefined,
-    })
-    .setTitle('👥 Direktori Perintah & Fitur Member Komunitas')
-    .setThumbnail(client.user.displayAvatarURL({ dynamic: true, size: 256 }))
-    .setDescription(
-      `Seluruh perintah di bawah ini dapat digunakan secara **bebas oleh semua member** tanpa memerlukan izin khusus staf:\n`
-    )
-    .addFields(
-      {
-        name: '💰 1. Ekonomi Koin & Belanja Toko',
-        value:
-          '• `/daily` — Klaim koin harian gratis Anda setiap 24 jam sekali.\n' +
-          '• `/balance [member]` — Cek saldo koin di dompet dan rekening bank Anda atau teman.\n' +
-          '• `/shop` — Beli role kosmetik & item eksklusif di toko server.',
-        inline: false,
-      },
-      {
-        name: '🏆 2. Leveling, Misi Harian, & Prestasi',
-        value:
-          '• `/quests` — Papan misi harian, daily streak aktif, dan klaim hadiah koin & XP.\n' +
-          '• `/profile [member]` — Kartu profil lengkap (Level, XP, Saldo Koin, Streak, Badges).\n' +
-          '• `/badges [member]` — Galeri lencana kehormatan dan menu pasang lencana favorit.\n' +
-          '• `/streak [leaderboard]` — Statistik daily streak pribadi atau leaderboard konsistensi server.\n' +
-          '• `/rank [member]` — Tampilkan kartu Canvas grafis level, rank server, dan XP Anda.\n' +
-          '• `/leaderboard [halaman]` — Papan peringkat member teraktif di server berdasarkan XP.',
-        inline: false,
-      },
-      {
-        name: '🎮 3. Arcade Mini-Games & Hiburan',
-        value:
-          '• `/game` — Buka hub mini-games arcade interaktif dengan pilihan game lengkap.\n' +
-          '• `/blackjack <taruhan>` — Main kartu 21 melawan bot dealer berhadiah koin.\n' +
-          '• `/tictactoe <lawan> [taruhan]` — Duel strategi papan 3x3 melawan teman.\n' +
-          '• `/rps <pilihan> [lawan] [taruhan]` — Batu Gunting Kertas (Solo vs Bot / Duel PvP).\n' +
-          '• `/slot <taruhan>` — Putar mesin slot kasino keberuntungan untuk melipatgandakan koin.\n' +
-          '• `/trivia [kategori]` — Kuis asah otak pengetahuan umum interaktif berhadiah.',
-        inline: false,
-      },
-      {
-        name: '📩 4. Partisipasi Komunitas & Suara Warga',
-        value:
-          '• `/suggest` — Buka formulir untuk mengirim kritik & ide saran membangun untuk server.\n' +
-          '• `/report` — Laporkan pelanggaran member atau isi pesan mencurigakan secara rahasia ke staf.\n' +
-          '• `/poll <judul> <opsi1> <opsi2>...` — Buat pemungutan suara / polling opini komunitas.',
-        inline: false,
-      },
-      {
-        name: '🔍 5. Profil, Informasi, & Utilitas Pribadi',
-        value:
-          '• `/afk [alasan]` — Pasang status AFK otomatis (bot akan memberi tahu jika nama Anda di-mention).\n' +
-          '• `/avatar [member]` — Unduh foto profil / avatar resolusi HD.\n' +
-          '• `/userinfo [member]` — Rincian lengkap akun, tanggal pembuatan akun, join date, & roles.\n' +
-          '• `/serverinfo` — Statistik lengkap server, total member, boost tier, dan pemilik.\n' +
-          '• `/botinfo` — Cek spesifikasi sistem bot, uptime, latensi ping, dan konsumsi memori.\n' +
-          '• `/gif <kata_kunci>` & `/tenor-panel` — Cari & pasang animasi GIF Tenor langsung di chat.\n' +
-          '• `/ping` — Uji kecepatan latensi bot dan Discord WebSocket API.',
-        inline: false,
-      },
-      {
-        name: '🖱️ 6. Aplikasi Menu Klik Kanan Member',
-        value:
-          '• **Klik Kanan User:** `Apps > Get Avatar`, `Apps > Lihat Info Member`, `Apps > Laporkan Member`\n' +
-          '• **Klik Kanan Pesan:** `Apps > Simpan ke DM`, `Apps > Kutip Pesan`, `Apps > Report Message`, `Apps > Jadikan Saran / Kritik`',
-        inline: false,
-      }
-    )
-    .setFooter({
-      text: isStaffMember(member)
-        ? `${guild.name} • Tekan tombol 'Khusus Admin' untuk panduan staf`
-        : `${guild.name} • Pilih kategori lain pada menu di bawah`,
-      iconURL: client.user.displayAvatarURL({ dynamic: true }) || undefined,
-    })
-    .setTimestamp();
-}
+function buildHelpCategoryEmbed(client, guild, categoryKey) {
+  const cat = HELP_CATEGORIES[categoryKey];
+  if (!cat) return buildHelpHomeEmbed(client, guild, null);
 
-/**
- * 3. EMBED KHUSUS ADMIN & STAF
- */
-function buildHelpAdminEmbed(client, guild, member) {
-  const isStaff = isStaffMember(member);
-  const note = isStaff
-    ? '✅ *Identitas terverifikasi sebagai Staf Server.*'
-    : '⚠️ *Anda saat ini melihat panduan ini sebagai member umum (hanya staf berwenang yang dapat mengeksekusi perintah di bawah).*';
+  const lines = cat.commands.map((c) => {
+    const prefix = cat.key === 'apps' ? `**${c.name}**` : `**\`/${c.name}\`**`;
+    return `${prefix} — ${c.desc}\n└ \`${c.usage}\``;
+  });
 
   return new EmbedBuilder()
-    .setColor('#ED4245')
+    .setColor(cat.color)
     .setAuthor({
-      name: `PANDUAN ADMINISTRASI & STAF • ${guild.name.toUpperCase()}`,
+      name: `PUSAT BANTUAN • ${guild.name.toUpperCase()}`,
       iconURL: guild.iconURL({ dynamic: true }) || undefined,
     })
-    .setTitle('👑 Direktori Perintah Khusus Admin & Moderator')
-    .setThumbnail(client.user.displayAvatarURL({ dynamic: true, size: 256 }))
-    .setDescription(
-      `Panduan komprehensif bagi Admin & Staf untuk mengelola keamanan, sanksi moderasi, audit log, persidangan, dan konfigurasi bot:\n${note}\n`
-    )
+    .setTitle(`${cat.emoji} ${cat.label}`)
+    .setDescription(`${cat.shortDesc}\n\n${lines.join('\n\n')}`.substring(0, 4000))
+    .setFooter({
+      text: `Total ${cat.commands.length} perintah di kategori ini • Gunakan /help cari:<nama> untuk pencarian cepat`,
+    })
+    .setTimestamp();
+}
+
+function buildHelpMemberEmbed(client, guild) {
+  return buildHelpCategoryEmbed(client, guild, 'community');
+}
+
+function buildHelpAdminEmbed(client, guild) {
+  return buildHelpCategoryEmbed(client, guild, 'setup');
+}
+
+function buildCommandDetailEmbed(client, guild, entry) {
+  return new EmbedBuilder()
+    .setColor(entry.category.color)
+    .setAuthor({
+      name: `DETAIL PERINTAH • ${entry.category.emoji} ${entry.category.label}`,
+      iconURL: guild.iconURL({ dynamic: true }) || undefined,
+    })
+    .setTitle(entry.category.key === 'apps' ? `🖱️ ${entry.name}` : `⚡ /${entry.name}`)
+    .setDescription(entry.desc)
     .addFields(
-      {
-        name: '🛡️ 1. Moderasi, Disiplin, & Sanksi Member',
-        value:
-          '• `/mod ban <target> [alasan] [hapus_hari]` — Ban permanen member dari server *(Izin: Ban Members)*\n' +
-          '• `/mod unban <user_id> [alasan]` — Buka blokir member berdasarkan User ID *(Izin: Ban Members)*\n' +
-          '• `/mod kick <target> [alasan]` — Keluarkan member dari server dengan notifikasi DM *(Izin: Kick Members)*\n' +
-          '• `/mod timeout <target> <durasi> [alasan]` — Mute / isolasi chat & voice member *(Izin: Moderate Members)*\n' +
-          '• `/mod untimeout <target> [alasan]` — Cabut masa timeout member lebih awal *(Izin: Moderate Members)*\n' +
-          '• `/mod warn <add|list|remove>` — Sistem peringatan resmi pelanggaran member *(Izin: Moderate Members)*\n' +
-          '• `/mod clear <jumlah> [target]` — Hapus 1-100 pesan sekaligus dengan filter target *(Izin: Manage Messages)*\n' +
-          '• `/mod slowmode <detik> [saluran]` — Atur jeda waktu pengiriman pesan di chat *(Izin: Manage Channels)*\n' +
-          '• `/mod lockdown [saluran] [alasan]` & `/mod unlock` — Kunci/buka darurat saluran chat *(Izin: Manage Channels)*',
-        inline: false,
-      },
-      {
-        name: '🔒 2. Pertahanan Siber, Keamanan, & Izin',
-        value:
-          '• `/security antinuke <panel|panic_on|panic_off|whitelist>` — Pusat anti-nuke & panic lockdown *(Admin)*\n' +
-          '• `/security restricted <role_admin|role_mod|...>` — Pengaturan role admin/mod & guard akses *(Admin)*\n' +
-          '• `/security permissions <panel|audit|snapshot|autofix>` — Audit izin role & karantina @everyone *(Admin)*\n' +
-          '• `/security filters <anti_invite|anti_spam|anti_raid>` — Filter automod pelindung chat *(Manage Server)*\n' +
-          '• `/security logs <moderasi|pesan|masuk|keluar|voice...>` — Setup saluran audit log terpisah *(Manage Server)*',
-        inline: false,
-      },
-      {
-        name: '⚙️ 3. Verifikasi Member & Setup Server',
-        value:
-          '• `/verify setup [channel] [role] [mode]` — Pasang panel verifikasi modal/captcha *(Manage Server)*\n' +
-          '• `/verify settings` — Konfigurasi lengkap trust score, batas usia akun, & antrean staf *(Manage Server)*\n' +
-          '• `/verify analytics` — Dashboard analitik rasio kelulusan & deteksi alt-account *(Moderate Members)*\n' +
-          '• `/setup <dashboard|welcome|leave|ticket|voice|stats|reactionrole|report|suggestion|level|games>` — Pusat navigasi setup seluruh fitur bot *(Admin)*',
-        inline: false,
-      },
-      {
-        name: '🎛️ 4. Administrasi Ekonomi, Leveling, & Peran',
-        value:
-          '• `/eco <tambah-koin|kurangi-koin|tambah-barang>` — Sesuaikan saldo koin & item toko *(Admin)*\n' +
-          '• `/level <tambah-xp|kurangi-xp|set-level|reset-member|reset-server>` — Kelola XP & peringkat *(Manage Server)*\n' +
-          '• `/role <add|remove> <target> <role>` — Berikan atau cabut role member langsung *(Izin: Manage Roles)*\n' +
-          '• `/manage-channel` & `/manage-category` — Buat & kelola saluran/kategori server *(Izin: Manage Channels)*\n' +
-          '• `/judge <open|list|record|cancel>` — Tribunal persidangan kasus pelanggaran *(Moderate Members)*',
-        inline: false,
-      },
-      {
-        name: '⚖️ 5. Tribunal Sidang Pengadilan Komunitas',
-        value:
-          '• `/judge open <terdakwa> <tuduhan> [denda] [durasi]` — Gelar sidang terbuka dengan voting dewan juri *(Moderate Members)*\n' +
-          '• `/judge list` — Pantau seluruh sidang perkara yang sedang aktif di server *(Moderate Members)*\n' +
-          '• `/judge record <member>` — Periksa buku rekam jejak kriminal & riwayat vonis member *(Moderate Members)*\n' +
-          '• `/judge cancel <id_sidang> [alasan]` — Terbitkan SP3 untuk membatalkan perkara *(Moderate Members)*\n' +
-          '• `/reports <list|view|stats>` — Investigasi kasus pengaduan pelanggaran *(Moderate Members)*\n' +
-          '• `/suggestions <list|review|stats|broadcast>` — Evaluasi & broadcast usulan warga *(Manage Server)*',
-        inline: false,
-      },
-      {
-        name: '📢 6. Publikasi, Studio Embed, & Maintenance',
-        value:
-          '• `/announcement` — Form wizard siaran pengumuman embed resmi *(Mention Everyone)*\n' +
-          '• `/giveaway <create|end|reroll>` — Undian giveaway otomatis berhadiah *(Manage Server)*\n' +
-          '• `/embed` & `/embed-builder` — Studio visual pembuat pesan embed interaktif *(Manage Messages)*\n' +
-          '• `/activity` — Konfigurasi status online & aktivitas bot di server *(Admin)*\n' +
-          '• `/backup` — Snapshot cadangan database server ke format JSON *(Admin)*\n' +
-          '• `/restart` — Simpan data cache & restart proses bot secara aman *(Admin)*\n' +
-          '• **Apps Klik Kanan Staf:** `Peringatkan Member`, `Timeout Member`, `Edit Embed Message`',
-        inline: false,
-      }
+      { name: '📌 Format & Subcommand', value: `\`${entry.usage}\``, inline: false },
+      { name: '🔐 Akses', value: entry.category.staffOnly ? '👑 Khusus Admin / Staf' : '👥 Semua Member', inline: true },
+      { name: '📂 Kategori', value: `${entry.category.emoji} ${entry.category.label}`, inline: true }
     )
-    .setFooter({
-      text: `${guild.name} • Seluruh aksi staf dicatat secara real-time di audit logs`,
-      iconURL: client.user.displayAvatarURL({ dynamic: true }) || undefined,
-    })
+    .setFooter({ text: 'Gunakan /help tanpa argumen untuk membuka seluruh menu interaktif' })
     .setTimestamp();
 }
 
-/**
- * 4. EMBED DETAIL PER KATEGORI
- */
-function buildHelpCategoryEmbed(client, guild, categoryKey, member) {
-  const cleanKey = String(categoryKey || '').replace(/^help_/, '').toLowerCase();
-  const isStaff = isStaffMember(member);
-
-  const baseEmbed = new EmbedBuilder()
-    .setColor(botConfig.colors.primary)
-    .setThumbnail(client.user.displayAvatarURL({ dynamic: true, size: 256 }))
-    .setFooter({
-      text: `${guild.name} • Gunakan tombol atau menu di bawah untuk berpindah panduan`,
-      iconURL: guild.iconURL({ dynamic: true }) || undefined,
-    })
-    .setTimestamp();
-
-  if (cleanKey === 'moderation') {
-    return baseEmbed
-      .setColor('#ED4245')
-      .setAuthor({
-        name: `PANDUAN MODERASI • ${guild.name.toUpperCase()}`,
-        iconURL: guild.iconURL({ dynamic: true }) || undefined,
-      })
-      .setTitle('🛡️ Direktori Perintah Moderasi & Keamanan Server')
-      .setDescription(
-        'Seluruh tindakan disiplin staf tersimpan ke dalam riwayat audit log server secara real-time.\n' +
-        (isStaff ? '✅ *Akses Staf Terverifikasi*' : '⚠️ *Khusus staf dengan izin moderasi terkait*')
-      )
-      .addFields(
-        {
-          name: '🔨 `/mod ban <target> [alasan] [hapus_pesan_hari]`',
-          value: 'Blokir member permanen dan bersihkan riwayat chat (0-7 hari). *(Izin: Ban Members)*',
-        },
-        {
-          name: '🔓 `/mod unban <user_id> [alasan]`',
-          value: 'Buka pemblokiran member menggunakan User ID. *(Izin: Ban Members)*',
-        },
-        {
-          name: '👢 `/mod kick <target> [alasan]`',
-          value: 'Keluarkan member dari server dengan notifikasi DM. *(Izin: Kick Members)*',
-        },
-        {
-          name: '⏳ `/mod timeout <target> <durasi> [alasan]` & `/mod untimeout`',
-          value: 'Isolasi / mute chat & voice member (60s - 1 minggu) atau cabut lebih awal. *(Izin: Moderate Members)*',
-        },
-        {
-          name: '⚠️ `/mod warn <add|list|remove>`',
-          value: 'Sistem peringatan resmi pelanggaran etika member server. *(Izin: Moderate Members)*',
-        },
-        {
-          name: '🧹 `/mod clear <jumlah> [target]`',
-          value: 'Hapus massal 1-100 pesan sekaligus dengan filter target pengirim. *(Izin: Manage Messages)*',
-        },
-        {
-          name: '⏱️ `/mod slowmode <detik> [saluran]`',
-          value: 'Atur jeda waktu pengiriman pesan pada saluran chat. *(Izin: Manage Channels)*',
-        },
-        {
-          name: '🔒 `/mod lockdown` & `/mod unlock`',
-          value: 'Kunci darurat saluran dari pengiriman pesan dan buka kembali saat aman. *(Izin: Manage Channels)*',
-        },
-        {
-          name: '🎭 `/role <add|remove> <target> <role>`',
-          value: 'Berikan atau cabut role member secara langsung. *(Izin: Manage Roles)*',
-        },
-        {
-          name: '⚖️ `/judge <open|list|record|cancel>`',
-          value: 'Tribunal pengadilan terbuka: sidang perkara, voting dewan juri, saksi, vonis hakim, & catatan kriminal. *(Izin: Moderate Members)*',
-        },
-        {
-          name: '📋 `/reports <list|view|stats>`',
-          value: 'Dashboard investigasi & penanganan laporan pengaduan pelanggaran. *(Izin: Moderate Members)*',
-        },
-        {
-          name: '💡 `/suggestions <list|review|stats|broadcast|delete>`',
-          value: 'Panel moderasi review usulan ide & kritik warga server. *(Izin: Manage Server)*',
-        }
-      );
-  }
-
-  if (cleanKey === 'setup') {
-    return baseEmbed
-      .setColor('#5865F2')
-      .setAuthor({
-        name: `PANDUAN SETUP • ${guild.name.toUpperCase()}`,
-        iconURL: guild.iconURL({ dynamic: true }) || undefined,
-      })
-      .setTitle('⚙️ Konfigurasi & Panel Kontrol Setup Bot')
-      .setDescription(
-        'Gunakan perintah ini untuk mengatur modul otomatisasi bot di server Anda.\n' +
-        (isStaff ? '✅ *Akses Staf Terverifikasi*' : '⚠️ *Hanya dapat dikonfigurasi oleh Administrator / Pengelola Server*')
-      )
-      .addFields(
-        {
-          name: '🎛️ `/setup <dashboard|welcome|leave|ticket|voice|stats|reactionrole|report|suggestion|level|games>`',
-          value: 'Pusat kontrol navigasi setup untuk seluruh fitur server (tiket, welcome, voice, stats, laporan, saran, leveling, games). *(Administrator)*',
-        },
-        {
-          name: '🛡️ `/verify <setup|settings|analytics>`',
-          value: 'Pasang & atur sistem verifikasi member (Image Captcha, Emoji, Math, Text, Direct, Rules, Review Staf) & Analitik. *(Manage Server)*',
-        },
-        {
-          name: '🚨 `/security <antinuke|restricted|permissions|filters|logs>`',
-          value: 'Pusat pertahanan Anti-Nuke, Emergency Panic Shield, Restricted Guard, audit permissions, dan audit log terpadu. *(Administrator)*',
-        },
-        {
-          name: '💰 `/eco <balance|daily|shop|tambah-koin|kurangi-koin|tambah-barang>`',
-          value: 'Sistem ekonomi koin server, hadiah harian, toko server, dan pengelolaan saldo member. *(Semua / Admin)*',
-        },
-        {
-          name: '⭐ `/level <rank|leaderboard|tambah-xp|kurangi-xp|set-level|reset>`',
-          value: 'Kartu peringkat profil Canvas, papan peringkat, dan manajemen level/XP member. *(Semua / Manage Server)*',
-        },
-        {
-          name: 'ℹ️ `/info <server|user|bot|avatar|ping>`',
-          value: 'Pusat informasi server, profil pengguna, avatar & banner preview, statistik host bot, dan latensi API. *(Semua Member)*',
-        }
-      );
-  }
-
-  if (cleanKey === 'economy') {
-    return baseEmbed
-      .setColor('#FEE75C')
-      .setAuthor({
-        name: `PANDUAN EKONOMI • ${guild.name.toUpperCase()}`,
-        iconURL: guild.iconURL({ dynamic: true }) || undefined,
-      })
-      .setTitle('💰 Direktori Sistem Ekonomi, Koin, & Toko')
-      .setDescription(
-        'Sistem ekonomi virtual server untuk mengumpulkan koin, bertransaksi, dan belanja hadiah eksklusif.'
-      )
-      .addFields(
-        {
-          name: '🎁 `/daily`',
-          value: 'Klaim gaji koin harian gratis Anda setiap 24 jam sekali.',
-        },
-        {
-          name: '💳 `/balance [member]`',
-          value: 'Cek saldo koin di dompet dan rekening bank Anda atau pengguna lain.',
-        },
-        {
-          name: '🛍️ `/shop`',
-          value: 'Beli role kosmetik eksklusif dan item server menggunakan koin yang dikumpulkan.',
-        },
-        {
-          name: '👑 `/admin-eco <add|remove|set> <target> <kategori> <jumlah>`',
-          value: '*(Admin)* Tambah, potong, atau sesuaikan saldo koin dompet & bank member.',
-        },
-        {
-          name: '👑 `/setup-shop <add|remove|list>`',
-          value: '*(Admin)* Daftarkan item atau role baru ke dalam katalog toko server.',
-        }
-      );
-  }
-
-  if (cleanKey === 'games') {
-    return baseEmbed
-      .setColor('#57F287')
-      .setAuthor({
-        name: `PANDUAN GAMES • ${guild.name.toUpperCase()}`,
-        iconURL: guild.iconURL({ dynamic: true }) || undefined,
-      })
-      .setTitle('🎮 Arcade & Mini-Games Interaktif')
-      .setDescription(
-        'Mainkan mini-games seru langsung di Discord, raih skor tertinggi, dan dapatkan hadiah koin!'
-      )
-      .addFields(
-        {
-          name: '🕹️ `/game`',
-          value: 'Buka menu utama Arcade Hub interaktif dengan pilihan game lengkap.',
-        },
-        {
-          name: '🃏 `/blackjack [taruhan]`',
-          value: 'Main kartu 21 melawan dealer bot dengan pilihan tombol Hit, Stand, dan Double.',
-        },
-        {
-          name: '❌ `/tictactoe <lawan> [taruhan]`',
-          value: 'Tantang teman dalam duel strategi papan 3x3 dengan taruhan koin opsional.',
-        },
-        {
-          name: '🎰 `/slot [taruhan]`',
-          value: 'Putar mesin slot kasino 3-gulungan keberuntungan berhadiah jackpot koin besar.',
-        },
-        {
-          name: '✊ `/rps [pilihan] [lawan] [taruhan]`',
-          value: 'Batu Gunting Kertas interaktif solo melawan bot atau duel tanding antar member.',
-        },
-        {
-          name: '🧠 `/trivia [kategori] [kesulitan]`',
-          value: 'Kuis asah otak dengan berbagai kategori pengetahuan umum dan skor cepat.',
-        }
-      );
-  }
-
-  if (cleanKey === 'community') {
-    return baseEmbed
-      .setColor('#9B59B6')
-      .setAuthor({
-        name: `PANDUAN KOMUNITAS • ${guild.name.toUpperCase()}`,
-        iconURL: guild.iconURL({ dynamic: true }) || undefined,
-      })
-      .setTitle('📩 Layanan Komunitas & Partisipasi Warga')
-      .setDescription(
-        'Fasilitas interaksi warga server untuk menyampaikan gagasan, pelaporan, dan aspirasi.'
-      )
-      .addFields(
-        {
-          name: '💡 `/suggest <buat|form|list|view|my|batalkan>`',
-          value: 'Kirimkan ide/kritik membangun (dukungan upload gambar & mode anonim), dan pantau voting warga.',
-        },
-        {
-          name: '🚨 `/report <user|pesan|form>`',
-          value: 'Laporkan pelanggaran member atau isi pesan mencurigakan secara rahasia ke staf server.',
-        },
-        {
-          name: '📊 `/poll <pertanyaan> <opsi_a> <opsi_b> [opsi_c] [opsi_d] [channel]`',
-          value: 'Buka jajak pendapat interaktif real-time dengan tombol voting dan progress bar dinamis.',
-        },
-        {
-          name: '🎁 `/giveaway <create|end|reroll>`',
-          value: '*(Staf)* Selenggarakan undian berhadiah dengan timer otomatis dan sistem reroll transparan.',
-        },
-        {
-          name: '📢 `/announcement`',
-          value: '*(Staf)* Wizard pembuatan siaran pengumuman resmi server berformat embed cantik.',
-        }
-      );
-  }
-
-  if (cleanKey === 'utility') {
-    return baseEmbed
-      .setColor('#1ABC9C')
-      .setAuthor({
-        name: `PANDUAN UTILITAS • ${guild.name.toUpperCase()}`,
-        iconURL: guild.iconURL({ dynamic: true }) || undefined,
-      })
-      .setTitle('🔍 Informasi, Live Studio, & Utilitas Server')
-      .setDescription(
-        'Perangkat bantu lengkap untuk informasi akun, server, pembuatan pesan embed, dan perawatan.'
-      )
-      .addFields(
-        {
-          name: '🎨 `/embed` & `/embed-builder`',
-          value: 'Live Embed Studio 2.0: buat embed, edit pesan lama, preset server, URL buttons, & import JSON. *(Manage Messages)*',
-        },
-        {
-          name: '📜 `/quests` & 👤 `/profile [member]`',
-          value: 'Papan misi harian berhadiah koin & XP, serta kartu profil komprehensif member.',
-        },
-        {
-          name: '🏅 `/badges [member]` & 🔥 `/streak [leaderboard]`',
-          value: 'Galeri lencana prestasi profil dan papan peringkat daily streak konsistensi member.',
-        },
-        {
-          name: '👑 `/quest-admin <give-badge|reset-daily|set-streak>`',
-          value: '*(Admin)* Anugerahkan lencana prestasi khusus, atur streak, atau reset misi harian member.',
-        },
-        {
-          name: '🏆 `/rank [member]` & `/leaderboard`',
-          value: 'Lihat kartu Canvas grafis level & XP Anda serta papan peringkat member teraktif.',
-        },
-        {
-          name: '💤 `/afk [alasan]`',
-          value: 'Pasang status AFK otomatis; bot akan memberitahu member lain jika Anda di-mention di chat.',
-        },
-        {
-          name: '🖼️ `/avatar [target]`',
-          value: 'Lihat dan unduh foto avatar server, avatar global, atau banner pengguna resolusi tinggi.',
-        },
-        {
-          name: '👤 `/userinfo [target]` & 🌐 `/serverinfo`',
-          value: 'Rincian lengkap identitas akun Discord atau statistik lengkap server Anda.',
-        },
-        {
-          name: '🤖 `/botinfo` & 🏓 `/ping`',
-          value: 'Statistik latensi bot, uptime sistem, pemakaian memori RAM, dan Web Dashboard.',
-        },
-        {
-          name: '🎬 `/gif <kata_kunci>` & `/tenor-panel`',
-          value: 'Cari dan kirim animasi GIF lucu Tenor langsung ke saluran obrolan.',
-        },
-        {
-          name: '📦 `/backup` & 🔄 `/restart`',
-          value: '*(Admin)* Buat cadangan arsip database ke format JSON dan restart proses bot secara aman.',
-        }
-      );
-  }
-
-  // Proteksi jika non-staff meminta kategori admin secara paksa
-  if (['moderation', 'setup'].includes(cleanKey) && !isStaff) {
-    return buildHelpMemberEmbed(client, guild, member);
-  }
-
-  // Fallback ke Beranda jika tidak cocok
-  return buildHelpHomeEmbed(client, guild, member);
-}
-
-/**
- * 5. TOMBOL NAVIGASI CEPAT (HOME, MEMBER, ADMIN)
- */
-function buildHelpNavButtons(currentTab = 'home', isStaff = false) {
-  const components = [
+function buildHelpNavButtons(activeTab = 'home', isStaff = false) {
+  const buttons = [
     new ButtonBuilder()
       .setCustomId('help_nav_home')
       .setLabel('Beranda')
-      .setStyle(ButtonStyle.Secondary)
-      .setEmoji('🏠')
-      .setDisabled(currentTab === 'home'),
+      .setStyle(activeTab === 'home' ? ButtonStyle.Primary : ButtonStyle.Secondary)
+      .setEmoji('🏠'),
+    new ButtonBuilder()
+      .setCustomId('help_nav_games')
+      .setLabel('Hiburan & Eco')
+      .setStyle(activeTab === 'games_eco' ? ButtonStyle.Primary : ButtonStyle.Secondary)
+      .setEmoji('🎮'),
     new ButtonBuilder()
       .setCustomId('help_nav_member')
-      .setLabel('Khusus Member Biasa')
-      .setStyle(ButtonStyle.Success)
-      .setEmoji('👥')
-      .setDisabled(currentTab === 'member'),
+      .setLabel('Komunitas')
+      .setStyle(activeTab === 'community' ? ButtonStyle.Primary : ButtonStyle.Secondary)
+      .setEmoji('💬'),
+    new ButtonBuilder()
+      .setCustomId('help_nav_apps')
+      .setLabel('Klik Kanan')
+      .setStyle(activeTab === 'apps' ? ButtonStyle.Primary : ButtonStyle.Secondary)
+      .setEmoji('🖱️'),
   ];
 
   if (isStaff) {
-    components.push(
+    buttons.push(
       new ButtonBuilder()
         .setCustomId('help_nav_admin')
-        .setLabel('Khusus Admin & Staf')
-        .setStyle(ButtonStyle.Danger)
+        .setLabel('Admin & Setup')
+        .setStyle(activeTab === 'setup' || activeTab === 'moderation' || activeTab === 'admin_tools' ? ButtonStyle.Danger : ButtonStyle.Secondary)
         .setEmoji('👑')
-        .setDisabled(currentTab === 'admin')
     );
   }
 
-  return new ActionRowBuilder().addComponents(components);
+  return new ActionRowBuilder().addComponents(buttons);
 }
 
-/**
- * 6. DROPDOWN SELECT MENU KATEGORI
- */
-function buildHelpSelectMenu(isStaff = false) {
-  const selectMenu = new StringSelectMenuBuilder()
-    .setCustomId('help_category_select')
-    .setPlaceholder('📂 Pilih Kategori Panduan Spesifik...')
-    .addOptions(
-      new StringSelectMenuOptionBuilder()
-        .setLabel('Beranda & Ringkasan')
-        .setValue('help_home')
-        .setDescription('Kembali ke ringkasan utama pusat bantuan')
-        .setEmoji('🏠'),
-      new StringSelectMenuOptionBuilder()
-        .setLabel('Khusus Member Biasa')
-        .setValue('help_member_all')
-        .setDescription('Seluruh fitur & perintah publik tanpa izin khusus')
-        .setEmoji('👥')
-    );
+function buildHelpSelectMenu(isStaff = false, activeCategory = 'home') {
+  const options = [
+    new StringSelectMenuOptionBuilder()
+      .setLabel('Beranda & Ringkasan')
+      .setValue('help_home')
+      .setDescription('Tampilan utama & daftar cepat perintah bot')
+      .setEmoji('🏠')
+      .setDefault(activeCategory === 'home'),
+  ];
 
-  if (isStaff) {
-    selectMenu.addOptions(
+  for (const cat of Object.values(HELP_CATEGORIES)) {
+    if (cat.staffOnly && !isStaff) continue;
+    options.push(
       new StringSelectMenuOptionBuilder()
-        .setLabel('Khusus Admin & Staf')
-        .setValue('help_admin_all')
-        .setDescription('Seluruh fitur moderasi, setup, sidang, & sistem staf')
-        .setEmoji('👑'),
-      new StringSelectMenuOptionBuilder()
-        .setLabel('Moderasi & Keamanan')
-        .setValue('help_moderation')
-        .setDescription('Perintah sanksi, ban, timeout, lockdown, dan keamanan')
-        .setEmoji('🛡️'),
-      new StringSelectMenuOptionBuilder()
-        .setLabel('Konfigurasi & Setup Bot')
-        .setValue('help_setup')
-        .setDescription('Panel verifikasi, tiket, welcome card, log audit')
-        .setEmoji('⚙️')
+        .setLabel(cat.label)
+        .setValue(`help_cat_${cat.key}`)
+        .setDescription(cat.shortDesc.substring(0, 95))
+        .setEmoji(cat.emoji)
+        .setDefault(activeCategory === cat.key)
     );
   }
 
-  selectMenu.addOptions(
-    new StringSelectMenuOptionBuilder()
-      .setLabel('Ekonomi, Koin, & Toko')
-      .setValue('help_economy')
-      .setDescription('Perintah /daily, /balance, /shop, dan pasar koin')
-      .setEmoji('💰'),
-    new StringSelectMenuOptionBuilder()
-      .setLabel('Arcade & Mini-Games')
-      .setValue('help_games')
-      .setDescription('Permainan interaktif solo dan duel PvP di chat')
-      .setEmoji('🎮'),
-    new StringSelectMenuOptionBuilder()
-      .setLabel('Layanan Komunitas')
-      .setValue('help_community')
-      .setDescription('Kritik & saran, tiket bantuan, polling, & giveaway')
-      .setEmoji('📩'),
-    new StringSelectMenuOptionBuilder()
-      .setLabel('Informasi & Utilitas')
-      .setValue('help_utility')
-      .setDescription('Statistik bot, info server/user, avatar, & status AFK')
-      .setEmoji('🔍')
-  );
+  const select = new StringSelectMenuBuilder()
+    .setCustomId('help_category_select')
+    .setPlaceholder('📂 Pilih kategori panduan yang ingin dilihat...')
+    .addOptions(options);
 
-  return new ActionRowBuilder().addComponents(selectMenu);
+  return new ActionRowBuilder().addComponents(select);
 }
 
 module.exports = {
   data: new SlashCommandBuilder()
     .setName('help')
-    .setDescription('Menampilkan pusat panduan resmi seluruh fitur dan perintah bot')
-    .addStringOption(opt =>
+    .setDescription('Buka Pusat Bantuan interaktif atau cari detail perintah tertentu')
+    .addStringOption((opt) =>
       opt
-        .setName('kategori')
-        .setDescription('Pilih kategori panduan spesifik yang ingin dibuka')
+        .setName('cari')
+        .setDescription('Cari nama perintah atau kata kunci (contoh: menfess, mod, quick-setup)')
+        .setAutocomplete(true)
         .setRequired(false)
-        .addChoices(
-          { name: '🏠 Beranda & Ringkasan Umum', value: 'home' },
-          { name: '👥 Khusus Member Biasa (Fitur Publik)', value: 'member' },
-          { name: '👑 Khusus Admin & Staf (Manajemen Server)', value: 'admin' },
-          { name: '🛡️ Moderasi & Keamanan Server', value: 'moderation' },
-          { name: '⚙️ Konfigurasi & Panel Setup Bot', value: 'setup' },
-          { name: '💰 Ekonomi, Koin, & Toko Server', value: 'economy' },
-          { name: '🎮 Arcade & Mini-Games', value: 'games' },
-          { name: '📩 Layanan Komunitas (Saran, Tiket, Poll)', value: 'community' },
-          { name: '🔍 Informasi & Utilitas Umum', value: 'utility' }
-        )
     ),
 
-  async execute(interaction, client) {
-    const category = interaction.options.getString('kategori') || 'home';
-    const guild = interaction.guild;
-    const member = interaction.member;
-    const isStaff = isStaffMember(member);
+  async autocomplete(interaction) {
+    const focused = (interaction.options.getFocused() || '').toLowerCase().trim();
+    const isStaff = isStaffMember(interaction.member);
+    const all = getAllSearchableCommands(isStaff);
 
-    // Proteksi Keamanan: Blokir jika non-staff mencoba mengakses kategori admin
-    if (['admin', 'moderation', 'setup'].includes(category) && !isStaff) {
+    const filtered = all
+      .filter((c) => {
+        if (!focused) return true;
+        return (
+          c.name.toLowerCase().includes(focused) ||
+          c.desc.toLowerCase().includes(focused) ||
+          c.usage.toLowerCase().includes(focused) ||
+          c.category.label.toLowerCase().includes(focused)
+        );
+      })
+      .slice(0, 25);
+
+    await interaction.respond(
+      filtered.map((c) => ({
+        name: `${c.category.emoji} ${c.category.key === 'apps' ? c.name : '/' + c.name} — ${c.desc}`.substring(0, 100),
+        value: c.name,
+      }))
+    );
+  },
+
+  async execute(interaction, client) {
+    const query = interaction.options.getString('cari');
+    const isStaff = isStaffMember(interaction.member);
+
+    if (query) {
+      const q = query.trim().toLowerCase().replace(/^\//, '');
+      const all = getAllSearchableCommands(isStaff);
+      const exact = all.find((c) => c.name.toLowerCase() === q);
+      const match =
+        exact ||
+        all.find(
+          (c) =>
+            c.name.toLowerCase().includes(q) ||
+            c.desc.toLowerCase().includes(q) ||
+            c.usage.toLowerCase().includes(q)
+        );
+
+      if (!match) {
+        return interaction.reply({
+          content: `❌ Perintah **"${query}"** tidak ditemukan. Coba ketik \`/help\` untuk melihat semua kategori!`,
+          flags: MessageFlags.Ephemeral,
+        });
+      }
+
+      const embed = buildCommandDetailEmbed(client, interaction.guild, match);
+      const navRow = buildHelpNavButtons(match.category.key, isStaff);
+      const selectRow = buildHelpSelectMenu(isStaff, match.category.key);
       return interaction.reply({
-        content: '❌ **Akses Ditolak:** Anda tidak memiliki izin untuk mengakses panduan khusus Admin & Staf Server.',
-        ephemeral: true,
+        embeds: [embed],
+        components: [navRow, selectRow],
+        flags: MessageFlags.Ephemeral,
       });
     }
 
-    let embed;
-    let currentTab = 'home';
-
-    if (category === 'member') {
-      embed = buildHelpMemberEmbed(client, guild, member);
-      currentTab = 'member';
-    } else if (category === 'admin') {
-      embed = buildHelpAdminEmbed(client, guild, member);
-      currentTab = 'admin';
-    } else if (['moderation', 'setup'].includes(category)) {
-      embed = buildHelpCategoryEmbed(client, guild, category, member);
-      currentTab = 'admin';
-    } else if (['economy', 'games', 'community', 'utility'].includes(category)) {
-      embed = buildHelpCategoryEmbed(client, guild, category, member);
-      currentTab = 'member';
-    } else {
-      embed = buildHelpHomeEmbed(client, guild, member);
-      currentTab = 'home';
-    }
-
-    const navRow = buildHelpNavButtons(currentTab, isStaff);
-    const selectRow = buildHelpSelectMenu(isStaff);
+    const embed = buildHelpHomeEmbed(client, interaction.guild, interaction.member);
+    const navRow = buildHelpNavButtons('home', isStaff);
+    const selectRow = buildHelpSelectMenu(isStaff, 'home');
 
     return interaction.reply({
       embeds: [embed],
       components: [navRow, selectRow],
+      flags: MessageFlags.Ephemeral,
     });
   },
 
+  HELP_CATEGORIES,
   isStaffMember,
   buildHelpHomeEmbed,
   buildHelpMemberEmbed,

@@ -1,8 +1,8 @@
+const { MessageFlags } = require('discord.js');
 const {
+  HELP_CATEGORIES,
   isStaffMember,
   buildHelpHomeEmbed,
-  buildHelpMemberEmbed,
-  buildHelpAdminEmbed,
   buildHelpCategoryEmbed,
   buildHelpNavButtons,
   buildHelpSelectMenu,
@@ -17,37 +17,35 @@ module.exports = {
     const member = interaction.member;
     const isStaff = isStaffMember(member);
 
-    // Proteksi: Blokir member biasa jika memilih kategori admin
-    const adminCategories = ['help_admin_all', 'help_moderation', 'help_setup'];
-    if (adminCategories.includes(selected) && !isStaff) {
-      return interaction.reply({
-        content: '❌ **Akses Ditolak:** Anda tidak memiliki izin untuk mengakses panduan khusus Admin & Staf Server.',
-        ephemeral: true,
+    if (selected === 'help_home') {
+      const embed = buildHelpHomeEmbed(client, guild, member);
+      return interaction.update({
+        embeds: [embed],
+        components: [buildHelpNavButtons('home', isStaff), buildHelpSelectMenu(isStaff, 'home')],
       });
     }
 
-    let embed;
-    let currentTab = 'home';
+    const catKey = selected.replace(/^help_cat_/, '');
+    const cat = HELP_CATEGORIES[catKey];
 
-    if (selected === 'help_home') {
-      embed = buildHelpHomeEmbed(client, guild, member);
-      currentTab = 'home';
-    } else if (selected === 'help_member_all') {
-      embed = buildHelpMemberEmbed(client, guild, member);
-      currentTab = 'member';
-    } else if (selected === 'help_admin_all') {
-      embed = buildHelpAdminEmbed(client, guild, member);
-      currentTab = 'admin';
-    } else if (['help_moderation', 'help_setup'].includes(selected)) {
-      embed = buildHelpCategoryEmbed(client, guild, selected, member);
-      currentTab = 'admin';
-    } else {
-      embed = buildHelpCategoryEmbed(client, guild, selected, member);
-      currentTab = 'member';
+    if (!cat) {
+      const embed = buildHelpHomeEmbed(client, guild, member);
+      return interaction.update({
+        embeds: [embed],
+        components: [buildHelpNavButtons('home', isStaff), buildHelpSelectMenu(isStaff, 'home')],
+      });
     }
 
-    const navRow = buildHelpNavButtons(currentTab, isStaff);
-    const selectRow = buildHelpSelectMenu(isStaff);
+    if (cat.staffOnly && !isStaff) {
+      return interaction.reply({
+        content: '❌ **Akses Ditolak:** Kategori ini khusus untuk Admin & Staf Server.',
+        flags: MessageFlags.Ephemeral,
+      });
+    }
+
+    const embed = buildHelpCategoryEmbed(client, guild, catKey);
+    const navRow = buildHelpNavButtons(catKey, isStaff);
+    const selectRow = buildHelpSelectMenu(isStaff, catKey);
 
     return interaction.update({
       embeds: [embed],
