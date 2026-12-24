@@ -49,7 +49,8 @@
   async function apiJson(url, options = {}) {
     const res = await fetch(url, {
       credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
+      cache: 'no-store',
+      headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache', ...(options.headers || {}) },
       ...options,
     });
     const data = await res.json().catch(() => ({}));
@@ -113,25 +114,30 @@
 
   function populateForm(guildData) {
     const cfg = guildData.config || {};
+    const textChannels = guildData.channels?.text || guildData.textChannels || [];
+    const voiceChannels = guildData.channels?.voice || guildData.voiceChannels || [];
+    const categories = guildData.channels?.categories || guildData.categories || [];
+    const roles = guildData.roles || [];
+
     state.originalConfig = { ...cfg };
     state.dirty = {};
     updateSaveBar();
 
     document.querySelectorAll('.js-text-channel-select').forEach((el) => {
       const key = el.dataset.key;
-      fillSelect(el, guildData.textChannels, '#', key ? cfg[key] : '');
+      fillSelect(el, textChannels, '#', key ? cfg[key] : '');
     });
     document.querySelectorAll('.js-voice-channel-select').forEach((el) => {
       const key = el.dataset.key;
-      fillSelect(el, guildData.voiceChannels, '🔊 ', key ? cfg[key] : '');
+      fillSelect(el, voiceChannels, '🔊 ', key ? cfg[key] : '');
     });
     document.querySelectorAll('.js-category-select').forEach((el) => {
       const key = el.dataset.key;
-      fillSelect(el, guildData.categories, '📁 ', key ? cfg[key] : '');
+      fillSelect(el, categories, '📁 ', key ? cfg[key] : '');
     });
     document.querySelectorAll('.js-role-select').forEach((el) => {
       const key = el.dataset.key;
-      fillSelect(el, guildData.roles, '@', key ? cfg[key] : '');
+      fillSelect(el, roles, '@', key ? cfg[key] : '');
     });
 
     document.querySelectorAll('[data-key]').forEach((el) => {
@@ -199,7 +205,9 @@
         method: 'POST',
         body: JSON.stringify(state.dirty),
       });
-      state.originalConfig = { ...state.originalConfig, ...(res.config || state.dirty) };
+      const mergedCfg = { ...state.originalConfig, ...(res.config || state.dirty) };
+      state.originalConfig = mergedCfg;
+      if (state.guildData) state.guildData.config = mergedCfg;
       state.dirty = {};
       updateSaveBar();
       showToast(res.message || 'Konfigurasi berhasil disimpan!', 'success');

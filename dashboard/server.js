@@ -372,6 +372,7 @@ function createDashboardApp(client) {
 
       const serverConfig = getServerConfig(guild.id);
 
+      res.set('Cache-Control', 'no-store, no-cache, must-revalidate');
       res.json({
         id: guild.id,
         name: guild.name,
@@ -382,6 +383,9 @@ function createDashboardApp(client) {
           voice: voiceChannels,
           categories: categories,
         },
+        textChannels,
+        voiceChannels,
+        categories,
         roles,
         config: serverConfig,
       });
