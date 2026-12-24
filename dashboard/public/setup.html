@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html lang="id" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Setup Studio | Panel Konfigurasi Bot Discord</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/setup.css">
+</head>
+<body>
+  <!-- Layar Login (Ditampilkan jika belum login Discord OAuth2) -->
+  <div id="auth-screen" class="auth-screen" hidden>
+    <main class="auth-card" aria-labelledby="auth-heading">
+      <div class="brand-row">
+        <span class="brand-mark" aria-hidden="true">S</span>
+        <div>
+          <p class="brand-kicker">Panel Administrasi Server</p>
+          <h1 id="auth-heading" class="auth-title">Setup Studio Bot Discord</h1>
+        </div>
+      </div>
+
+      <p class="auth-lead">
+        Atur keamanan AutoMod, Verifikasi 2.0, Menfess, Starboard, Welcome, dan Quick Setup 1-klik langsung dari browser tanpa mengetik command panjang.
+      </p>
+
+      <div id="auth-bot-status" class="status-strip" aria-live="polite">
+        <span class="status-dot" aria-hidden="true"></span>
+        <span>Memeriksa status koneksi bot...</span>
+      </div>
+
+      <div class="auth-actions">
+        <a href="/api/auth/login" class="btn btn-primary btn-lg">Masuk dengan Akun Discord</a>
+        <button type="button" id="auth-theme-btn" class="btn btn-ghost" aria-label="Ganti tema terang atau gelap">Ganti Tema</button>
+      </div>
+    </main>
+  </div>
+
+  <!-- Aplikasi Dashboard Utama -->
+  <div id="app-shell" class="app-shell" hidden>
+    <div id="drawer-backdrop" class="drawer-backdrop" hidden></div>
+
+    <!-- Sidebar Navigasi -->
+    <aside id="sidebar" class="sidebar" aria-label="Navigasi Pengaturan Server">
+      <div class="sidebar-head">
+        <div class="brand-row">
+          <span class="brand-mark" aria-hidden="true">S</span>
+          <div class="brand-copy">
+            <strong id="sidebar-bot-name">Setup Studio</strong>
+            <span id="sidebar-bot-ping" class="mono-meta">Menghubungkan...</span>
+          </div>
+        </div>
+        <button type="button" id="close-drawer-btn" class="icon-btn mobile-only" aria-label="Tutup menu navigasi">✕</button>
+      </div>
+
+      <!-- Pilih Server -->
+      <div class="server-picker">
+        <label for="guild-select" class="field-label">Server Aktif</label>
+        <select id="guild-select" class="select-input" aria-label="Pilih server Discord"></select>
+      </div>
+
+      <!-- Menu Bagian Setup -->
+      <nav class="nav-list" aria-label="Kategori Pengaturan">
+        <button type="button" class="nav-item is-active" data-section="quick">
+          <span class="nav-code" aria-hidden="true">01</span>
+          <span>Quick Setup 1-Klik</span>
+        </button>
+        <button type="button" class="nav-item" data-section="security">
+          <span class="nav-code" aria-hidden="true">02</span>
+          <span>Keamanan &amp; AutoMod</span>
+        </button>
+        <button type="button" class="nav-item" data-section="verify">
+          <span class="nav-code" aria-hidden="true">03</span>
+          <span>Verifikasi 2.0</span>
+        </button>
+        <button type="button" class="nav-item" data-section="welcome">
+          <span class="nav-code" aria-hidden="true">04</span>
+          <span>Welcome &amp; Leave</span>
+        </button>
+        <button type="button" class="nav-item" data-section="engagement">
+          <span class="nav-code" aria-hidden="true">05</span>
+          <span>Starboard, Drop &amp; Menfess</span>
+        </button>
+        <button type="button" class="nav-item" data-section="ticket_voice">
+          <span class="nav-code" aria-hidden="true">06</span>
+          <span>Tiket &amp; Temp Voice</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-foot">
+        <div class="foot-controls">
+          <button type="button" id="theme-toggle-btn" class="btn btn-secondary btn-sm">Tema: Gelap</button>
+          <a href="/legacy" class="btn btn-ghost btn-sm">Dashboard Lengkap</a>
+        </div>
+        <div class="user-row">
+          <div class="user-meta">
+            <strong id="user-name">Admin</strong>
+            <span id="user-role-tag" class="mono-meta">Administrator</span>
+          </div>
+          <button type="button" id="logout-btn" class="btn btn-ghost btn-sm">Keluar</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Area Kerja Utama -->
+    <div class="workspace">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button type="button" id="open-drawer-btn" class="icon-btn mobile-only" aria-label="Buka menu navigasi">☰</button>
+          <div>
+            <p class="topbar-kicker" id="active-guild-meta">Memuat server...</p>
+            <h1 class="topbar-title" id="section-title">Quick Setup 1-Klik</h1>
+          </div>
+        </div>
+        <div class="topbar-right">
+          <button type="button" id="reload-guild-btn" class="btn btn-secondary btn-sm">Muat Ulang Data</button>
+        </div>
+      </header>
+
+      <main class="content" id="main-content">
+        <!-- State: Loading -->
+        <section id="state-loading" class="state-box" aria-live="polite">
+          <div class="spinner" aria-hidden="true"></div>
+          <p>Memuat daftar channel, role, dan konfigurasi server...</p>
+        </section>
+
+        <!-- State: Empty (Tidak ada server admin) -->
+        <section id="state-empty" class="state-box" hidden>
+          <h2>Belum Ada Server yang Bisa Dikelola</h2>
+          <p>Pastikan bot sudah masuk ke server Discord kamu dan akun kamu memiliki izin Administrator atau Manage Server.</p>
+          <button type="button" id="empty-retry-btn" class="btn btn-primary">Periksa Ulang</button>
+        </section>
+
+        <!-- State: Error -->
+        <section id="state-error" class="state-box state-error" hidden role="alert">
+          <h2>Gagal Memuat Data Server</h2>
+          <p id="state-error-msg">Terjadi kendala koneksi ke server bot.</p>
+          <button type="button" id="error-retry-btn" class="btn btn-primary">Coba Lagi</button>
+        </section>
+
+        <!-- Kontainer Form Setup -->
+        <div id="sections-wrap" hidden>
+          <!-- 01. QUICK SETUP -->
+          <section class="panel-section is-visible" data-panel="quick">
+            <div class="section-intro">
+              <h2>Siapkan Server dalam 1 Klik</h2>
+              <p>Pilih preset sesuai kebutuhan. Proses ini aman, tidak menghapus channel yang sudah ada, dan otomatis menghindari duplikasi nama.</p>
+            </div>
+
+            <div class="preset-grid">
+              <article class="preset-card">
+                <div class="preset-head">
+                  <span class="preset-tag">Server Baru</span>
+                  <h3>Komunitas &amp; Hangout</h3>
+                </div>
+                <p>Membuat area Welcome, Verifikasi, Obrolan, Starboard, Menfess, Tiket, dan Log Staf privat sekaligus menyalakan seluruh fitur inti.</p>
+                <button type="button" class="btn btn-primary js-quick-preset" data-preset="community">Terapkan Preset Komunitas</button>
+              </article>
+
+              <article class="preset-card">
+                <div class="preset-head">
+                  <span class="preset-tag">Gaming</span>
+                  <h3>Gaming &amp; Voice Party</h3>
+                </div>
+                <p>Membuat Lobby, Verifikasi, Arcade Games, Hub Temp Voice pribadi, dan Log Staf plus mengaktifkan Leveling serta Random Chat Drop.</p>
+                <button type="button" class="btn btn-primary js-quick-preset" data-preset="gaming">Terapkan Preset Gaming</button>
+              </article>
+
+              <article class="preset-card">
+                <div class="preset-head">
+                  <span class="preset-tag tag-danger">Keamanan Ketat</span>
+                  <h3>Anti-Raid &amp; Proteksi Maksimal</h3>
+                </div>
+                <p>Membuat Audit Log privat, Trap Channel Anti-Spam, dan Verifikasi Math ketat plus menyalakan Anti-Nuke, Anti-Raid Lockdown, dan Badwords.</p>
+                <button type="button" class="btn btn-danger js-quick-preset" data-preset="security">Terapkan Preset Keamanan</button>
+              </article>
+
+              <article class="preset-card">
+                <div class="preset-head">
+                  <span class="preset-tag tag-success">Tanpa Buat Channel</span>
+                  <h3>Konfigurasi Bot Saja</h3>
+                </div>
+                <p>Untuk server yang sudah jadi. Tidak membuat channel atau role baru, hanya menyalakan setelan AutoMod, Anti-Raid, Strict Verify, dan Leveling.</p>
+                <button type="button" class="btn btn-secondary js-quick-preset" data-preset="bot_only">Aktifkan Setelan Optimal</button>
+              </article>
+            </div>
+
+            <div id="quick-setup-result" class="result-panel" hidden aria-live="polite">
+              <h3 id="quick-result-title">Hasil Quick Setup</h3>
+              <ul id="quick-result-list" class="result-list"></ul>
+            </div>
+          </section>
+
+          <!-- 02. KEAMANAN & AUTOMOD -->
+          <section class="panel-section" data-panel="security">
+            <div class="section-intro">
+              <h2>Keamanan Otomatis &amp; Audit Log</h2>
+              <p>Aktifkan lapisan proteksi terhadap phishing, spam, raid akun baru, dan eskalasi sanksi otomatis.</p>
+            </div>
+
+            <div class="form-grid">
+              <div class="card">
+                <h3>Filter Pesan Otomatis</h3>
+                <div class="toggle-list">
+                  <label class="toggle-row" for="cfg-antiPhishing">
+                    <span><strong>Anti-Phishing &amp; Scam Link</strong><small>Blokir domain palsu Nitro, Steam, dan tautan IP mencurigakan.</small></span>
+                    <input type="checkbox" id="cfg-antiPhishing" data-key="antiPhishing">
+                  </label>
+                  <label class="toggle-row" for="cfg-antiInvite">
+                    <span><strong>Anti-Link Invite Discord</strong><small>Hapus tautan undangan server lain dari member reguler.</small></span>
+                    <input type="checkbox" id="cfg-antiInvite" data-key="antiInvite">
+                  </label>
+                  <label class="toggle-row" for="cfg-antiSpam">
+                    <span><strong>Anti-Spam Cepat</strong><small>Timeout otomatis member yang mengirim pesan beruntun terlalu cepat.</small></span>
+                    <input type="checkbox" id="cfg-antiSpam" data-key="antiSpam">
+                  </label>
+                  <label class="toggle-row" for="cfg-antiDuplicateSpam">
+                    <span><strong>Anti-Duplicate / Copy-Paste</strong><small>Deteksi teks identik yang dikirim berulang 3x dalam 30 detik.</small></span>
+                    <input type="checkbox" id="cfg-antiDuplicateSpam" data-key="antiDuplicateSpam">
+                  </label>
+                  <label class="toggle-row" for="cfg-antiBadwords">
+                    <span><strong>Filter Kata Kasar (Badwords)</strong><small>Saring kata terlarang termasuk variasi huruf angka (leetspeak).</small></span>
+                    <input type="checkbox" id="cfg-antiBadwords" data-key="antiBadwords">
+                  </label>
+                  <label class="toggle-row" for="cfg-antiMassMention">
+                    <span><strong>Anti-Mass Mention</strong><small>Blokir spam mention ke lebih dari 5 user atau role sekaligus.</small></span>
+                    <input type="checkbox" id="cfg-antiMassMention" data-key="antiMassMention">
+                  </label>
+                  <label class="toggle-row" for="cfg-autoModStrikeEscalation">
+                    <span><strong>Strike Escalation Otomatis</strong><small>3 pelanggaran = Timeout 15m, 5 = Timeout 1j, 7 = Auto-Kick.</small></span>
+                    <input type="checkbox" id="cfg-autoModStrikeEscalation" data-key="autoModStrikeEscalation">
+                  </label>
+                </div>
+              </div>
+
+              <div class="card">
+                <h3>Anti-Raid &amp; Saluran Keamanan</h3>
+                <div class="toggle-list">
+                  <label class="toggle-row" for="cfg-antiRaid">
+                    <span><strong>Anti-Raid &amp; Trust Score Shield</strong><small>Saring akun baru dan deteksi lonjakan member masuk mendadak.</small></span>
+                    <input type="checkbox" id="cfg-antiRaid" data-key="antiRaid">
+                  </label>
+                  <label class="toggle-row" for="cfg-trapChannelEnabled">
+                    <span><strong>Trap Channel Auto-Kick</strong><small>Honeypot: akun reguler yang mengirim pesan di channel jebakan langsung di-kick.</small></span>
+                    <input type="checkbox" id="cfg-trapChannelEnabled" data-key="trapChannelEnabled">
+                  </label>
+                </div>
+
+                <div class="field-stack">
+                  <div class="field">
+                    <label for="cfg-antiRaidAction" class="field-label">Tindakan Anti-Raid</label>
+                    <select id="cfg-antiRaidAction" class="select-input" data-key="antiRaidAction">
+                      <option value="timeout">Karantina Timeout 30 Menit</option>
+                      <option value="kick">Auto-Kick dari Server</option>
+                      <option value="alert">Kirim Peringatan ke Log Saja</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label for="cfg-antiRaidMinAccountAgeDays" class="field-label">Usia Minimal Akun (Hari)</label>
+                    <input type="number" id="cfg-antiRaidMinAccountAgeDays" class="text-input" min="0" max="365" data-key="antiRaidMinAccountAgeDays" data-type="number">
+                  </div>
+                  <div class="field">
+                    <label for="cfg-logChannel" class="field-label">Channel Audit Log Utama</label>
+                    <select id="cfg-logChannel" class="select-input js-text-channel-select" data-key="logChannel"></select>
+                  </div>
+                  <div class="field">
+                    <label for="cfg-trapChannel" class="field-label">Channel Jebakan (Trap)</label>
+                    <select id="cfg-trapChannel" class="select-input js-text-channel-select" data-key="trapChannel"></select>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- 03. VERIFIKASI 2.0 -->
+          <section class="panel-section" data-panel="verify">
+            <div class="section-intro">
+              <h2>Verifikasi 2.0 &amp; Proteksi Alt</h2>
+              <p>Tentukan metode verifikasi member baru, peran yang diberikan, lalu kirim panel tombolnya langsung ke channel Discord.</p>
+            </div>
+
+            <div class="card">
+              <div class="field-grid-2">
+                <div class="field">
+                  <label for="cfg-verifyChannel" class="field-label">Channel Panel Verifikasi</label>
+                  <select id="cfg-verifyChannel" class="select-input js-text-channel-select" data-key="verifyChannel"></select>
+                </div>
+                <div class="field">
+                  <label for="cfg-verifyRole" class="field-label">Role Setelah Terverifikasi</label>
+                  <select id="cfg-verifyRole" class="select-input js-role-select" data-key="verifyRole"></select>
+                </div>
+                <div class="field">
+                  <label for="cfg-verifyMode" class="field-label">Mode Tantangan Verifikasi</label>
+                  <select id="cfg-verifyMode" class="select-input" data-key="verifyMode">
+                    <option value="image">Canvas Image Captcha</option>
+                    <option value="math">Hitungan Matematika Cerdas</option>
+                    <option value="emoji">Emoji Match Picker</option>
+                    <option value="text">Kode Teks Acak</option>
+                    <option value="rules">Persetujuan Peraturan</option>
+                    <option value="direct">1-Klik Langsung</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="cfg-verifyMinTrustScore" class="field-label">Minimal Trust Score (0 = Nonaktif)</label>
+                  <input type="number" id="cfg-verifyMinTrustScore" class="text-input" min="0" max="100" data-key="verifyMinTrustScore" data-type="number">
+                </div>
+              </div>
+
+              <div class="toggle-list" style="margin-top: 16px;">
+                <label class="toggle-row" for="cfg-verifyStrictMode">
+                  <span><strong>Smart Step-Up Verification (Strict Mode)</strong><small>Otomatis menaikkan tantangan ke Math/Text jika Trust Score di bawah 50 atau saat Raid Mode aktif.</small></span>
+                  <input type="checkbox" id="cfg-verifyStrictMode" data-key="verifyStrictMode">
+                </label>
+              </div>
+
+              <div class="card-actions">
+                <button type="button" id="deploy-verify-btn" class="btn btn-primary">Pasang Panel Verifikasi ke Channel</button>
+              </div>
+            </div>
+          </section>
+
+          <!-- 04. WELCOME & LEAVE -->
+          <section class="panel-section" data-panel="welcome">
+            <div class="section-intro">
+              <h2>Sambutan Member Masuk &amp; Keluar</h2>
+              <p>Atur pesan otomatis saat anggota baru bergabung atau meninggalkan server.</p>
+            </div>
+
+            <div class="form-grid">
+              <div class="card">
+                <h3>Pesan Selamat Datang (Welcome)</h3>
+                <div class="toggle-list">
+                  <label class="toggle-row" for="cfg-welcomeEnabled">
+                    <span><strong>Aktifkan Welcome</strong><small>Kirim kartu/embed sambutan setiap ada member baru.</small></span>
+                    <input type="checkbox" id="cfg-welcomeEnabled" data-key="welcomeEnabled">
+                  </label>
+                </div>
+                <div class="field-stack">
+                  <div class="field">
+                    <label for="cfg-welcomeChannel" class="field-label">Channel Welcome</label>
+                    <select id="cfg-welcomeChannel" class="select-input js-text-channel-select" data-key="welcomeChannel"></select>
+                  </div>
+                  <div class="field">
+                    <label for="cfg-welcomeAutoRole" class="field-label">Auto-Role Saat Masuk (Opsional)</label>
+                    <select id="cfg-welcomeAutoRole" class="select-input js-role-select" data-key="welcomeAutoRole"></select>
+                  </div>
+                  <div class="field">
+                    <label for="cfg-welcomeMessage" class="field-label">Teks Sambutan ({user}, {server})</label>
+                    <input type="text" id="cfg-welcomeMessage" class="text-input" data-key="welcomeMessage">
+                  </div>
+                </div>
+              </div>
+
+              <div class="card">
+                <h3>Pesan Perpisahan (Leave)</h3>
+                <div class="toggle-list">
+                  <label class="toggle-row" for="cfg-leaveEnabled">
+                    <span><strong>Aktifkan Leave</strong><small>Catat kepergian member di channel pilihan.</small></span>
+                    <input type="checkbox" id="cfg-leaveEnabled" data-key="leaveEnabled">
+                  </label>
+                </div>
+                <div class="field-stack">
+                  <div class="field">
+                    <label for="cfg-leaveChannel" class="field-label">Channel Leave</label>
+                    <select id="cfg-leaveChannel" class="select-input js-text-channel-select" data-key="leaveChannel"></select>
+                  </div>
+                  <div class="field">
+                    <label for="cfg-leaveMessage" class="field-label">Teks Perpisahan ({username}, {server})</label>
+                    <input type="text" id="cfg-leaveMessage" class="text-input" data-key="leaveMessage">
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- 05. ENGAGEMENT (STARBOARD, CHAT DROP, MENFESS) -->
+          <section class="panel-section" data-panel="engagement">
+            <div class="section-intro">
+              <h2>Starboard, Random Chat Drop &amp; Menfess</h2>
+              <p>Hidupkan interaksi komunitas dengan papan pesan populer, peti harta karun acak, dan kotak menfess anonim.</p>
+            </div>
+
+            <div class="form-grid">
+              <div class="card">
+                <h3>Starboard (Papan Sorotan)</h3>
+                <div class="toggle-list">
+                  <label class="toggle-row" for="cfg-starboardEnabled">
+                    <span><strong>Aktifkan Starboard</strong><small>Pesan populer otomatis tampil di channel Starboard.</small></span>
+                    <input type="checkbox" id="cfg-starboardEnabled" data-key="starboardEnabled">
+                  </label>
+                  <label class="toggle-row" for="cfg-starboardSelfStar">
+                    <span><strong>Izinkan Self-Star</strong><small>Bolehkan penulis memberi bintang pada pesannya sendiri.</small></span>
+                    <input type="checkbox" id="cfg-starboardSelfStar" data-key="starboardSelfStar">
+                  </label>
+                </div>
+                <div class="field-stack">
+                  <div class="field">
+                    <label for="cfg-starboardChannel" class="field-label">Channel Starboard</label>
+                    <select id="cfg-starboardChannel" class="select-input js-text-channel-select" data-key="starboardChannel"></select>
+                  </div>
+                  <div class="field-grid-2">
+                    <div class="field">
+                      <label for="cfg-starboardThreshold" class="field-label">Minimal Reaksi</label>
+                      <input type="number" id="cfg-starboardThreshold" class="text-input" min="1" max="50" data-key="starboardThreshold" data-type="number">
+                    </div>
+                    <div class="field">
+                      <label for="cfg-starboardEmoji" class="field-label">Emoji</label>
+                      <input type="text" id="cfg-starboardEmoji" class="text-input" maxlength="10" data-key="starboardEmoji">
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="card">
+                <h3>Menfess / Confession Anonim</h3>
+                <div class="toggle-list">
+                  <label class="toggle-row" for="cfg-confessionEnabled">
+                    <span><strong>Aktifkan Menfess</strong><small>Izinkan member mengirim pesan anonim lewat /confess atau tombol.</small></span>
+                    <input type="checkbox" id="cfg-confessionEnabled" data-key="confessionEnabled">
+                  </label>
+                  <label class="toggle-row" for="cfg-confessionAllowReplies">
+                    <span><strong>Balas Anonim di Thread</strong><small>Sediakan tombol balas anonim di setiap pesan menfess.</small></span>
+                    <input type="checkbox" id="cfg-confessionAllowReplies" data-key="confessionAllowReplies">
+                  </label>
+                </div>
+                <div class="field-stack">
+                  <div class="field">
+                    <label for="cfg-confessionChannel" class="field-label">Channel Menfess Publik</label>
+                    <select id="cfg-confessionChannel" class="select-input js-text-channel-select" data-key="confessionChannel"></select>
+                  </div>
+                  <div class="field">
+                    <label for="cfg-confessionLogChannel" class="field-label">Channel Log Rahasia Staf</label>
+                    <select id="cfg-confessionLogChannel" class="select-input js-text-channel-select" data-key="confessionLogChannel"></select>
+                  </div>
+                  <div class="field">
+                    <label for="cfg-confessionCooldownSec" class="field-label">Cooldown per User (Detik)</label>
+                    <input type="number" id="cfg-confessionCooldownSec" class="text-input" min="5" max="3600" data-key="confessionCooldownSec" data-type="number">
+                  </div>
+                </div>
+                <div class="card-actions">
+                  <button type="button" id="deploy-confession-btn" class="btn btn-primary">Pasang Panel Menfess</button>
+                </div>
+              </div>
+
+              <div class="card">
+                <h3>Random Chat Drop &amp; Leveling</h3>
+                <div class="toggle-list">
+                  <label class="toggle-row" for="cfg-chatDropEnabled">
+                    <span><strong>Aktifkan Random Chat Drop</strong><small>Jatuhkan peti koin dan XP acak di channel obrolan aktif.</small></span>
+                    <input type="checkbox" id="cfg-chatDropEnabled" data-key="chatDropEnabled">
+                  </label>
+                  <label class="toggle-row" for="cfg-levelingEnabled">
+                    <span><strong>Aktifkan Leveling &amp; XP</strong><small>Berikan XP otomatis saat member aktif mengobrol.</small></span>
+                    <input type="checkbox" id="cfg-levelingEnabled" data-key="levelingEnabled">
+                  </label>
+                </div>
+                <div class="field-grid-2" style="margin-top: 12px;">
+                  <div class="field">
+                    <label for="cfg-chatDropInterval" class="field-label">Interval Pesan Drop</label>
+                    <input type="number" id="cfg-chatDropInterval" class="text-input" min="10" max="500" data-key="chatDropInterval" data-type="number">
+                  </div>
+                  <div class="field">
+                    <label for="cfg-chatDropCooldownSec" class="field-label">Cooldown Drop (Detik)</label>
+                    <input type="number" id="cfg-chatDropCooldownSec" class="text-input" min="60" max="7200" data-key="chatDropCooldownSec" data-type="number">
+                  </div>
+                </div>
+                <div class="field" style="margin-top: 12px;">
+                  <label for="spawn-drop-channel" class="field-label">Channel Tes Jatuhkan Peti</label>
+                  <select id="spawn-drop-channel" class="select-input js-text-channel-select"></select>
+                </div>
+                <div class="card-actions">
+                  <button type="button" id="spawn-chatdrop-btn" class="btn btn-secondary">Jatuhkan Peti Sekarang</button>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- 06. TIKET & TEMP VOICE -->
+          <section class="panel-section" data-panel="ticket_voice">
+            <div class="section-intro">
+              <h2>Sistem Tiket Bantuan &amp; Temp Voice</h2>
+              <p>Atur kategori tiket, auto-close tiket tidak aktif, dan ruang voice otomatis yang bisa dikelola member.</p>
+            </div>
+
+            <div class="form-grid">
+              <div class="card">
+                <h3>Tiket Bantuan</h3>
+                <div class="toggle-list">
+                  <label class="toggle-row" for="cfg-ticketAutoCloseEnabled">
+                    <span><strong>Auto-Reminder &amp; Auto-Close Tiket</strong><small>Ingatkan tiket pasif setelah 24 jam dan tutup otomatis jika tetap sepi.</small></span>
+                    <input type="checkbox" id="cfg-ticketAutoCloseEnabled" data-key="ticketAutoCloseEnabled">
+                  </label>
+                </div>
+                <div class="field-stack">
+                  <div class="field">
+                    <label for="cfg-ticketCategory" class="field-label">Kategori Tiket</label>
+                    <select id="cfg-ticketCategory" class="select-input js-category-select" data-key="ticketCategory"></select>
+                  </div>
+                  <div class="field">
+                    <label for="cfg-ticketStaffRole" class="field-label">Role Staf Penanggung Jawab</label>
+                    <select id="cfg-ticketStaffRole" class="select-input js-role-select" data-key="ticketStaffRole"></select>
+                  </div>
+                  <div class="field-grid-2">
+                    <div class="field">
+                      <label for="cfg-ticketInactivityRemindHours" class="field-label">Pengingat Pasif (Jam)</label>
+                      <input type="number" id="cfg-ticketInactivityRemindHours" class="text-input" min="1" max="168" data-key="ticketInactivityRemindHours" data-type="number">
+                    </div>
+                    <div class="field">
+                      <label for="cfg-ticketAutoCloseHours" class="field-label">Auto-Close (Jam)</label>
+                      <input type="number" id="cfg-ticketAutoCloseHours" class="text-input" min="2" max="336" data-key="ticketAutoCloseHours" data-type="number">
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="card">
+                <h3>Temp Voice Otomatis</h3>
+                <div class="toggle-list">
+                  <label class="toggle-row" for="cfg-tempVoiceEnabled">
+                    <span><strong>Aktifkan Temp Voice</strong><small>Member yang masuk ke channel Hub otomatis dibuatkan room pribadi.</small></span>
+                    <input type="checkbox" id="cfg-tempVoiceEnabled" data-key="tempVoiceEnabled">
+                  </label>
+                </div>
+                <div class="field-stack">
+                  <div class="field">
+                    <label for="cfg-tempVoiceMasterChannel" class="field-label">Channel Voice Hub (Join to Create)</label>
+                    <select id="cfg-tempVoiceMasterChannel" class="select-input js-voice-channel-select" data-key="tempVoiceMasterChannel"></select>
+                  </div>
+                  <div class="field">
+                    <label for="cfg-tempVoiceCategory" class="field-label">Kategori Room Voice Pribadi</label>
+                    <select id="cfg-tempVoiceCategory" class="select-input js-category-select" data-key="tempVoiceCategory"></select>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+      </main>
+
+      <!-- Bar Simpan Mengambang (Hanya muncul saat ada perubahan belum disimpan) -->
+      <div id="save-bar" class="save-bar" hidden role="region" aria-label="Simpan perubahan konfigurasi">
+        <p><strong id="dirty-count">0</strong> perubahan belum disimpan.</p>
+        <div class="save-bar-actions">
+          <button type="button" id="discard-btn" class="btn btn-ghost btn-sm">Batalkan</button>
+          <button type="button" id="save-btn" class="btn btn-primary btn-sm">Simpan Perubahan</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notifikasi -->
+  <div id="toast" class="toast" hidden role="status" aria-live="polite"></div>
+
+  <script src="/setup.js" defer></script>
+</body>
+</html>

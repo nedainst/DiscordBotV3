@@ -74,7 +74,7 @@ function createDashboardApp(client) {
   app.use(cookieParser());
   app.use(express.json({ limit: '25mb' }));
   app.use(express.urlencoded({ extended: true, limit: '25mb' }));
-  app.use(express.static(path.join(__dirname, 'public')));
+  app.use(express.static(path.join(__dirname, 'public'), { index: false }));
   app.use(attachUserSession);
   app.use('/api', generalLimiter);
 
@@ -674,6 +674,86 @@ function createDashboardApp(client) {
     } catch (err) {
       console.error('[API CONFIG SAVE ERROR]', err);
       res.status(500).json({ error: 'Gagal menyimpan konfigurasi server' });
+    }
+  });
+
+  // 4b. Jalankan Quick Setup 1-Klik langsung dari Web Dashboard
+  app.post('/api/guild/:guildId/quick-setup', sensitiveActionLimiter, async (req, res) => {
+    const { guildId } = req.params;
+    const guild = client.guilds.cache.get(guildId);
+    if (!guild) return res.status(404).json({ error: 'Server tidak ditemukan' });
+
+    try {
+      const { executeQuickSetup } = require('../utils/quickSetupManager.js');
+      const presetKey = String(req.body?.preset || 'bot_only');
+      const result = await executeQuickSetup(guild, presetKey);
+      if (!result.success) {
+        return res.status(400).json({ success: false, error: result.error });
+      }
+      res.json({
+        success: true,
+        message: `Quick Setup (${result.preset.shortLabel}) berhasil diterapkan!`,
+        preset: result.preset,
+        createdItems: result.createdItems,
+        reusedItems: result.reusedItems,
+        enabledFeatures: result.enabledFeatures,
+        config: getServerConfig(guildId),
+      });
+    } catch (err) {
+      console.error('[API QUICK SETUP ERROR]', err);
+      res.status(500).json({ error: 'Gagal menjalankan Quick Setup: ' + err.message });
+    }
+  });
+
+  // 4c. Pasang Panel Tombol Menfess ke Channel Discord
+  app.post('/api/guild/:guildId/deploy-confession', sensitiveActionLimiter, async (req, res) => {
+    const { guildId } = req.params;
+    const guild = client.guilds.cache.get(guildId);
+    if (!guild) return res.status(404).json({ error: 'Server tidak ditemukan' });
+
+    const serverConfig = getServerConfig(guildId);
+    const channelId = req.body?.channelId || serverConfig.confessionChannel;
+    if (!channelId) {
+      return res.status(400).json({ error: 'Pilih channel Menfess terlebih dahulu.' });
+    }
+
+    const channel = guild.channels.cache.get(channelId) || (await guild.channels.fetch(channelId).catch(() => null));
+    if (!channel) return res.status(404).json({ error: 'Channel Menfess tidak ditemukan.' });
+
+    try {
+      const { buildConfessionPanel } = require('../utils/confessionManager.js');
+      const panel = buildConfessionPanel();
+      await channel.send({ embeds: [panel.embed], components: panel.components });
+      res.json({ success: true, message: `Panel Menfess berhasil dikirim ke #${channel.name}!` });
+    } catch (err) {
+      console.error('[API DEPLOY CONFESSION ERROR]', err);
+      res.status(500).json({ error: 'Gagal mengirim panel Menfess: ' + err.message });
+    }
+  });
+
+  // 4d. Jatuhkan 1 Peti Harta Karun (Random Chat Drop) ke Channel
+  app.post('/api/guild/:guildId/spawn-chatdrop', sensitiveActionLimiter, async (req, res) => {
+    const { guildId } = req.params;
+    const guild = client.guilds.cache.get(guildId);
+    if (!guild) return res.status(404).json({ error: 'Server tidak ditemukan' });
+
+    const serverConfig = getServerConfig(guildId);
+    const channelId = req.body?.channelId || (serverConfig.chatDropChannels && serverConfig.chatDropChannels[0]);
+    if (!channelId) {
+      return res.status(400).json({ error: 'Pilih channel target Chat Drop terlebih dahulu.' });
+    }
+
+    const channel = guild.channels.cache.get(channelId) || (await guild.channels.fetch(channelId).catch(() => null));
+    if (!channel) return res.status(404).json({ error: 'Channel target tidak ditemukan.' });
+
+    try {
+      const { spawnChatDrop } = require('../utils/chatDropManager.js');
+      const drop = await spawnChatDrop(channel, guildId, 60);
+      if (!drop) return res.status(500).json({ error: 'Gagal menjatuhkan peti harta karun. Periksa izin kirim pesan bot.' });
+      res.json({ success: true, message: `${drop.tier.label} berhasil dijatuhkan di #${channel.name}!` });
+    } catch (err) {
+      console.error('[API SPAWN CHATDROP ERROR]', err);
+      res.status(500).json({ error: 'Gagal spawn Chat Drop: ' + err.message });
     }
   });
 
@@ -2997,9 +3077,18 @@ function createDashboardApp(client) {
     res.json({ success: true, message: 'Panel role berhasil dihapus!' });
   });
 
+  // Halaman Setup Studio Baru (Default di / dan /setup; Dashboard lama tetap tersedia di /legacy)
+  app.get(['/', '/setup'], (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'setup.html'));
+  });
+
+  app.get('/legacy', (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'index.html'));
+  });
+
   // Fallback route untuk SPA (Express 5 compatible)
   app.use((req, res) => {
-    res.sendFile(path.join(__dirname, 'public', 'index.html'));
+    res.sendFile(path.join(__dirname, 'public', 'setup.html'));
   });
 
   // Global Error Handler Middleware
