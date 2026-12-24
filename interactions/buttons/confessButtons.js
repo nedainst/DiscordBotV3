@@ -3,14 +3,20 @@ const {
   TextInputBuilder,
   TextInputStyle,
   ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
+  EmbedBuilder,
   MessageFlags,
 } = require('discord.js');
 const { getServerConfig, updateServerConfig } = require('../../config/database.js');
 const {
   CONFESSION_CATEGORIES,
+  getGuildStats,
+  getTopConfessions,
   buildConfessionEmbed,
   buildConfessionButtons,
-  buildConfessionPanel,
+  deployOrRefreshPanel,
+  deleteConfessionMessage,
   toggleLike,
   reportConfession,
 } = require('../../utils/confessionManager.js');
@@ -42,9 +48,9 @@ function buildNewConfessionModal(categoryKey = 'random') {
 
   const imageInput = new TextInputBuilder()
     .setCustomId('confess_image')
-    .setLabel('Link Gambar / GIF (Opsional)')
+    .setLabel('Link Gambar / GIF Langsung (Opsional)')
     .setStyle(TextInputStyle.Short)
-    .setPlaceholder('https://... (kosongkan jika tidak ada)')
+    .setPlaceholder('https://... (atau gunakan /confess untuk upload gambar)')
     .setRequired(false)
     .setMaxLength(300);
 
@@ -63,14 +69,21 @@ module.exports = {
     'confess_btn_reply',
     'confess_btn_like',
     'confess_btn_report',
+    'confess_btn_top',
     'confess_setup_toggle',
     'confess_setup_replies',
+    'confess_setup_sticky',
     'confess_setup_cooldown',
     'confess_setup_panel',
+    'confess_mod_delete',
+    'confess_mod_ban',
   ],
 
   async execute(interaction) {
-    const [baseId, param] = interaction.customId.split('|');
+    const parts = interaction.customId.split('|');
+    const baseId = parts[0];
+    const param1 = parts[1];
+    const param2 = parts[2];
     const guildId = interaction.guildId;
     const cfg = getServerConfig(guildId);
 
@@ -86,6 +99,13 @@ module.exports = {
     if (baseId === 'confess_setup_replies') {
       const nextAllow = cfg.confessionAllowReplies === false ? true : false;
       updateServerConfig(guildId, { confessionAllowReplies: nextAllow });
+      const dash = buildConfessionDashboard(guildId, interaction.guild);
+      return interaction.update({ embeds: [dash.embed], components: dash.components });
+    }
+
+    if (baseId === 'confess_setup_sticky') {
+      const nextSticky = cfg.confessionStickyPanel === false ? true : false;
+      updateServerConfig(guildId, { confessionStickyPanel: nextSticky });
       const dash = buildConfessionDashboard(guildId, interaction.guild);
       return interaction.update({ embeds: [dash.embed], components: dash.components });
     }
@@ -109,45 +129,88 @@ module.exports = {
     }
 
     if (baseId === 'confess_setup_panel') {
-      const targetChan = cfg.confessionChannel
-        ? interaction.guild.channels.cache.get(cfg.confessionChannel) ||
-          (await interaction.guild.channels.fetch(cfg.confessionChannel).catch(() => null))
-        : null;
-
-      if (!targetChan) {
+      const deployed = await deployOrRefreshPanel(interaction.guild);
+      if (!deployed.ok) {
         return interaction.reply({
-          embeds: [
-            BotEmbed.error(
-              'Channel Belum Dipilih',
-              'Pilih **Channel Publik Menfess** terlebih dahulu pada dropdown di atas sebelum memasang panel.'
-            ),
-          ],
+          embeds: [BotEmbed.error('Gagal Memasang Panel', deployed.error)],
           flags: MessageFlags.Ephemeral,
         });
       }
 
-      const panel = buildConfessionPanel();
-      const sent = await targetChan
-        .send({ embeds: [panel.embed], components: panel.components })
-        .catch(() => null);
-
-      if (!sent) {
-        return interaction.reply({
-          embeds: [
-            BotEmbed.error(
-              'Gagal Memasang Panel',
-              `Bot tidak memiliki izin mengirim pesan ke <#${targetChan.id}>.`
-            ),
-          ],
-          flags: MessageFlags.Ephemeral,
-        });
-      }
+      const isSeparated =
+        cfg.confessionPanelChannel &&
+        cfg.confessionChannel &&
+        cfg.confessionPanelChannel !== cfg.confessionChannel;
 
       return interaction.reply({
         embeds: [
           BotEmbed.success(
-            '📌 Panel Menfess Terpasang!',
-            `Panel interaktif Menfess berhasil dikirim ke <#${targetChan.id}>.\n🔗 [Lihat Panel](${sent.url})`
+            '📮 Panel Menfess Terpasang!',
+            `Panel interaktif Menfess berhasil dikirim ke <#${deployed.channel.id}>.\n` +
+            (isSeparated
+              ? `✨ Mode **Terpisah** aktif: semua kiriman akan masuk rapi ke <#${cfg.confessionChannel}>.\n`
+              : `📌 Mode **1 Channel**: panel akan otomatis mengikuti di paling bawah jika Sticky aktif.\n`) +
+            `🔗 [Lihat Panel](${deployed.message.url})`
+          ),
+        ],
+        flags: MessageFlags.Ephemeral,
+      });
+    }
+
+    // ==========================================
+    // STAFF 1-CLICK MODERATION (confess_mod_*)
+    // ==========================================
+    if (baseId === 'confess_mod_delete') {
+      const confessionNumber = parseInt(param1, 10);
+      const res = await deleteConfessionMessage(interaction.guild, confessionNumber);
+      if (!res.ok) {
+        return interaction.reply({
+          embeds: [BotEmbed.error('Gagal Menghapus', res.error)],
+          flags: MessageFlags.Ephemeral,
+        });
+      }
+
+      // Nonaktifkan tombol hapus di pesan log agar staf tahu sudah ditindak
+      const disabledRow = new ActionRowBuilder().addComponents(
+        new ButtonBuilder()
+          .setCustomId(`confess_mod_deleted|${confessionNumber}`)
+          .setLabel(`Dihapus oleh ${interaction.user.username}`.substring(0, 80))
+          .setStyle(ButtonStyle.Secondary)
+          .setEmoji('✅')
+          .setDisabled(true)
+      );
+      await interaction.message.edit({ components: [disabledRow] }).catch(() => {});
+
+      return interaction.reply({
+        embeds: [
+          BotEmbed.success(
+            `🗑️ Menfess #${confessionNumber} Dihapus`,
+            'Pesan Menfess publik (beserta thread diskusinya jika ada) berhasil dihapus.'
+          ),
+        ],
+        flags: MessageFlags.Ephemeral,
+      });
+    }
+
+    if (baseId === 'confess_mod_ban') {
+      const targetUserId = param1;
+      const confessionNumber = param2;
+      const banned = new Set(cfg.confessionBannedUsers || []);
+      if (banned.has(targetUserId)) {
+        return interaction.reply({
+          embeds: [BotEmbed.info('Sudah Diblokir', `Pengguna <@${targetUserId}> sudah berada di daftar blokir Menfess.`)],
+          flags: MessageFlags.Ephemeral,
+        });
+      }
+
+      banned.add(targetUserId);
+      updateServerConfig(guildId, { confessionBannedUsers: Array.from(banned) });
+      return interaction.reply({
+        embeds: [
+          BotEmbed.warning(
+            '⛔ Pengirim Diblokir dari Menfess',
+            `Pengirim **Menfess #${confessionNumber}** (<@${targetUserId}>) telah diblokir dari fitur Menfess.\n` +
+            '_Gunakan `/setup confession aksi:unban` jika ingin membuka blokir._'
           ),
         ],
         flags: MessageFlags.Ephemeral,
@@ -157,6 +220,38 @@ module.exports = {
     // ==========================================
     // PUBLIC MEMBER ACTIONS
     // ==========================================
+    if (baseId === 'confess_btn_top') {
+      const stats = getGuildStats(guildId);
+      const topList = getTopConfessions(guildId, 5);
+
+      const lines = topList.length > 0
+        ? topList.map((e, i) => {
+            const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `**#${i + 1}**`;
+            const cat = CONFESSION_CATEGORIES[e.categoryKey] || CONFESSION_CATEGORIES.random;
+            const snippet = String(e.content || '').replace(/\s+/g, ' ').substring(0, 65);
+            const url = e.channelId && e.messageId
+              ? `https://discord.com/channels/${guildId}/${e.channelId}/${e.messageId}`
+              : null;
+            const titleLink = url ? `[Menfess #${e.number}](${url})` : `Menfess #${e.number}`;
+            return `${medal} ${cat.emoji} ${titleLink} — ❤️ **${e.likes?.length || 0}** • 💬 **${e.replyCount || 0}**\n> *${snippet}${e.content?.length > 65 ? '...' : ''}*`;
+          }).join('\n\n')
+        : '_Belum ada Menfess yang tercatat di server ini. Jadilah yang pertama mengirim!_';
+
+      const embed = new EmbedBuilder()
+        .setColor('#F59E0B')
+        .setTitle(`🏆 Top Menfess Terpopuler • ${interaction.guild.name}`)
+        .setDescription(lines)
+        .addFields(
+          { name: '📨 Total Menfess', value: `**${stats.totalConfessions}**`, inline: true },
+          { name: '❤️ Total Suka', value: `**${stats.totalLikes}**`, inline: true },
+          { name: '💬 Total Balasan', value: `**${stats.totalReplies}**`, inline: true }
+        )
+        .setFooter({ text: 'Diurutkan berdasarkan jumlah ❤️ Suka terbanyak' })
+        .setTimestamp();
+
+      return interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
+    }
+
     if (!cfg.confessionEnabled || !cfg.confessionChannel) {
       return interaction.reply({
         content: '⚠️ Fitur Menfess sedang tidak aktif di server ini.',
@@ -169,7 +264,7 @@ module.exports = {
     }
 
     if (baseId === 'confess_btn_reply') {
-      const confessionNumber = param;
+      const confessionNumber = param1;
       if (cfg.confessionAllowReplies === false) {
         return interaction.reply({
           content: '⚠️ Fitur balasan anonim sedang dinonaktifkan di server ini.',
@@ -195,7 +290,7 @@ module.exports = {
     }
 
     if (baseId === 'confess_btn_like') {
-      const confessionNumber = parseInt(param, 10);
+      const confessionNumber = parseInt(param1, 10);
       const res = toggleLike(guildId, confessionNumber, interaction.user.id);
       if (!res) {
         return interaction.reply({
@@ -205,7 +300,7 @@ module.exports = {
       }
 
       const updatedEmbed = buildConfessionEmbed(res.entry);
-      const updatedButtons = buildConfessionButtons(res.entry, cfg.confessionAllowReplies !== false);
+      const updatedButtons = buildConfessionButtons(res.entry, cfg.confessionAllowReplies !== false, cfg);
 
       await interaction.update({
         embeds: [updatedEmbed],
@@ -223,7 +318,7 @@ module.exports = {
     }
 
     if (baseId === 'confess_btn_report') {
-      const confessionNumber = parseInt(param, 10);
+      const confessionNumber = parseInt(param1, 10);
       const result = await reportConfession({
         guild: interaction.guild,
         confessionNumber,

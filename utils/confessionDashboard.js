@@ -7,32 +7,63 @@ const {
   ChannelType,
 } = require('discord.js');
 const { getServerConfig } = require('../config/database.js');
+const { getGuildStats } = require('./confessionManager.js');
 
 function buildConfessionDashboard(guildId, guild) {
   const cfg = getServerConfig(guildId);
   const enabled = Boolean(cfg.confessionEnabled);
   const allowReplies = cfg.confessionAllowReplies !== false;
+  const stickyPanel = cfg.confessionStickyPanel !== false;
   const cooldownSec = cfg.confessionCooldownSec || 60;
   const bannedCount = Array.isArray(cfg.confessionBannedUsers) ? cfg.confessionBannedUsers.length : 0;
+  const stats = getGuildStats(guildId);
+
+  const isSeparated = Boolean(
+    cfg.confessionPanelChannel &&
+    cfg.confessionChannel &&
+    cfg.confessionPanelChannel !== cfg.confessionChannel
+  );
+
+  const panelDisplay = cfg.confessionPanelChannel
+    ? `<#${cfg.confessionPanelChannel}> ${isSeparated ? '*(Terpisah ✨)*' : '*(Gabung Feed)*'}`
+    : cfg.confessionChannel
+      ? `<#${cfg.confessionChannel}> *(Ikut Feed)*`
+      : '`Belum dipilih`';
 
   const embed = new EmbedBuilder()
     .setColor(enabled ? '#EC4899' : '#6B7280')
-    .setTitle(`💌 Panel Pengaturan Menfess & Confession • ${guild.name}`)
+    .setTitle(`💌 Panel Pengaturan Menfess 3.0 • ${guild.name}`)
     .setDescription(
-      'Atur sistem **Menfess Anonim** (6 kategori, tombol Suka, Balas Anonim di Thread, & Laporan ke Log Rahasia Staf) langsung dari panel di bawah ini.'
+      'Atur **Channel Feed Menfess** & **Channel Panel Kirim secara terpisah** agar panel kotak kirim tidak tenggelam oleh pesan menfess! ' +
+      'Jika digabung dalam 1 channel, aktifkan **Auto-Sticky** agar panel selalu berada di paling bawah.'
     )
     .addFields(
       { name: '📊 Status Sistem', value: enabled ? '🟢 **AKTIF**' : '🔴 **NONAKTIF**', inline: true },
       { name: '💬 Balas di Thread', value: allowReplies ? '🟢 Aktif' : '🔴 Nonaktif', inline: true },
       { name: '⏳ Cooldown', value: `**${cooldownSec} detik**`, inline: true },
       {
-        name: '📍 Channel Publik Menfess',
+        name: '📖 Channel Feed Menfess',
         value: cfg.confessionChannel ? `<#${cfg.confessionChannel}>` : '`Belum dipilih`',
         inline: true,
       },
       {
-        name: '🕵️ Channel Log Rahasia Staf',
+        name: '📮 Channel Panel Kirim',
+        value: panelDisplay,
+        inline: true,
+      },
+      {
+        name: '🕵️ Channel Log Staf',
         value: cfg.confessionLogChannel ? `<#${cfg.confessionLogChannel}>` : '`Belum dipilih (disarankan privat)`',
+        inline: true,
+      },
+      {
+        name: '📌 Auto-Sticky Panel',
+        value: isSeparated ? '✨ Tidak perlu (Channel Terpisah)' : stickyPanel ? '🟢 Aktif' : '🔴 Nonaktif',
+        inline: true,
+      },
+      {
+        name: '📈 Statistik Server',
+        value: `**${stats.totalConfessions}** menfess • **${stats.totalLikes}** suka`,
         inline: true,
       },
       {
@@ -41,18 +72,24 @@ function buildConfessionDashboard(guildId, guild) {
         inline: true,
       }
     )
-    .setFooter({ text: 'Pilih channel lewat dropdown di bawah, lalu klik Pasang Panel Menfess!' })
+    .setFooter({ text: 'Tip: Buat 2 channel (#kirim-menfess & #menfess) lalu klik Pasang Panel!' })
     .setTimestamp();
 
-  const pubChanSelect = new ChannelSelectMenuBuilder()
+  const feedChanSelect = new ChannelSelectMenuBuilder()
     .setCustomId('confess_setup_channel')
-    .setPlaceholder('📍 Pilih channel publik untuk Menfess Anonim...')
+    .setPlaceholder('📖 Pilih Channel Feed (tempat pesan Menfess tampil)...')
+    .setChannelTypes(ChannelType.GuildText)
+    .setMaxValues(1);
+
+  const panelChanSelect = new ChannelSelectMenuBuilder()
+    .setCustomId('confess_setup_panel_channel')
+    .setPlaceholder('📮 Pilih Channel Khusus Panel Kirim (pisahkan dari Feed)...')
     .setChannelTypes(ChannelType.GuildText)
     .setMaxValues(1);
 
   const logChanSelect = new ChannelSelectMenuBuilder()
     .setCustomId('confess_setup_log')
-    .setPlaceholder('🕵️ Pilih channel privat staf untuk Log Pengirim Asli...')
+    .setPlaceholder('🕵️ Pilih Channel Privat Staf (Log Pengirim + Moderasi 1-Klik)...')
     .setChannelTypes(ChannelType.GuildText)
     .setMaxValues(1);
 
@@ -68,22 +105,28 @@ function buildConfessionDashboard(guildId, guild) {
       .setStyle(allowReplies ? ButtonStyle.Primary : ButtonStyle.Secondary)
       .setEmoji('💬'),
     new ButtonBuilder()
+      .setCustomId('confess_setup_sticky')
+      .setLabel(`Sticky: ${stickyPanel ? 'ON' : 'OFF'}`)
+      .setStyle(stickyPanel ? ButtonStyle.Primary : ButtonStyle.Secondary)
+      .setEmoji('📌'),
+    new ButtonBuilder()
       .setCustomId('confess_setup_cooldown')
-      .setLabel('Atur Cooldown')
+      .setLabel('Cooldown')
       .setStyle(ButtonStyle.Secondary)
       .setEmoji('⏱️'),
     new ButtonBuilder()
       .setCustomId('confess_setup_panel')
-      .setLabel('Pasang Panel Menfess')
+      .setLabel('Pasang Panel')
       .setStyle(ButtonStyle.Success)
-      .setEmoji('📌')
-      .setDisabled(!cfg.confessionChannel)
+      .setEmoji('📮')
+      .setDisabled(!cfg.confessionChannel && !cfg.confessionPanelChannel)
   );
 
   return {
     embed,
     components: [
-      new ActionRowBuilder().addComponents(pubChanSelect),
+      new ActionRowBuilder().addComponents(feedChanSelect),
+      new ActionRowBuilder().addComponents(panelChanSelect),
       new ActionRowBuilder().addComponents(logChanSelect),
       rowButtons,
     ],

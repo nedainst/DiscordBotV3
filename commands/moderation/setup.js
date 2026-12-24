@@ -10,7 +10,7 @@ const { buildMainSetupDashboard } = require('../../utils/mainSetupDashboard.js')
 const { buildQuickSetupDashboard, executeQuickSetup } = require('../../utils/quickSetupManager.js');
 const { spawnChatDrop } = require('../../utils/chatDropManager.js');
 const { buildChatDropDashboard } = require('../../utils/chatDropDashboard.js');
-const { buildConfessionPanel } = require('../../utils/confessionManager.js');
+const { deployOrRefreshPanel } = require('../../utils/confessionManager.js');
 const { buildConfessionDashboard } = require('../../utils/confessionDashboard.js');
 const { buildWelcomeDashboard } = require('../../utils/welcomeDashboard.js');
 const { buildLeaveDashboard } = require('../../utils/leaveDashboard.js');
@@ -267,7 +267,10 @@ module.exports = {
             .setRequired(false)
         )
         .addChannelOption((opt) =>
-          opt.setName('channel').setDescription('Channel publik Menfess (untuk aksi Aktifkan)').addChannelTypes(ChannelType.GuildText).setRequired(false)
+          opt.setName('channel').setDescription('Channel Feed Menfess (tempat pesan tampil)').addChannelTypes(ChannelType.GuildText).setRequired(false)
+        )
+        .addChannelOption((opt) =>
+          opt.setName('panel_channel').setDescription('Channel khusus Panel Kirim agar terpisah dari Feed (opsional)').addChannelTypes(ChannelType.GuildText).setRequired(false)
         )
         .addChannelOption((opt) =>
           opt.setName('log_channel').setDescription('Channel privat staf untuk log pengirim asli').addChannelTypes(ChannelType.GuildText).setRequired(false)
@@ -772,6 +775,7 @@ module.exports = {
             flags: MessageFlags.Ephemeral,
           });
         }
+        const panelChannel = interaction.options.getChannel('panel_channel');
         const logChannel = interaction.options.getChannel('log_channel');
         const cooldown = interaction.options.getInteger('cooldown') || 60;
         const allowReplies = interaction.options.getBoolean('izinkan_balas') ?? true;
@@ -779,6 +783,7 @@ module.exports = {
         updateServerConfig(guildId, {
           confessionEnabled: true,
           confessionChannel: channel.id,
+          confessionPanelChannel: panelChannel ? panelChannel.id : null,
           confessionLogChannel: logChannel ? logChannel.id : null,
           confessionCooldownSec: cooldown,
           confessionAllowReplies: allowReplies,
@@ -788,11 +793,12 @@ module.exports = {
           embeds: [
             BotEmbed.success(
               '💌 Sistem Menfess Berhasil Diaktifkan!',
-              `• **Channel Menfess:** <#${channel.id}>\n` +
+              `• **Channel Feed Menfess:** <#${channel.id}>\n` +
+              `• **Channel Panel Kirim:** ${panelChannel ? `<#${panelChannel.id}> *(Terpisah)*` : '`Ikut Channel Feed`'}\n` +
               `• **Log Rahasia Staf:** ${logChannel ? `<#${logChannel.id}>` : '`Tidak diatur`'}\n` +
               `• **Cooldown:** \`${cooldown} detik\`\n` +
               `• **Balas Anonim (Thread):** ${allowReplies ? '🟢 Aktif' : '🔴 Nonaktif'}\n\n` +
-              `_Tips: Jalankan \`/setup confession aksi:panel\` untuk memasang tombol Kirim Menfess._`
+              `_Tips: Jalankan \`/setup confession\` untuk memasang panel 1-klik._`
             ),
           ],
           flags: MessageFlags.Ephemeral,
@@ -800,15 +806,20 @@ module.exports = {
       }
 
       if (aksi === 'panel') {
-        const cfg = getServerConfig(guildId);
-        const targetChan = cfg.confessionChannel
-          ? interaction.guild.channels.cache.get(cfg.confessionChannel) || interaction.channel
-          : interaction.channel;
-
-        const panel = buildConfessionPanel();
-        await targetChan.send({ embeds: [panel.embed], components: panel.components });
+        const deployed = await deployOrRefreshPanel(interaction.guild);
+        if (!deployed.ok) {
+          return interaction.reply({
+            embeds: [BotEmbed.error('Gagal Memasang Panel', deployed.error)],
+            flags: MessageFlags.Ephemeral,
+          });
+        }
         return interaction.reply({
-          embeds: [BotEmbed.success('Panel Menfess Terpasang', `Panel tombol Menfess berhasil dikirim ke <#${targetChan.id}>!`)],
+          embeds: [
+            BotEmbed.success(
+              '📮 Panel Menfess Terpasang',
+              `Panel interaktif Menfess berhasil dikirim ke <#${deployed.channel.id}>!\n🔗 [Lihat Panel](${deployed.message.url})`
+            ),
+          ],
           flags: MessageFlags.Ephemeral,
         });
       }

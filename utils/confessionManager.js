@@ -9,7 +9,7 @@ const {
   StringSelectMenuOptionBuilder,
   AttachmentBuilder,
 } = require('discord.js');
-const { getServerConfig } = require('../config/database.js');
+const { getServerConfig, updateServerConfig } = require('../config/database.js');
 const { detectPhishingLink, detectBadword } = require('./security/autoModEngine.js');
 
 const DATA_DIR = path.join(__dirname, '..', 'data');
@@ -23,6 +23,28 @@ const CONFESSION_CATEGORIES = {
   apresiasi: { key: 'apresiasi', label: 'Apresiasi & Terima Kasih', emoji: '🌟', color: '#10B981', desc: 'Berikan pujian atau terima kasih ke member/staf' },
   humor: { key: 'humor', label: 'Receh & Humor', emoji: '😂', color: '#F97316', desc: 'Candaan ringan, tebak-tebakan, atau meme seru' },
   random: { key: 'random', label: 'Random / Bebas', emoji: '🎲', color: '#F59E0B', desc: 'Topik santai apa saja sesuai aturan server' },
+};
+
+const DIRECT_IMAGE_EXT_RE = /\.(png|jpe?g|gif|webp|avif)$/i;
+const DIRECT_IMAGE_HOSTS = new Set([
+  'cdn.discordapp.com',
+  'media.discordapp.net',
+  'media.tenor.com',
+  'c.tenor.com',
+  'media1.tenor.com',
+  'i.imgur.com',
+  'i.redd.it',
+  'media.giphy.com',
+  'i.giphy.com',
+]);
+
+const MIME_TO_EXT = {
+  'image/png': 'png',
+  'image/jpeg': 'jpg',
+  'image/jpg': 'jpg',
+  'image/gif': 'gif',
+  'image/webp': 'webp',
+  'image/avif': 'avif',
 };
 
 let store = { counters: {}, entries: {} };
@@ -59,66 +81,6 @@ function scheduleSave() {
 
 loadStore();
 
-function validateSubmission(guildId, userId, rawText, serverConfig) {
-  if (!serverConfig?.confessionEnabled || !serverConfig.confessionChannel) {
-    return {
-      ok: false,
-      error: 'Fitur Menfess/Confession belum diaktifkan di server ini. Hubungi admin untuk menjalankan `/setup confession`.',
-    };
-  }
-
-  const banned = Array.isArray(serverConfig.confessionBannedUsers) ? serverConfig.confessionBannedUsers : [];
-  if (banned.includes(userId)) {
-    return { ok: false, error: '⛔ Anda sedang diblokir dari fitur Menfess oleh staf server.' };
-  }
-
-  const text = String(rawText || '').trim();
-  if (text.length < 3) return { ok: false, error: 'Pesan menfess terlalu pendek (minimal 3 karakter).' };
-  if (text.length > 1800) return { ok: false, error: 'Pesan menfess terlalu panjang (maksimal 1800 karakter).' };
-
-  const cooldownSec = Math.max(5, Number(serverConfig.confessionCooldownSec) || 60);
-  const cdKey = `${guildId}:${userId}`;
-  const lastAt = cooldownMap.get(cdKey) || 0;
-  const elapsedSec = Math.floor((Date.now() - lastAt) / 1000);
-  if (elapsedSec < cooldownSec) {
-    return {
-      ok: false,
-      error: `⏳ Harap tunggu **${cooldownSec - elapsedSec} detik** lagi sebelum mengirim menfess berikutnya.`,
-    };
-  }
-
-  const phish = detectPhishingLink(text);
-  if (phish.matched) {
-    return { ok: false, error: '🚨 Pesan ditolak karena mengandung tautan mencurigakan/phishing.' };
-  }
-
-  if (serverConfig.antiBadwords) {
-    const bad = detectBadword(text, serverConfig.badwordsList);
-    if (bad.matched) {
-      return { ok: false, error: '🚫 Pesan ditolak karena mengandung kata yang dilarang di server ini.' };
-    }
-  }
-
-  const sanitized = text
-    .replace(/@everyone/gi, '@\u200beveryone')
-    .replace(/@here/gi, '@\u200bhere');
-
-  return { ok: true, text: sanitized };
-}
-
-const DIRECT_IMAGE_EXT_RE = /\.(png|jpe?g|gif|webp|avif)$/i;
-const DIRECT_IMAGE_HOSTS = new Set([
-  'cdn.discordapp.com',
-  'media.discordapp.net',
-  'media.tenor.com',
-  'c.tenor.com',
-  'media1.tenor.com',
-  'i.imgur.com',
-  'i.redd.it',
-  'media.giphy.com',
-  'i.giphy.com',
-]);
-
 function isValidDirectImageUrl(rawUrl) {
   if (!rawUrl) return false;
   try {
@@ -131,15 +93,6 @@ function isValidDirectImageUrl(rawUrl) {
     return false;
   }
 }
-
-const MIME_TO_EXT = {
-  'image/png': 'png',
-  'image/jpeg': 'jpg',
-  'image/jpg': 'jpg',
-  'image/gif': 'gif',
-  'image/webp': 'webp',
-  'image/avif': 'avif',
-};
 
 function isBlockedHost(hostname) {
   const h = hostname.toLowerCase();
@@ -155,11 +108,6 @@ function isBlockedHost(hostname) {
   );
 }
 
-/**
- * Mengunduh gambar dari attachment slash command (ephemeral) atau link langsung,
- * memverifikasi bahwa file benar-benar gambar valid, lalu membungkusnya sebagai
- * AttachmentBuilder agar permanen & tidak pernah muncul "Image failed to load."
- */
 async function fetchImageAttachment(rawUrl) {
   const trimmed = String(rawUrl || '').trim();
   if (!trimmed) return { ok: true, attachment: null, fileName: null };
@@ -232,21 +180,93 @@ async function fetchImageAttachment(rawUrl) {
   }
 }
 
+function validateSubmission(guildId, userId, rawText, serverConfig) {
+  if (!serverConfig?.confessionEnabled || !serverConfig.confessionChannel) {
+    return {
+      ok: false,
+      error: 'Fitur Menfess/Confession belum diaktifkan di server ini. Hubungi admin untuk menjalankan `/setup confession`.',
+    };
+  }
+
+  const banned = Array.isArray(serverConfig.confessionBannedUsers) ? serverConfig.confessionBannedUsers : [];
+  if (banned.includes(userId)) {
+    return { ok: false, error: '⛔ Anda sedang diblokir dari fitur Menfess oleh staf server.' };
+  }
+
+  const text = String(rawText || '').trim();
+  if (text.length < 3) return { ok: false, error: 'Pesan menfess terlalu pendek (minimal 3 karakter).' };
+  if (text.length > 1800) return { ok: false, error: 'Pesan menfess terlalu panjang (maksimal 1800 karakter).' };
+
+  const cooldownSec = Math.max(5, Number(serverConfig.confessionCooldownSec) || 60);
+  const cdKey = `${guildId}:${userId}`;
+  const lastAt = cooldownMap.get(cdKey) || 0;
+  const elapsedSec = Math.floor((Date.now() - lastAt) / 1000);
+  if (elapsedSec < cooldownSec) {
+    return {
+      ok: false,
+      error: `⏳ Harap tunggu **${cooldownSec - elapsedSec} detik** lagi sebelum mengirim menfess berikutnya.`,
+    };
+  }
+
+  const phish = detectPhishingLink(text);
+  if (phish.matched) {
+    return { ok: false, error: '🚨 Pesan ditolak karena mengandung tautan mencurigakan/phishing.' };
+  }
+
+  if (serverConfig.antiBadwords) {
+    const bad = detectBadword(text, serverConfig.badwordsList);
+    if (bad.matched) {
+      return { ok: false, error: '🚫 Pesan ditolak karena mengandung kata yang dilarang di server ini.' };
+    }
+  }
+
+  const sanitized = text
+    .replace(/@everyone/gi, '@\u200beveryone')
+    .replace(/@here/gi, '@\u200bhere');
+
+  return { ok: true, text: sanitized };
+}
+
+function getGuildStats(guildId) {
+  const guildEntries = Object.values(store.entries).filter((e) => e && e.guildId === guildId);
+  const totalConfessions = store.counters[guildId] || guildEntries.length;
+  let totalLikes = 0;
+  let totalReplies = 0;
+  for (const e of guildEntries) {
+    totalLikes += Array.isArray(e.likes) ? e.likes.length : 0;
+    totalReplies += e.replyCount || 0;
+  }
+  return { totalConfessions, totalLikes, totalReplies };
+}
+
+function getTopConfessions(guildId, limit = 5) {
+  return Object.values(store.entries)
+    .filter((e) => e && e.guildId === guildId && !e.deleted)
+    .sort((a, b) => {
+      const likesDiff = (b.likes?.length || 0) - (a.likes?.length || 0);
+      if (likesDiff !== 0) return likesDiff;
+      return (b.replyCount || 0) - (a.replyCount || 0);
+    })
+    .slice(0, limit);
+}
+
+/**
+ * Desain Embed Pesan Menfess yang bersih & estetik
+ */
 function buildConfessionEmbed(entry) {
   const cat = CONFESSION_CATEGORIES[entry.categoryKey] || CONFESSION_CATEGORIES.random;
   const likesCount = Array.isArray(entry.likes) ? entry.likes.length : 0;
   const replyCount = entry.replyCount || 0;
 
+  const recipientHeader = entry.recipient ? `🎯 **Untuk:** ${entry.recipient}\n\n` : '';
+  const body = `${recipientHeader}>>> ${entry.content}`;
+
   const embed = new EmbedBuilder()
     .setColor(cat.color)
-    .setAuthor({ name: `${cat.emoji} ${cat.label} • Menfess #${entry.number}` })
-    .setDescription(`>>> ${entry.content}`)
-    .setFooter({ text: `Menfess #${entry.number} • ❤️ ${likesCount} Suka • 💬 ${replyCount} Balasan • Identitas Dirahasiakan` })
+    .setAuthor({ name: `${cat.emoji} ${cat.label}  •  Menfess #${entry.number}` })
+    .setDescription(body)
+    .setFooter({ text: `Menfess #${entry.number} • ❤️ ${likesCount} Suka • 💬 ${replyCount} Balasan • 100% Anonim` })
     .setTimestamp(entry.createdAt || Date.now());
-
-  if (entry.recipient) {
-    embed.addFields({ name: '🎯 Untuk', value: `**${entry.recipient}**`, inline: true });
-  }
 
   if (entry.imageAttachmentName) {
     embed.setImage(`attachment://${entry.imageAttachmentName}`);
@@ -257,7 +277,11 @@ function buildConfessionEmbed(entry) {
   return embed;
 }
 
-function buildConfessionButtons(entry, allowReplies = true) {
+/**
+ * Tombol interaksi pada setiap pesan Menfess di channel Feed
+ * Jika Panel Kirim dipisah ke channel lain, tampilkan tombol Link menuju Panel Kirim
+ */
+function buildConfessionButtons(entry, allowReplies = true, serverConfig = null) {
   const likesCount = Array.isArray(entry.likes) ? entry.likes.length : 0;
   const replyCount = entry.replyCount || 0;
 
@@ -279,12 +303,31 @@ function buildConfessionButtons(entry, allowReplies = true) {
     );
   }
 
+  const cfg = serverConfig || (entry.guildId ? getServerConfig(entry.guildId) : null);
+  const hasSeparatePanel =
+    cfg?.confessionPanelChannel &&
+    cfg.confessionChannel &&
+    cfg.confessionPanelChannel !== cfg.confessionChannel;
+
+  if (hasSeparatePanel && entry.guildId) {
+    buttons.push(
+      new ButtonBuilder()
+        .setLabel('Kirim Menfess')
+        .setStyle(ButtonStyle.Link)
+        .setEmoji('💌')
+        .setURL(`https://discord.com/channels/${entry.guildId}/${cfg.confessionPanelChannel}`)
+    );
+  } else {
+    buttons.push(
+      new ButtonBuilder()
+        .setCustomId('confess_btn_new')
+        .setLabel('Kirim Menfess')
+        .setStyle(ButtonStyle.Success)
+        .setEmoji('💌')
+    );
+  }
+
   buttons.push(
-    new ButtonBuilder()
-      .setCustomId('confess_btn_new')
-      .setLabel('Kirim Menfess')
-      .setStyle(ButtonStyle.Success)
-      .setEmoji('💌'),
     new ButtonBuilder()
       .setCustomId(`confess_btn_report|${entry.number}`)
       .setLabel('Laporkan')
@@ -296,20 +339,38 @@ function buildConfessionButtons(entry, allowReplies = true) {
 }
 
 /**
- * Panel utama Menfess dengan Dropdown Pilih Kategori + Tombol Kirim Cepat
+ * Panel utama Menfess (dipasang di Channel Panel Khusus agar terpisah & tidak tenggelam)
  */
-function buildConfessionPanel() {
+function buildConfessionPanel(guildId = null) {
+  const cfg = guildId ? getServerConfig(guildId) : {};
+  const stats = guildId ? getGuildStats(guildId) : { totalConfessions: 0, totalLikes: 0, totalReplies: 0 };
+  const hasSeparateFeed =
+    cfg.confessionChannel &&
+    cfg.confessionPanelChannel &&
+    cfg.confessionChannel !== cfg.confessionPanelChannel;
+
+  const categoryList = Object.values(CONFESSION_CATEGORIES)
+    .map((c) => `${c.emoji} **${c.label}** — ${c.desc}`)
+    .join('\n');
+
   const embed = new EmbedBuilder()
     .setColor('#EC4899')
     .setTitle('💌 Kotak Menfess & Confession Anonim')
     .setDescription(
-      'Punya curhatan, pesan untuk crush, pengakuan rahasia, atau apresiasi ke teman? Kirim secara **100% anonim** di sini!\n\n' +
-      '**✨ Cara Pakai:**\n' +
-      '• Pilih kategori lewat **menu dropdown di bawah** untuk langsung menulis menfess.\n' +
-      '• Atau klik tombol **💌 Kirim Menfess Cepat** / ketik `/confess`.\n' +
-      '• Kamu bisa memberi **❤️ Suka**, **💬 Balas Anonim** di Thread, atau **🚩 Laporkan** jika ada pesan melanggar aturan.'
+      'Sampaikan curhatan, pesan untuk crush, rahasia, atau apresiasi ke siapa saja secara **100% anonim**!\n' +
+      (hasSeparateFeed ? `Semua kiriman akan langsung tampil rapi di <#${cfg.confessionChannel}>.\n\n` : '\n') +
+      '**🏷️ Pilihan Kategori:**\n' +
+      `${categoryList}\n\n` +
+      '**📌 Aturan Singkat:**\n' +
+      '• Dilarang SARA, doxxing, bullying, atau link phishing.\n' +
+      '• Mau lampirkan gambar langsung dari galeri? Pakai command `/confess` opsi `gambar`!'
     )
-    .setFooter({ text: 'Identitas pengirim 100% tersembunyi dari publik • Tetap jaga kesopanan' });
+    .addFields(
+      { name: '📨 Total Menfess', value: `**${stats.totalConfessions}** pesan`, inline: true },
+      { name: '❤️ Total Suka', value: `**${stats.totalLikes}** suka`, inline: true },
+      { name: '💬 Total Balasan', value: `**${stats.totalReplies}** balasan`, inline: true }
+    )
+    .setFooter({ text: 'Identitas pengirim 100% tersembunyi dari publik • Pilih kategori di bawah untuk mulai!' });
 
   const catSelect = new StringSelectMenuBuilder()
     .setCustomId('confess_select_cat')
@@ -325,20 +386,102 @@ function buildConfessionPanel() {
     );
 
   const rowSelect = new ActionRowBuilder().addComponents(catSelect);
-  const rowBtn = new ActionRowBuilder().addComponents(
+  const actionButtons = [
     new ButtonBuilder()
       .setCustomId('confess_btn_new')
-      .setLabel('Kirim Menfess Cepat')
+      .setLabel('Kirim Cepat')
       .setStyle(ButtonStyle.Primary)
-      .setEmoji('💌')
-  );
+      .setEmoji('💌'),
+    new ButtonBuilder()
+      .setCustomId('confess_btn_top')
+      .setLabel('Top Menfess')
+      .setStyle(ButtonStyle.Secondary)
+      .setEmoji('🏆'),
+  ];
+
+  if (hasSeparateFeed && guildId) {
+    actionButtons.push(
+      new ButtonBuilder()
+        .setLabel('Baca Feed Menfess')
+        .setStyle(ButtonStyle.Link)
+        .setEmoji('📖')
+        .setURL(`https://discord.com/channels/${guildId}/${cfg.confessionChannel}`)
+    );
+  }
+
+  const rowBtn = new ActionRowBuilder().addComponents(actionButtons);
 
   return { embed, components: [rowSelect, rowBtn] };
 }
 
+/**
+ * Memasang atau memindahkan (sticky) Panel Menfess ke channel panel tujuan
+ */
+async function deployOrRefreshPanel(guild, explicitChannel = null) {
+  const cfg = getServerConfig(guild.id);
+  const panelChanId = explicitChannel?.id || cfg.confessionPanelChannel || cfg.confessionChannel;
+  if (!panelChanId) return { ok: false, error: 'Channel panel/feed Menfess belum dipilih.' };
+
+  const targetChan =
+    explicitChannel ||
+    guild.channels.cache.get(panelChanId) ||
+    (await guild.channels.fetch(panelChanId).catch(() => null));
+
+  if (!targetChan) return { ok: false, error: 'Channel tujuan panel tidak ditemukan.' };
+
+  // Hapus panel lama jika berada di channel yang sama (untuk mode sticky / pasang ulang)
+  if (cfg.confessionPanelMessageId) {
+    const oldMsg = await targetChan.messages.fetch(cfg.confessionPanelMessageId).catch(() => null);
+    if (oldMsg) {
+      await oldMsg.delete().catch(() => {});
+    }
+  }
+
+  const panel = buildConfessionPanel(guild.id);
+  const sent = await targetChan
+    .send({ embeds: [panel.embed], components: panel.components })
+    .catch(() => null);
+
+  if (!sent) return { ok: false, error: `Bot tidak memiliki izin mengirim pesan di <#${targetChan.id}>.` };
+
+  updateServerConfig(guild.id, { confessionPanelMessageId: sent.id });
+  return { ok: true, message: sent, channel: targetChan };
+}
+
+/**
+ * Perbarui statistik di panel terpisah tanpa spam, atau geser ke bawah jika 1 channel + sticky aktif
+ */
+async function syncPanelAfterPost(guild) {
+  const cfg = getServerConfig(guild.id);
+  const panelChanId = cfg.confessionPanelChannel || cfg.confessionChannel;
+  if (!panelChanId) return;
+
+  const isSeparated = Boolean(cfg.confessionPanelChannel && cfg.confessionPanelChannel !== cfg.confessionChannel);
+
+  if (isSeparated) {
+    // Channel terpisah: cukup edit pesan panel yang sudah ada agar statistik live ter-update
+    if (!cfg.confessionPanelMessageId) return;
+    const panelChan =
+      guild.channels.cache.get(panelChanId) ||
+      (await guild.channels.fetch(panelChanId).catch(() => null));
+    if (!panelChan) return;
+
+    const existingMsg = await panelChan.messages.fetch(cfg.confessionPanelMessageId).catch(() => null);
+    if (!existingMsg) return;
+
+    const panel = buildConfessionPanel(guild.id);
+    await existingMsg.edit({ embeds: [panel.embed], components: panel.components }).catch(() => {});
+  } else if (cfg.confessionStickyPanel !== false && cfg.confessionPanelMessageId) {
+    // 1 channel yang sama + Sticky ON: pindahkan panel ke paling bawah agar tidak tenggelam
+    await deployOrRefreshPanel(guild).catch(() => {});
+  }
+}
+
 async function sendStaffAuditLog(guild, serverConfig, { type, confessionNumber, author, content, messageUrl, categoryLabel, reporter }) {
   if (!serverConfig?.confessionLogChannel) return;
-  const logChan = guild.channels.cache.get(serverConfig.confessionLogChannel);
+  const logChan =
+    guild.channels.cache.get(serverConfig.confessionLogChannel) ||
+    (await guild.channels.fetch(serverConfig.confessionLogChannel).catch(() => null));
   if (!logChan) return;
 
   const isReport = type === 'REPORT';
@@ -369,10 +512,53 @@ async function sendStaffAuditLog(guild, serverConfig, { type, confessionNumber, 
     .setTitle(title)
     .setDescription(String(content || '').substring(0, 1500))
     .addFields(fields)
-    .setFooter({ text: 'Log Moderasi Rahasia • Gunakan /setup confession aksi:ban untuk memblokir pelaku' })
+    .setFooter({ text: 'Log Moderasi Rahasia • Gunakan tombol di bawah untuk tindakan cepat staf' })
     .setTimestamp();
 
-  await logChan.send({ embeds: [embed] }).catch(() => {});
+  const components = [];
+  if (!isReply && author?.id) {
+    components.push(
+      new ActionRowBuilder().addComponents(
+        new ButtonBuilder()
+          .setCustomId(`confess_mod_delete|${confessionNumber}`)
+          .setLabel('Hapus Menfess')
+          .setStyle(ButtonStyle.Danger)
+          .setEmoji('🗑️'),
+        new ButtonBuilder()
+          .setCustomId(`confess_mod_ban|${author.id}|${confessionNumber}`)
+          .setLabel('Blokir Pengirim')
+          .setStyle(ButtonStyle.Secondary)
+          .setEmoji('⛔')
+      )
+    );
+  }
+
+  await logChan.send({ embeds: [embed], components }).catch(() => {});
+}
+
+async function deleteConfessionMessage(guild, confessionNumber) {
+  const entry = store.entries[`${guild.id}:${confessionNumber}`];
+  if (!entry) return { ok: false, error: `Menfess #${confessionNumber} tidak ditemukan di riwayat.` };
+
+  const chan =
+    guild.channels.cache.get(entry.channelId) ||
+    (await guild.channels.fetch(entry.channelId).catch(() => null));
+
+  if (chan && entry.messageId) {
+    const msg = await chan.messages.fetch(entry.messageId).catch(() => null);
+    if (msg) await msg.delete().catch(() => {});
+  }
+
+  if (entry.threadId) {
+    const thread =
+      guild.channels.cache.get(entry.threadId) ||
+      (await guild.channels.fetch(entry.threadId).catch(() => null));
+    if (thread) await thread.delete().catch(() => {});
+  }
+
+  entry.deleted = true;
+  scheduleSave();
+  return { ok: true };
 }
 
 async function postConfession({ guild, author, content, categoryKey = 'random', recipient = null, imageUrl = null }) {
@@ -385,7 +571,7 @@ async function postConfession({ guild, author, content, categoryKey = 'random', 
     (await guild.channels.fetch(serverConfig.confessionChannel).catch(() => null));
 
   if (!targetChannel) {
-    return { success: false, error: 'Channel Menfess tidak ditemukan atau bot tidak memiliki akses.' };
+    return { success: false, error: 'Channel Feed Menfess tidak ditemukan atau bot tidak memiliki akses.' };
   }
 
   const cleanCatKey = CONFESSION_CATEGORIES[categoryKey] ? categoryKey : 'random';
@@ -433,11 +619,12 @@ async function postConfession({ guild, author, content, categoryKey = 'random', 
     imageAttachmentName,
     likes: [],
     replyCount: 0,
+    deleted: false,
     createdAt: Date.now(),
   };
 
   const embed = buildConfessionEmbed(entry);
-  const components = buildConfessionButtons(entry, serverConfig.confessionAllowReplies !== false);
+  const components = buildConfessionButtons(entry, serverConfig.confessionAllowReplies !== false, serverConfig);
 
   const sendPayload = {
     embeds: [embed],
@@ -451,7 +638,7 @@ async function postConfession({ guild, author, content, categoryKey = 'random', 
   const sent = await targetChannel.send(sendPayload).catch(() => null);
 
   if (!sent) {
-    return { success: false, error: 'Gagal mengirim pesan ke channel Menfess. Periksa izin bot.' };
+    return { success: false, error: 'Gagal mengirim pesan ke channel Feed Menfess. Periksa izin bot.' };
   }
 
   entry.messageId = sent.id;
@@ -470,6 +657,9 @@ async function postConfession({ guild, author, content, categoryKey = 'random', 
     messageUrl: sent.url,
     categoryLabel: cat.label,
   });
+
+  // Update statistik panel terpisah atau geser panel sticky jika 1 channel
+  syncPanelAfterPost(guild).catch(() => {});
 
   return { success: true, number: nextNum, messageUrl: sent.url };
 }
@@ -527,8 +717,8 @@ async function postConfessionReply({ guild, author, confessionNumber, content })
   if (!check.ok) return { success: false, error: check.error };
 
   const entry = store.entries[`${guild.id}:${confessionNumber}`];
-  if (!entry) {
-    return { success: false, error: `Menfess #${confessionNumber} tidak ditemukan atau sudah terlalu lama.` };
+  if (!entry || entry.deleted) {
+    return { success: false, error: `Menfess #${confessionNumber} tidak ditemukan atau sudah dihapus.` };
   }
 
   const baseChannel =
@@ -538,7 +728,7 @@ async function postConfessionReply({ guild, author, confessionNumber, content })
 
   const replyEmbed = new EmbedBuilder()
     .setColor('#38BDF8')
-    .setAuthor({ name: `💬 Balasan Anonim • Menfess #${confessionNumber}` })
+    .setAuthor({ name: `💬 Balasan Anonim  •  Menfess #${confessionNumber}` })
     .setDescription(`>>> ${check.text}`)
     .setFooter({ text: 'Identitas pembalas dirahasiakan' })
     .setTimestamp();
@@ -594,11 +784,10 @@ async function postConfessionReply({ guild, author, confessionNumber, content })
   cooldownMap.set(`${guild.id}:${author.id}`, Date.now());
   scheduleSave();
 
-  // Perbarui counter balasan pada pesan menfess utama
   if (parentMsg) {
     await parentMsg.edit({
       embeds: [buildConfessionEmbed(entry)],
-      components: buildConfessionButtons(entry, serverConfig.confessionAllowReplies !== false),
+      components: buildConfessionButtons(entry, serverConfig.confessionAllowReplies !== false, serverConfig),
     }).catch(() => {});
   }
 
@@ -625,9 +814,13 @@ function clearCooldown(guildId, userId) {
 module.exports = {
   CONFESSION_CATEGORIES,
   validateSubmission,
+  getGuildStats,
+  getTopConfessions,
   buildConfessionEmbed,
   buildConfessionButtons,
   buildConfessionPanel,
+  deployOrRefreshPanel,
+  deleteConfessionMessage,
   postConfession,
   postConfessionReply,
   toggleLike,

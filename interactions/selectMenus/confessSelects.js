@@ -10,7 +10,12 @@ const { CONFESSION_CATEGORIES } = require('../../utils/confessionManager.js');
 const { buildConfessionDashboard } = require('../../utils/confessionDashboard.js');
 
 module.exports = {
-  customId: ['confess_select_cat', 'confess_setup_channel', 'confess_setup_log'],
+  customId: [
+    'confess_select_cat',
+    'confess_setup_channel',
+    'confess_setup_panel_channel',
+    'confess_setup_log',
+  ],
 
   async execute(interaction) {
     const baseId = interaction.customId.split('|')[0];
@@ -52,9 +57,9 @@ module.exports = {
 
       const imageInput = new TextInputBuilder()
         .setCustomId('confess_image')
-        .setLabel('Link Gambar / GIF (Opsional)')
+        .setLabel('Link Gambar / GIF Langsung (Opsional)')
         .setStyle(TextInputStyle.Short)
-        .setPlaceholder('https://... (kosongkan jika tidak ada)')
+        .setPlaceholder('https://... (atau pakai /confess untuk upload gambar)')
         .setRequired(false)
         .setMaxLength(300);
 
@@ -67,7 +72,7 @@ module.exports = {
       return interaction.showModal(modal);
     }
 
-    // 2. Admin memilih Channel Publik Menfess di Dashboard Setup
+    // 2. Admin memilih Channel Feed Menfess di Dashboard Setup
     if (baseId === 'confess_setup_channel') {
       const selectedChannelId = interaction.values?.[0] || null;
       updateServerConfig(guildId, {
@@ -79,7 +84,19 @@ module.exports = {
       return interaction.update({ embeds: [dash.embed], components: dash.components });
     }
 
-    // 3. Admin memilih Channel Log Rahasia Staf di Dashboard Setup
+    // 3. Admin memilih Channel Khusus Panel Kirim (Terpisah dari Feed)
+    if (baseId === 'confess_setup_panel_channel') {
+      const selectedPanelId = interaction.values?.[0] || null;
+      updateServerConfig(guildId, {
+        confessionPanelChannel: selectedPanelId,
+        confessionPanelMessageId: null,
+      });
+
+      const dash = buildConfessionDashboard(guildId, interaction.guild);
+      return interaction.update({ embeds: [dash.embed], components: dash.components });
+    }
+
+    // 4. Admin memilih Channel Log Rahasia Staf di Dashboard Setup
     if (baseId === 'confess_setup_log') {
       const selectedLogId = interaction.values?.[0] || null;
       updateServerConfig(guildId, {
