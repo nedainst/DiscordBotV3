@@ -55,9 +55,14 @@ module.exports = {
       case 'channels':
         dashboard = buildChannelDashboard(interaction.guildId, interaction.guild, null);
         break;
-      case 'activity': {
-        const { buildActivityDashboard } = require('../../utils/activityManager.js');
-        dashboard = buildActivityDashboard(interaction.client);
+      case 'confession': {
+        const { buildConfessionDashboard } = require('../../utils/confessionDashboard.js');
+        dashboard = buildConfessionDashboard(interaction.guildId, interaction.guild);
+        break;
+      }
+      case 'chatdrop': {
+        const { buildChatDropDashboard } = require('../../utils/chatDropDashboard.js');
+        dashboard = buildChatDropDashboard(interaction.guildId, interaction.guild);
         break;
       }
       case 'report': {

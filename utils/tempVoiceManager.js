@@ -51,6 +51,18 @@ function saveUserVoicePrefs() {
   }, 400);
 }
 
+function flushTempVoicePrefsSync() {
+  if (prefsWriteTimer) {
+    clearTimeout(prefsWriteTimer);
+    prefsWriteTimer = null;
+  }
+  try {
+    if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
+    const obj = Object.fromEntries(userVoicePrefs.entries());
+    fs.writeFileSync(TEMP_VOICE_PREFS_FILE, JSON.stringify(obj, null, 2), 'utf-8');
+  } catch (_) {}
+}
+
 function getUserVoicePref(guildId, userId) {
   return userVoicePrefs.get(`${guildId}:${userId}`) || null;
 }
@@ -389,6 +401,7 @@ module.exports = {
   saveTempVoiceChannels,
   loadTempVoiceChannels,
   flushTempVoiceSync,
+  flushTempVoicePrefsSync,
   getUserVoicePref,
   setUserVoicePref,
 };

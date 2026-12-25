@@ -1,4 +1,4 @@
-const { MessageFlags } = require('discord.js');
+const { MessageFlags, PermissionFlagsBits } = require('discord.js');
 const BotEmbed = require('../../utils/embedBuilder.js');
 const { checkGameChannelAccess } = require('../../utils/gameManager.js');
 const { checkCommandRestriction, checkComponentRestriction } = require('../../utils/restrictedGuard.js');
@@ -7,6 +7,17 @@ const healthMonitor = require('../../utils/healthMonitor.js');
 
 const GAME_COMMANDS = new Set(['game', 'tictactoe', 'blackjack', 'slot', 'trivia', 'rps']);
 const GAME_PREFIXES = ['game_hub', 'ttt_', 'bj_', 'slot_', 'rps_', 'trivia_', 'guess_', 'cf_'];
+
+// Global Command Anti-Spam Rate Limiter (2.5 detik per user per command, bypass Admin/Owner)
+const COMMAND_COOLDOWN_MS = 2500;
+const commandCooldowns = new Map();
+const cdSweepTimer = setInterval(() => {
+  const cutoff = Date.now() - 60000;
+  for (const [k, ts] of commandCooldowns.entries()) {
+    if (ts < cutoff) commandCooldowns.delete(k);
+  }
+}, 5 * 60 * 1000);
+if (typeof cdSweepTimer.unref === 'function') cdSweepTimer.unref();
 
 /**
  * Memasang proteksi acknowledgement (ACK < 3 detik) pada interaksi Discord.
@@ -193,6 +204,23 @@ module.exports = {
                 flags: MessageFlags.Ephemeral,
               });
             }
+          }
+
+          // ⏱️ GLOBAL ANTI-SPAM COOLDOWN (Bypass untuk Owner & Administrator)
+          const isBypassCd =
+            interaction.guild?.ownerId === interaction.user.id ||
+            interaction.member?.permissions?.has(PermissionFlagsBits.Administrator);
+          if (!isBypassCd) {
+            const cdKey = `${interaction.user.id}:${interaction.commandName}`;
+            const lastUsed = commandCooldowns.get(cdKey) || 0;
+            const remainingMs = COMMAND_COOLDOWN_MS - (Date.now() - lastUsed);
+            if (remainingMs > 0) {
+              return interaction.reply({
+                content: `⏳ Pelan-pelan! Tunggu **${(remainingMs / 1000).toFixed(1)} detik** sebelum memakai \`/${interaction.commandName}\` lagi.`,
+                flags: MessageFlags.Ephemeral,
+              });
+            }
+            commandCooldowns.set(cdKey, Date.now());
           }
 
           if (interaction.guildId) {

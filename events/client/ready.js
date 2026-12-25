@@ -98,5 +98,33 @@ module.exports = {
     } catch (ticketErr) {
       console.error('[INIT TICKET WATCHER ERROR]', ticketErr);
     }
+
+    // Status Presence Dinamis Silhouette Bot (rotasi otomatis tiap 5 menit, super ringan)
+    try {
+      let presenceIndex = 0;
+      const updatePresence = () => {
+        if (!client.user) return;
+        const guildCount = client.guilds.cache.size;
+        const totalMembers = client.guilds.cache.reduce((acc, g) => acc + (g.memberCount || 0), 0);
+        const statuses = [
+          { name: `/help • ${guildCount} Server`, type: ActivityType.Listening },
+          { name: `Silhouette Bot • ${totalMembers.toLocaleString('id-ID')} Member`, type: ActivityType.Watching },
+          { name: '💌 Menfess & 🎁 Chat Drop | /setup', type: ActivityType.Playing },
+          { name: '🎙️ Temp Voice & Arcade | /game', type: ActivityType.Playing },
+        ];
+        const current = statuses[presenceIndex % statuses.length];
+        presenceIndex++;
+        client.user.setPresence({
+          status: 'online',
+          activities: [current],
+        });
+      };
+
+      updatePresence();
+      const presenceTimer = setInterval(updatePresence, 5 * 60 * 1000);
+      if (typeof presenceTimer.unref === 'function') presenceTimer.unref();
+    } catch (presErr) {
+      console.warn('[PRESENCE WARN]', presErr.message);
+    }
   },
 };

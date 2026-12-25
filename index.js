@@ -238,6 +238,25 @@ process.on('uncaughtException', (err) => {
   healthMonitor.recordError('uncaughtException', err);
 });
 
+// Client & WebSocket Shard Resilience (mencegah crash saat jaringan Discord glitch)
+client.on('error', (err) => {
+  console.error('[DISCORD CLIENT ERROR]', err);
+  healthMonitor.recordError('clientError', err);
+});
+
+client.on('shardError', (err, shardId) => {
+  console.error(`[SHARD #${shardId} ERROR]`, err);
+  healthMonitor.recordError('shardError', err, { shardId });
+});
+
+client.on('shardReconnecting', (shardId) => {
+  console.warn(`🔄 [SHARD #${shardId}] Menyambung ulang ke Discord Gateway...`);
+});
+
+client.on('shardResume', (shardId, replayedEvents) => {
+  console.log(`✅ [SHARD #${shardId}] Tersambung kembali (${replayedEvents} event dipulihkan).`);
+});
+
 // Validasi environment saat bot dinyalakan
 function validateStartupEnvironment() {
   const currentMajor = parseInt(process.versions.node.split('.')[0], 10);
@@ -330,11 +349,20 @@ function gracefulShutdown(signal) {
   }
 
   try {
-    const { flushTempVoiceSync } = require('./utils/tempVoiceManager.js');
+    const { flushTempVoiceSync, flushTempVoicePrefsSync } = require('./utils/tempVoiceManager.js');
     flushTempVoiceSync();
-    console.log('✅ [SHUTDOWN] Data voice channel sementara berhasil disimpan.');
+    flushTempVoicePrefsSync();
+    console.log('✅ [SHUTDOWN] Data voice channel & template pribadi berhasil disimpan.');
   } catch (e) {
     console.error('❌ [SHUTDOWN ERROR] Gagal menyimpan voice channels:', e);
+  }
+
+  try {
+    const { flushConfessionsSync } = require('./utils/confessionManager.js');
+    flushConfessionsSync();
+    console.log('✅ [SHUTDOWN] Data menfess/confession berhasil disimpan.');
+  } catch (e) {
+    console.error('❌ [SHUTDOWN ERROR] Gagal menyimpan data menfess:', e);
   }
 
   try {
@@ -354,12 +382,11 @@ function gracefulShutdown(signal) {
   }
 
   try {
-    const { flushSuggestionsSync } = require('./utils/suggestionManager.js');
-    flushSuggestionsSync();
-    console.log('✅ [SHUTDOWN] Data kritik & saran berhasil disimpan.');
-  } catch (e) {
-    console.error('❌ [SHUTDOWN ERROR] Gagal menyimpan kritik & saran:', e);
-  }
+    const analyticsService = require('./utils/analyticsService.js');
+    if (typeof analyticsService.flushPendingMetrics === 'function') {
+      analyticsService.flushPendingMetrics().catch(() => {});
+    }
+  } catch (_) {}
 
   // 2. Tutup Web Dashboard jika aktif
   if (dashboardServer && typeof dashboardServer.close === 'function') {

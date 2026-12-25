@@ -79,6 +79,19 @@ function scheduleSave() {
   }, 400);
 }
 
+function flushConfessionsSync() {
+  if (saveTimer) {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+  }
+  try {
+    if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
+    fs.writeFileSync(CONFESSIONS_FILE, JSON.stringify(store, null, 2), 'utf-8');
+  } catch (err) {
+    console.warn('[CONFESSION FLUSH WARN]', err.message);
+  }
+}
+
 loadStore();
 
 function isValidDirectImageUrl(rawUrl) {
@@ -833,4 +846,5 @@ module.exports = {
   reportConfession,
   getEntry,
   clearCooldown,
+  flushConfessionsSync,
 };

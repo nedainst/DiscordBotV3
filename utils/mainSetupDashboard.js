@@ -101,7 +101,19 @@ function buildNavigationRow(currentModule = 'main') {
         .setValue('level')
         .setDescription('Leveling chat/voice, role rewards, kartu rank, & leaderboard')
         .setEmoji('🏆')
-        .setDefault(currentModule === 'level')
+        .setDefault(currentModule === 'level'),
+      new StringSelectMenuOptionBuilder()
+        .setLabel('Menfess & Confession 3.0')
+        .setValue('confession')
+        .setDescription('Menfess anonim, pisah channel panel & feed, cooldown & log staf')
+        .setEmoji('💌')
+        .setDefault(currentModule === 'confession'),
+      new StringSelectMenuOptionBuilder()
+        .setLabel('Random Chat Drop 2.0')
+        .setValue('chatdrop')
+        .setDescription('Event peti harta karun acak, 5 tier hadiah, & preset cepat')
+        .setEmoji('🎁')
+        .setDefault(currentModule === 'chatdrop')
     );
 
   return new ActionRowBuilder().addComponents(selectMenu);
@@ -209,11 +221,19 @@ function buildMainSetupDashboard(guildId, guild, client) {
       ? `🟡 **Fallback Log** (<#${serverConfig.logModChannel || serverConfig.logChannel}>)`
       : '⚪ *Belum Dikonfigurasi*';
 
-  // Status Modul 11: Server Status Tracker
-  const isStatsActive = Boolean(serverConfig.statsTrackerEnabled);
-  const statsStatus = isStatsActive
-    ? `🟢 **Aktif** (<#${serverConfig.statsCategoryId || serverConfig.statsTotalChannelId}>)`
-    : '⚪ *Belum Dikonfigurasi*';
+  // Status Modul 11: Menfess 3.0
+  const isConfessActive = Boolean(serverConfig.confessionEnabled && serverConfig.confessionChannel);
+  const confessStatus = isConfessActive
+    ? `🟢 **Aktif** (<#${serverConfig.confessionChannel}>)`
+    : serverConfig.confessionChannel
+      ? `🟡 **Nonaktif** (<#${serverConfig.confessionChannel}>)`
+      : '⚪ *Belum Dikonfigurasi*';
+
+  // Status Modul 12: Random Chat Drop 2.0
+  const isChatDropActive = Boolean(serverConfig.chatDropEnabled);
+  const chatDropStatus = isChatDropActive
+    ? `🟢 **Aktif** (Tiap \`${serverConfig.chatDropInterval || 35}\` pesan)`
+    : '⚪ *Belum Diaktifkan*';
 
   // Hitung Skor Kelengkapan Setup
   const moduleChecks = [
@@ -227,7 +247,8 @@ function buildMainSetupDashboard(guildId, guild, client) {
     isSecActive,
     isLogActive,
     isReportActive,
-    isStatsActive,
+    isConfessActive,
+    isChatDropActive,
   ];
   const activeCount = moduleChecks.filter(Boolean).length;
   const totalCount = moduleChecks.length;
@@ -271,8 +292,9 @@ function buildMainSetupDashboard(guildId, guild, client) {
           `• 🚪 **Pesan Perpisahan:** ${leaveStatus}\n` +
           `• 🎙️ **Temp Voice VC:** ${voiceStatus}\n` +
           `• 💡 **Kritik & Saran:** ${sugDetail}\n` +
-          `• 🎮 **Fitur Mini-Game:** ${gameStatus}\n` +
-          `• 📊 **Status Tracker:** ${statsStatus}`,
+          `• 💌 **Menfess 3.0:** ${confessStatus}\n` +
+          `• 🎁 **Chat Drop 2.0:** ${chatDropStatus}\n` +
+          `• 🎮 **Fitur Mini-Game:** ${gameStatus}`,
         inline: false,
       },
       {
