@@ -614,7 +614,7 @@ function generateStaffReviewEmbed(sug) {
       { name: '📊 Status Review', value: `**${statusBadge}**`, inline: true },
       { name: '📅 Waktu Masuk', value: `<t:${Math.floor(sug.createdAt / 1000)}:F> (<t:${Math.floor(sug.createdAt / 1000)}:R>)`, inline: false }
     )
-    .setFooter({ text: 'Sentinel Suggestions Moderation • Pilih tindakan di bawah' })
+    .setFooter({ text: 'Silhouette Suggestions Moderation • Pilih tindakan di bawah' })
     .setTimestamp(sug.createdAt);
 
   if (sug.status === 'voting' || sug.status === 'accepted' || sug.status === 'implemented') {

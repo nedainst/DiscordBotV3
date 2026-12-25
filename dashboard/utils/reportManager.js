@@ -250,7 +250,7 @@ function buildReportStaffEmbed(report, targetMember = null, guild = null) {
 
   const titleTemplate = serverConfig?.reportTitle || '🚨 [{id}] Laporan Pelanggaran: {category}';
   const descTemplate = serverConfig?.reportDesc || 'Sebuah pengaduan pelanggaran telah diajukan dan membutuhkan penanganan staf moderator.';
-  const footerTemplate = serverConfig?.reportFooter || (guild ? '{guild} • Kasus #{id}' : 'Sentinel Moderation • Kasus #{id}');
+  const footerTemplate = serverConfig?.reportFooter || (guild ? '{guild} • Kasus #{id}' : 'Silhouette Moderation • Kasus #{id}');
 
   const finalTitle = titleTemplate.replace(/\{id\}/g, report.id).replace(/\{category\}/g, cat.label);
   const finalDesc = descTemplate.replace(/\{id\}/g, report.id).replace(/\{category\}/g, cat.label);

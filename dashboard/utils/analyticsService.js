@@ -1,5 +1,5 @@
 /**
- * Sentinel Discord Bot - Analytics Service
+ * Silhouette Discord Bot - Analytics Service
  * 
  * Modul analitik agregat per guild:
  * - Menghitung tren pesan, member join/leave, tiket, tindakan moderasi, dan penggunaan command.

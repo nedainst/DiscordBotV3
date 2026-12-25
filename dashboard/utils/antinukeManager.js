@@ -205,7 +205,7 @@ async function sendEmergencyOwnerAlert(guild, executor, actionType, count, limit
         }
       )
       .setThumbnail('https://cdn-icons-png.flaticon.com/512/6711/6711656.png')
-      .setFooter({ text: `${guild.name} • Sentinel Defense Network` })
+      .setFooter({ text: `${guild.name} • Silhouette Defense Network` })
       .setTimestamp();
 
     await owner.send({ embeds: [alertEmbed] }).catch(() => {});
@@ -402,7 +402,7 @@ function buildAntiNukeDashboard(guildId, guild) {
         name: '👑 Kebijakan Whitelist Kebal',
         value:
           `• **Server Owner:** Kebal Mutlak (${guild.ownerId ? `<@${guild.ownerId}>` : 'Owner'})\n` +
-          `• **Sentinel Bot:** Kebal Mutlak\n` +
+          `• **Silhouette Bot:** Kebal Mutlak\n` +
           `• **Daftar Akun Tepercaya:** ${whitelist.length > 0 ? whitelist.map((id) => `<@${id}>`).join(', ') : '_Belum ada akun tambahan_'}`,
         inline: false,
       },
@@ -417,7 +417,7 @@ function buildAntiNukeDashboard(guildId, guild) {
     )
     .setThumbnail(isPanicActive ? 'https://cdn-icons-png.flaticon.com/512/595/595067.png' : 'https://cdn-icons-png.flaticon.com/512/6711/6711656.png')
     .setFooter({
-      text: `${guild.name} • Sentinel Defense Network Security System`,
+      text: `${guild.name} • Silhouette Defense Network Security System`,
       iconURL: guild.iconURL({ dynamic: true }) || undefined,
     })
     .setTimestamp();

@@ -176,7 +176,7 @@ async function buildBotInfoPayload(client, interaction) {
       }
     )
     .setFooter({
-      text: `SentinelBot Enterprise • ${client.guilds.cache.size} Servers • ${totalMembers} Users`,
+      text: `Silhouette Bot Enterprise • ${client.guilds.cache.size} Servers • ${totalMembers} Users`,
       iconURL: client.user.displayAvatarURL(),
     })
     .setTimestamp();

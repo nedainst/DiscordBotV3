@@ -67,7 +67,7 @@ module.exports = {
         .addAttachmentOption((opt) =>
           opt
             .setName('file')
-            .setDescription('Berkas cadangan JSON konfigurasi Sentinel')
+            .setDescription('Berkas cadangan JSON konfigurasi Silhouette')
             .setRequired(true)
         )
         .addBooleanOption((opt) =>
@@ -113,7 +113,7 @@ module.exports = {
 
         const backupData = {
           metadata: {
-            appName: 'Sentinel Discord Bot All-in-One',
+            appName: 'Silhouette Discord Bot All-in-One',
             version: '2.0.0',
             exportedAt: new Date().toISOString(),
             guildId: interaction.guildId,
@@ -175,7 +175,7 @@ module.exports = {
             { name: '🔐 SHA-256 Checksum', value: `\`${checksum.substring(0, 24)}...\``, inline: false },
             { name: '📅 Tanggal Ekspor', value: `<t:${Math.floor(Date.now() / 1000)}:F>`, inline: false }
           )
-          .setFooter({ text: 'SentinelBot • Data Persistence & Recovery System' })
+          .setFooter({ text: 'Silhouette Bot • Data Persistence & Recovery System' })
           .setTimestamp();
 
         return interaction.editReply({
@@ -240,7 +240,7 @@ module.exports = {
             inline: false,
           }
         )
-        .setFooter({ text: 'SentinelBot • Storage Manager' })
+        .setFooter({ text: 'Silhouette Bot • Storage Manager' })
         .setTimestamp();
 
       return interaction.reply({
@@ -386,7 +386,7 @@ module.exports = {
               inline: false,
             }
           )
-          .setFooter({ text: 'SentinelBot • Safe Restore Manager' })
+          .setFooter({ text: 'Silhouette Bot • Safe Restore Manager' })
           .setTimestamp();
 
         return interaction.editReply({ embeds: [embed] });

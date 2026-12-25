@@ -1,7 +1,7 @@
 module.exports = {
   apps: [
     {
-      name: 'sentinel-bot',
+      name: 'silhouette-bot',
       script: 'index.js',
       instances: 1,
       autorestart: true,

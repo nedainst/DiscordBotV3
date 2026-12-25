@@ -318,7 +318,7 @@ function getServerConfig(guildId) {
     reportStaffRole: server.reportStaffRole || null,
     reportTitle: server.reportTitle || '🚨 Laporan Pelanggaran Member',
     reportDesc: server.reportDesc || 'Sebuah pengaduan pelanggaran telah diajukan dan membutuhkan penanganan staf moderator.',
-    reportFooter: server.reportFooter || '{server} • Sentinel Report System',
+    reportFooter: server.reportFooter || '{server} • Silhouette Report System',
     reportColor: server.reportColor || '#EF4444',
     reportAutoThread: server.reportAutoThread !== undefined ? server.reportAutoThread : false,
     reportNotifyReporter: server.reportNotifyReporter !== undefined ? server.reportNotifyReporter : true,

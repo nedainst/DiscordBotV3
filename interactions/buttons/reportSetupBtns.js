@@ -59,7 +59,7 @@ module.exports = {
         .setCustomId('txt_report_footer')
         .setLabel('Teks Footer Embed')
         .setStyle(TextInputStyle.Short)
-        .setValue(serverConfig.reportFooter || `${interaction.guild.name} • Sentinel Report System`)
+        .setValue(serverConfig.reportFooter || `${interaction.guild.name} • Silhouette Report System`)
         .setMaxLength(100)
         .setRequired(false);
 

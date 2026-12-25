@@ -1,5 +1,5 @@
 /**
- * Sentinel Discord Bot - Server Configuration Backup & Restore Service
+ * Silhouette Discord Bot - Server Configuration Backup & Restore Service
  * 
  * Mengelola pembuatan cadangan konfigurasi server, validasi integritas (SHA-256),
  * proteksi kebocoran kredensial/secrets, dan pemulihan (restore) modular aman.
@@ -153,7 +153,7 @@ class BackupService {
 
     const backupArchive = {
       metadata: {
-        format: 'SENTINEL_CONFIG_BACKUP',
+        format: 'SILHOUETTE_CONFIG_BACKUP',
         version: '2.0.0',
         guildId,
         exportedAt: new Date().toISOString(),
@@ -205,7 +205,7 @@ class BackupService {
       errors.push('Metadata cadangan tidak lengkap atau rusak.');
     }
 
-    if (metadata?.format !== 'SENTINEL_CONFIG_BACKUP') {
+    if (metadata?.format !== 'SILHOUETTE_CONFIG_BACKUP' && metadata?.format !== 'SENTINEL_CONFIG_BACKUP') {
       errors.push(`Format arsip tidak didukung: "${metadata?.format}".`);
     }
 

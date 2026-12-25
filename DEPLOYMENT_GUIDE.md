@@ -50,7 +50,7 @@ PM2 adalah process manager yang menjaga bot tetap hidup 24/7 dan otomatis menyal
    pm2 startup
    ```
 6. **Perintah Berguna:**
-   - Cek log realtime: `npm run pm2:logs` (atau `pm2 logs sentinel-bot`)
+   - Cek log realtime: `npm run pm2:logs` (atau `pm2 logs silhouette-bot`)
    - Restart bot: `npm run pm2:restart`
    - Monitor status & RAM: `pm2 status`
 

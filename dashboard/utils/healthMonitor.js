@@ -1,5 +1,5 @@
 /**
- * Sentinel Discord Bot - Bot Health Monitor
+ * Silhouette Discord Bot - Bot Health Monitor
  * 
  * Memantau metrik kesehatan runtime bot, latensi database, penggunaan memori,
  * error rate per menit, ring-buffer pelacakan error, dan pengiriman notifikasi/peringatan darurat ke admin.
@@ -215,7 +215,7 @@ class HealthMonitor {
           { name: 'Tingkat Bahaya', value: `\`${alertData.severity || 'WARNING'}\``, inline: true },
           { name: 'Waktu Kejadian', value: `<t:${Math.floor(now / 1000)}:R>`, inline: true }
         )
-        .setFooter({ text: 'SentinelBot • Automated Health Monitor' })
+        .setFooter({ text: 'Silhouette Bot • Automated Health Monitor' })
         .setTimestamp();
 
       await channel.send({ embeds: [embed] });

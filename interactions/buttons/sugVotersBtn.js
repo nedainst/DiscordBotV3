@@ -54,7 +54,7 @@ module.exports = {
           inline: false,
         }
       )
-      .setFooter({ text: 'Sentinel Transparency • Informasi suara ditampilkan secara transparan' })
+      .setFooter({ text: 'Silhouette Transparency • Informasi suara ditampilkan secara transparan' })
       .setTimestamp();
 
     return interaction.reply({

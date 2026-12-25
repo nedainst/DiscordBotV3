@@ -262,7 +262,7 @@ const TEMPLATES = {
       authorUrl: null,
       thumbnail: null,
       image: null,
-      footerText: 'Sentinel Security Guard • Akses aman dan terpercaya',
+      footerText: 'Silhouette Security Guard • Akses aman dan terpercaya',
       footerIcon: null,
       timestamp: true,
       fields: [

@@ -173,7 +173,7 @@ async function buildServerInfoPayload(guild, requestedBy) {
   }
 
   embed.setFooter({
-    text: `Diminta oleh ${requestedBy.tag || requestedBy.username} • Dikelola oleh SentinelBot`,
+    text: `Diminta oleh ${requestedBy.tag || requestedBy.username} • Dikelola oleh Silhouette Bot`,
     iconURL: requestedBy.displayAvatarURL({ dynamic: true }),
   }).setTimestamp();
 

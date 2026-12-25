@@ -383,7 +383,7 @@ function buildStatsTrackerEmbed(guild, liveStats) {
       `• **Status Bot:** ${botChan} (Nilai: \`${liveStats?.botStatus || 'Online 🟢'}\`)\n\n` +
       `> 💡 *Catatan: Discord membatasi penggantian nama channel maksimal 2 kali per 10 menit untuk mencegah rate limit. Sistem ini dilengkapi proteksi smart-debounce otomatis.*`
     )
-    .setFooter({ text: 'Sentinel Server Tracker • Auto-Updating' })
+    .setFooter({ text: 'Silhouette Server Tracker • Auto-Updating' })
     .setTimestamp();
 
   return embed;

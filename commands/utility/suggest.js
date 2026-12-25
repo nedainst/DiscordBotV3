@@ -286,7 +286,7 @@ module.exports = {
               `🏷️ **Kategori:** ${catEmoji} \`${category}\`\n` +
               `📝 **Judul:** **${title}**${anonNotice}`
             )
-            .setFooter({ text: 'Sentinel Suggestions' })
+            .setFooter({ text: 'Silhouette Suggestions' })
             .setTimestamp();
 
           return interaction.editReply({ embeds: [replyEmbed] });
@@ -371,7 +371,7 @@ module.exports = {
             `📝 **Judul:** **${title}**\n` +
             `🔗 **Tautan:** [Buka Pesan Voting](https://discord.com/channels/${interaction.guildId}/${targetChannel.id}/${msg.id})${anonNotice}`
           )
-          .setFooter({ text: 'Sentinel Suggestions' })
+          .setFooter({ text: 'Silhouette Suggestions' })
           .setTimestamp();
 
         return interaction.editReply({ embeds: [replyEmbed] });
@@ -493,7 +493,7 @@ module.exports = {
         .setColor('#38BDF8')
         .setTitle(`📝 Riwayat Usulan Saya (${myList.length} Total)`)
         .setDescription(lines.join('\n\n'))
-        .setFooter({ text: 'Sentinel Suggestions • Terima kasih atas kontribusi Anda!' })
+        .setFooter({ text: 'Silhouette Suggestions • Terima kasih atas kontribusi Anda!' })
         .setTimestamp();
 
       return interaction.reply({

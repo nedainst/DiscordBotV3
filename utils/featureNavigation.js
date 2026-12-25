@@ -108,7 +108,7 @@ function buildVerifyNavigation(guild, member, forceView = 'auto') {
           ? '✅ *Akun Anda telah berstatus Terverifikasi Penuh dan memiliki hak akses ke seluruh saluran server.*'
           : '👉 *Tekan tombol **Mulai Verifikasi** di bawah untuk menyelesaikan proses verifikasi Anda.*')
       )
-      .setFooter({ text: 'Mode Tampilan: MEMBER • SentinelBot Zero-Trust Gateway' })
+      .setFooter({ text: 'Mode Tampilan: MEMBER • Silhouette Bot Zero-Trust Gateway' })
       .setTimestamp();
 
     const row = new ActionRowBuilder().addComponents(
@@ -226,7 +226,7 @@ function buildSecurityNavigation(guild, member, forceView = 'auto') {
         `• **Filter Anti-Spam:** ${cfg.antiSpam !== false ? '🟢 Aktif' : '🔴 Mati'}\n` +
         `• **Restricted Role Admin:** ${cfg.adminRole ? `<@&${cfg.adminRole}>` : '`Hanya Owner & Discord Admin`'}`
       )
-      .setFooter({ text: 'Mode Tampilan: ADMINISTRATOR • Zero-Trust Security Sentinel' })
+      .setFooter({ text: 'Mode Tampilan: ADMINISTRATOR • Zero-Trust Security Silhouette' })
       .setTimestamp();
 
     const row1 = new ActionRowBuilder().addComponents(

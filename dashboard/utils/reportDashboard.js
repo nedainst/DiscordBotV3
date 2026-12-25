@@ -64,7 +64,7 @@ function buildReportSetupDashboard(guildId, guild) {
         value:
           `• **Judul:** \`${serverConfig.reportTitle || '🚨 Laporan Pelanggaran Member'}\`\n` +
           `• **Warna:** \`${serverConfig.reportColor || '#EF4444'}\`\n` +
-          `• **Footer:** \`${serverConfig.reportFooter || '{server} • Sentinel Report System'}\``,
+          `• **Footer:** \`${serverConfig.reportFooter || '{server} • Silhouette Report System'}\``,
         inline: false,
       },
       {
@@ -79,7 +79,7 @@ function buildReportSetupDashboard(guildId, guild) {
       }
     )
     .setFooter({
-      text: `${guild.name} • Sentinel Report Control Panel`,
+      text: `${guild.name} • Silhouette Report Control Panel`,
       iconURL: guild.iconURL({ dynamic: true }) || undefined,
     })
     .setTimestamp();

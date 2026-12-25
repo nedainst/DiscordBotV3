@@ -256,7 +256,7 @@ module.exports = {
           `📝 **Judul:** **${title}**\n` +
           `🔗 **Pesan Voting:** [Klik di Sini](https://discord.com/channels/${interaction.guildId}/${targetChannel.id}/${msg.id})${anonNotice}`
         )
-        .setFooter({ text: 'Sentinel Suggestions • Terima kasih atas kontribusi Anda!' })
+        .setFooter({ text: 'Silhouette Suggestions • Terima kasih atas kontribusi Anda!' })
         .setTimestamp();
 
       return interaction.editReply({ embeds: [replyEmbed] });

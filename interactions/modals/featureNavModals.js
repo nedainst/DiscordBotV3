@@ -33,7 +33,7 @@ module.exports = {
           `**Jenis Sanksi:** \`${sanksiJenis}\`\n\n` +
           `**Alasan Banding:**\n> ${alasanBanding}`
         )
-        .setFooter({ text: 'Sistem Permohonan Banding SentinelBot' })
+        .setFooter({ text: 'Sistem Permohonan Banding Silhouette Bot' })
         .setTimestamp();
 
       const cfg = getServerConfig(interaction.guildId);
@@ -178,7 +178,7 @@ module.exports = {
           `**Terduga Pelaku:** ${pelaku || '`Tidak Dicantumkan`'}\n\n` +
           `**Kronologi & Bukti:**\n> ${kronologi}`
         )
-        .setFooter({ text: 'SentinelBot Cyber Threat Intelligence' })
+        .setFooter({ text: 'Silhouette Bot Cyber Threat Intelligence' })
         .setTimestamp();
 
       const cfg = getServerConfig(interaction.guildId);

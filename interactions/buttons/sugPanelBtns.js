@@ -115,7 +115,7 @@ module.exports = {
         .setColor('#38BDF8')
         .setTitle(`📝 Riwayat Usulan Anda (${myList.length} Total)`)
         .setDescription(lines.join('\n\n'))
-        .setFooter({ text: 'Sentinel Suggestions • Terima kasih telah membantu memajukan komunitas kami!' })
+        .setFooter({ text: 'Silhouette Suggestions • Terima kasih telah membantu memajukan komunitas kami!' })
         .setTimestamp();
 
       return interaction.reply({
@@ -161,7 +161,7 @@ module.exports = {
             inline: false,
           }
         )
-        .setFooter({ text: 'Sentinel Transparency • Data diperbarui real-time' })
+        .setFooter({ text: 'Silhouette Transparency • Data diperbarui real-time' })
         .setTimestamp();
 
       return interaction.reply({

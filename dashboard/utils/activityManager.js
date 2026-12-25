@@ -166,13 +166,13 @@ const PRESETS = {
     description: 'Tampilan rapi, profesional, dan to-the-point',
     status: 'online',
     type: 'Custom',
-    name: '🛡️ Sentinel Bot | /help',
+    name: '🛡️ Silhouette Bot | /help',
     streamingUrl: 'https://twitch.tv/discord',
     rotateInterval: 30,
     rotateMode: 'sequential',
     showTimestamp: false,
     rotateList: [
-      { type: 'Custom', name: '🛡️ Sentinel Bot | /help' },
+      { type: 'Custom', name: '🛡️ Silhouette Bot | /help' },
       { type: 'Playing', name: '🛡️ Melindungi Server' },
       { type: 'Custom', name: '⚡ Ketik /setup untuk Konfigurasi' },
     ],
@@ -304,7 +304,7 @@ function getAvailablePlaceholders() {
     { key: '{time}', label: 'Waktu WIB', example: '16:30 WIB' },
     { key: '{date}', label: 'Tanggal', example: '08/10/2026' },
     { key: '{day}', label: 'Hari', example: 'Kamis' },
-    { key: '{botName}', label: 'Nama Bot', example: 'Sentinel' },
+    { key: '{botName}', label: 'Nama Bot', example: 'Silhouette' },
     { key: '{nodeVersion}', label: 'Versi Node', example: 'v20.10.0' },
   ];
 }

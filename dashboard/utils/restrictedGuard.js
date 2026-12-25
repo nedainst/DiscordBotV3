@@ -279,7 +279,7 @@ function buildRestrictedEmbed(interaction, featureName, requiredPerms = [], serv
     )
     .setThumbnail('https://cdn-icons-png.flaticon.com/512/6711/6711656.png')
     .setFooter({
-      text: `${guild.name} • Sentinel Restricted Command Protection`,
+      text: `${guild.name} • Silhouette Restricted Command Protection`,
       iconURL: guild.iconURL({ dynamic: true }) || undefined,
     })
     .setTimestamp();

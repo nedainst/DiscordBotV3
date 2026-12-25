@@ -376,7 +376,7 @@ module.exports = {
           })
           .setTitle(`📢 Update Resmi Staf Mengenai Ide #${sug.id}`)
           .setDescription(message)
-          .setFooter({ text: 'Sentinel Staff Broadcast' })
+          .setFooter({ text: 'Silhouette Staff Broadcast' })
           .setTimestamp();
 
         await thread.send({ embeds: [broadcastEmbed] });

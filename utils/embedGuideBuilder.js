@@ -45,7 +45,7 @@ function buildEmbedGuide(section = 'overview') {
             inline: false,
           }
         )
-        .setFooter({ text: 'Sentinel Studio • Pilih topik di menu bawah' });
+        .setFooter({ text: 'Silhouette Studio • Pilih topik di menu bawah' });
       break;
 
     case 'markdown':
@@ -172,7 +172,7 @@ function buildEmbedGuide(section = 'overview') {
           {
             name: '🔒 Syarat & Keamanan',
             value:
-              '• Hanya pesan yang dikirimkan oleh **bot Sentinel** yang dapat diedit.\n' +
+              '• Hanya pesan yang dikirimkan oleh **Silhouette Bot** yang dapat diedit.\n' +
               '• Pengguna wajib memiliki izin **Manage Messages** di server.',
             inline: false,
           }

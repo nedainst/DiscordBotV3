@@ -346,7 +346,7 @@ module.exports = {
           { name: '📊 Total Saran Dibuat', value: `**${userHistory.length}** usulan`, inline: true },
           { name: '📈 Rasio Disetujui', value: `🟢 **${acceptedCount}** diterima | 🔴 **${rejectedCount}** ditolak`, inline: true }
         )
-        .setFooter({ text: 'Sentinel Staff Confidential • Hanya terlihat oleh staf' })
+        .setFooter({ text: 'Silhouette Staff Confidential • Hanya terlihat oleh staf' })
         .setTimestamp();
 
       return interaction.reply({

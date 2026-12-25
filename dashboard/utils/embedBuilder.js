@@ -6,7 +6,7 @@ class BotEmbed {
     const embed = new EmbedBuilder()
       .setTimestamp()
       .setFooter({
-        text: guild ? `${guild.name} • Security Guard` : 'Sentinel Security & Moderation Bot',
+        text: guild ? `${guild.name} • Security Guard` : 'Silhouette Security & Moderation Bot',
         iconURL: guild?.iconURL({ dynamic: true }) || undefined,
       });
     return embed;

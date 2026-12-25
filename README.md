@@ -1,4 +1,4 @@
-# 🛡️ SentinelBot: Bot Keamanan & Moderasi Server Discord Serbaguna
+# 🛡️ Silhouette Bot: Bot Keamanan & Moderasi Server Discord Serbaguna
 
 Bot Discord modern berbasis **Node.js (discord.js v14)** yang dirancang untuk menjaga keamanan server secara menyeluruh. Dilengkapi dengan **Sistem Verifikasi Modal Captcha Acak**, **Proteksi Otomatis Anti-Spam & Anti-Invite**, **Auto-Deploy Slash Commands**, serta **Sistem Audit Logging Komprehensif**.
 
