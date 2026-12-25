@@ -66,7 +66,7 @@ function buildArcadeHub(guildId, user) {
         .setLabel('✨ Duel Elemen (Boss RPG)')
         .setValue('elemental')
         .setDescription('Taktik 4 elemen + Perisai melawan Boss AI berhadiah 1.6x koin')
-        .setEmoji('🃏'),
+        .setEmoji('🔥'),
       new StringSelectMenuOptionBuilder()
         .setLabel('✨ Pembobol Brankas (Cipher Vault)')
         .setValue('vault')
@@ -86,7 +86,7 @@ function buildArcadeHub(guildId, user) {
         .setLabel('Blackjack 21')
         .setValue('blackjack')
         .setDescription('Kartu kasino 21 melawan Dealer Bot')
-        .setEmoji('🂡'),
+        .setEmoji('🃏'),
       new StringSelectMenuOptionBuilder()
         .setLabel('Mesin Slot Klasik')
         .setValue('slot')
