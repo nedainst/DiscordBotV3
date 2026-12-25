@@ -368,10 +368,107 @@ function renderElementalBoard(duel) {
   return new AttachmentBuilder(c.toPngBuffer(), { name: 'elemental-board.png' });
 }
 
+function renderHangmanBoard(game) {
+  const c = new PixelCanvas(640, 384, PALETTE.bg);
+  c.fillRoundedRect(14, 14, 612, 356, 16, '#121826');
+
+  // Left gallows panel
+  c.fillRoundedRect(32, 32, 224, 286, 12, '#1A2233');
+  const gColor = '#94A3B8';
+  // Base, vertical pole, top beam, rope
+  c.drawThickLine(66, 286, 194, 286, 6, gColor);
+  c.drawThickLine(102, 286, 102, 66, 6, gColor);
+  c.drawThickLine(102, 66, 198, 66, 6, gColor);
+  c.drawThickLine(198, 66, 198, 94, 5, gColor);
+
+  // Stickman (6 progressive mistakes)
+  const m = game.mistakes || 0;
+  const manColor = game.status === 'lost' ? PALETTE.red : '#F8FAFC';
+  if (m >= 1) c.strokeCircle(198, 118, 22, 6, manColor);          // Head
+  if (m >= 2) c.drawThickLine(198, 140, 198, 208, 6, manColor);   // Body
+  if (m >= 3) c.drawThickLine(198, 154, 168, 186, 6, manColor);   // Left arm
+  if (m >= 4) c.drawThickLine(198, 154, 228, 186, 6, manColor);   // Right arm
+  if (m >= 5) c.drawThickLine(198, 208, 172, 248, 6, manColor);   // Left leg
+  if (m >= 6) c.drawThickLine(198, 208, 224, 248, 6, manColor);   // Right leg
+
+  // Right-top word slots
+  const letters = game.word.split('');
+  const slotGap = 8;
+  const maxSlotW = 332;
+  const slotSize = Math.min(48, Math.floor((maxSlotW - (letters.length - 1) * slotGap) / letters.length));
+  const totalSlotsW = letters.length * slotSize + (letters.length - 1) * slotGap;
+  const slotStartX = 274 + Math.round((334 - totalSlotsW) / 2);
+  const slotY = 34;
+
+  letters.forEach((ch, idx) => {
+    const x = slotStartX + idx * (slotSize + slotGap);
+    const revealed = game.guessed.has(ch);
+    const showMissed = !revealed && game.status === 'lost';
+
+    let bg = '#1E2738';
+    if (revealed) bg = PALETTE.emerald;
+    else if (showMissed) bg = PALETTE.red;
+
+    c.fillRoundedRect(x, slotY, slotSize, slotSize, 8, bg);
+    if (revealed || showMissed) {
+      const textScale = slotSize >= 44 ? 3 : 2;
+      const textY = slotY + Math.round((slotSize - 7 * textScale) / 2);
+      c.drawText(ch, x + slotSize / 2, textY, textScale, '#FFFFFF', 'center');
+    }
+  });
+
+  // Right-middle A-Z keyboard (7-7-7-5 layout matching reference)
+  const kbRows = [
+    ['A', 'B', 'C', 'D', 'E', 'F', 'G'],
+    ['H', 'I', 'J', 'K', 'L', 'M', 'N'],
+    ['O', 'P', 'Q', 'R', 'S', 'T', 'U'],
+    ['V', 'W', 'X', 'Y', 'Z'],
+  ];
+  const keyW = 42;
+  const keyH = 42;
+  const keyGap = 6;
+  const kbTopY = 104;
+  const kbCenterX = 274 + 167;
+
+  kbRows.forEach((row, rIdx) => {
+    const rowW = row.length * keyW + (row.length - 1) * keyGap;
+    const rowStartX = Math.round(kbCenterX - rowW / 2);
+    const y = kbTopY + rIdx * (keyH + keyGap);
+
+    row.forEach((ch, cIdx) => {
+      const x = rowStartX + cIdx * (keyW + keyGap);
+      const isGuessed = game.guessed.has(ch);
+      const isHit = isGuessed && game.word.includes(ch);
+      const isMiss = isGuessed && !isHit;
+
+      const bg = isHit ? PALETTE.emerald : isMiss ? '#1A2233' : '#2C374C';
+      const fg = isHit ? '#FFFFFF' : isMiss ? '#475569' : '#F8FAFC';
+
+      c.fillRoundedRect(x, y, keyW, keyH, 7, bg);
+      c.drawText(ch, x + keyW / 2, y + 14, 2, fg, 'center');
+    });
+  });
+
+  // Footer status
+  let footer = `MISTAKES: ${m}/${game.maxMistakes}`;
+  let footerColor = PALETTE.muted;
+  if (game.status === 'won') {
+    footer = `YOU WON! +${game.reward} COINS`;
+    footerColor = PALETTE.emerald;
+  } else if (game.status === 'lost') {
+    footer = `GAME OVER - WORD: ${game.word}`;
+    footerColor = PALETTE.red;
+  }
+  c.drawText(footer, 320, 336, 2, footerColor, 'center');
+
+  return new AttachmentBuilder(c.toPngBuffer(), { name: 'hangman-board.png' });
+}
+
 module.exports = {
   renderBlackjackBoard,
   renderTttBoard,
   renderMinesBoard,
   renderVaultBoard,
   renderElementalBoard,
+  renderHangmanBoard,
 };

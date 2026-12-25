@@ -10,6 +10,7 @@ const { buildCoinflipComponents } = require('../../utils/games/coinflipGame.js')
 const { createMinesGame, buildMinesPayload } = require('../../utils/games/minesGame.js');
 const { createElementalGame, buildElementalPayload } = require('../../utils/games/elementalGame.js');
 const { createVaultGame, buildVaultPayload } = require('../../utils/games/vaultGame.js');
+const { createHangmanGame, buildHangmanPayload } = require('../../utils/games/hangmanGame.js');
 const { renderTttBoard, renderBlackjackBoard } = require('../../utils/games/gameRenderer.js');
 const {
   createReactionGame,
@@ -20,6 +21,11 @@ const {
 
 async function launchGameByKey(interaction, selected) {
   const userStats = getUserStats(interaction.guildId, interaction.user.id);
+
+  if (selected === 'hangman') {
+    const game = createHangmanGame(interaction.guildId, interaction.user.id);
+    return interaction.update(buildHangmanPayload(game));
+  }
 
   if (selected === 'mines') {
     const bet = 50;

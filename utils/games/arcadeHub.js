@@ -27,15 +27,16 @@ function buildArcadeHub(guildId, user) {
     .setTitle('🕹️ Silhouette Arcade Lounge 2.0')
     .setDescription(
       `Selamat datang di arena game interaktif, **${user.displayName || user.username}**!\n` +
-      'Pilih langsung dari **11 mini-game interaktif** di dropdown bawah, atau klik **🎲 Game Acak** untuk kejutan!\n\n' +
+      'Pilih langsung dari **12 mini-game interaktif** di dropdown bawah, atau klik **🎲 Game Acak** untuk kejutan!\n\n' +
       `**👤 Profil Pemain (${title}):**\n` +
       `• 💰 **Saldo:** ${formatCoins(stats.coins)} • 📊 **Win Rate:** \`${winRate}%\` (\`${stats.wins}W/${stats.losses}L\`)\n` +
       `• 🔥 **Win Streak:** \`${stats.streak}x\` *(Rekor: \`${stats.highestStreak}x\`)*`
     )
     .addFields(
       {
-        name: '✨ Game Antimainstream (Baru!)',
+        name: '✨ Game Visual & Antimainstream (Baru!)',
         value:
+          '• 🪢 **Hangman** — Tebak kata dengan papan visual & keyboard A–Z real-time!\n' +
           '• 💣 **Ranjau Berlian** — Grid 4×4 *push-your-luck*, buka 💎 & cashout sebelum kena 💣!\n' +
           '• 🃏 **Duel Elemen** — Pertarungan taktis 4 elemen + Perisai melawan Boss AI!\n' +
           '• 🔐 **Pembobol Brankas** — Deduksi kode 4 digit ala Mastermind (`🟩🟨⬛`)!\n' +
@@ -55,8 +56,13 @@ function buildArcadeHub(guildId, user) {
 
   const selectMenu = new StringSelectMenuBuilder()
     .setCustomId('game_hub_select')
-    .setPlaceholder('🎮 Pilih 1 dari 11 permainan untuk langsung mulai...')
+    .setPlaceholder('🎮 Pilih 1 dari 12 permainan untuk langsung mulai...')
     .addOptions(
+      new StringSelectMenuOptionBuilder()
+        .setLabel('✨ Hangman (Tebak Kata Visual)')
+        .setValue('hangman')
+        .setDescription('Tebak kata rahasia dengan papan gambar & keyboard A-Z interaktif')
+        .setEmoji('🪢'),
       new StringSelectMenuOptionBuilder()
         .setLabel('✨ Ranjau Berlian (Mines Cashout)')
         .setValue('mines')

@@ -9,7 +9,7 @@ const {
 const { buildArcadeHub } = require('../../utils/games/arcadeHub.js');
 const { launchGameByKey } = require('../selectMenus/gameHubSelect.js');
 
-const RANDOM_POOL = ['mines', 'elemental', 'vault', 'reaction', 'trivia', 'rps', 'coinflip', 'tictactoe'];
+const RANDOM_POOL = ['hangman', 'mines', 'elemental', 'vault', 'reaction', 'trivia', 'rps', 'coinflip', 'tictactoe'];
 
 module.exports = {
   customId: [
@@ -28,7 +28,7 @@ module.exports = {
 
     if (interaction.customId === 'game_hub_random') {
       const stats = getUserStats(interaction.guildId, interaction.user.id);
-      const affordable = stats.coins >= 75 ? RANDOM_POOL : ['vault', 'reaction', 'trivia'];
+      const affordable = stats.coins >= 75 ? RANDOM_POOL : ['hangman', 'vault', 'reaction', 'trivia'];
       const picked = affordable[crypto.randomInt(0, affordable.length)];
       return launchGameByKey(interaction, picked);
     }
@@ -87,8 +87,9 @@ module.exports = {
           { name: '🔥 Win Streak', value: `\`${stats.streak}x\` (Rekor: \`${stats.highestStreak}x\`)`, inline: true },
           { name: '📊 Win Rate', value: `\`${winRate}%\` (${stats.wins}W / ${stats.losses}L)`, inline: true },
           {
-            name: '✨ Game Antimainstream',
+            name: '✨ Game Visual & Antimainstream',
             value:
+              `• 🪢 Hangman: \`${stats.games.hangman?.wins || 0}W / ${stats.games.hangman?.played || 0}\`\n` +
               `• 💣 Ranjau Berlian: \`${stats.games.mines?.wins || 0}W / ${stats.games.mines?.played || 0}\`\n` +
               `• 🃏 Duel Elemen: \`${stats.games.elemental?.wins || 0}W / ${stats.games.elemental?.played || 0}\`\n` +
               `• 🔐 Pembobol Brankas: \`${stats.games.vault?.wins || 0}W / ${stats.games.vault?.played || 0}\`\n` +
