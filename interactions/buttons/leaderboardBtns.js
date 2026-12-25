@@ -6,11 +6,13 @@ module.exports = {
   async execute(interaction) {
     const parts = interaction.customId.split('|');
     const targetPage = parseInt(parts[1], 10) || 1;
+    const mode = parts[2] || 'xp';
 
     const payload = buildLeaderboardPayload(
       interaction.guild,
       targetPage,
-      interaction.user.id
+      interaction.user.id,
+      mode
     );
 
     await interaction.update(payload);

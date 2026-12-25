@@ -366,6 +366,14 @@ function gracefulShutdown(signal) {
   }
 
   try {
+    const { flushLevelsSync } = require('./utils/levelManager.js');
+    flushLevelsSync();
+    console.log('✅ [SHUTDOWN] Data leveling & XP berhasil disimpan.');
+  } catch (e) {
+    console.error('❌ [SHUTDOWN ERROR] Gagal menyimpan data leveling:', e);
+  }
+
+  try {
     const { flushReportsSync } = require('./utils/reportManager.js');
     flushReportsSync();
     console.log('✅ [SHUTDOWN] Data laporan pengaduan berhasil disimpan.');

@@ -17,6 +17,7 @@ module.exports = {
   customId: [
     'btn_level_toggle',
     'btn_level_voice_toggle',
+    'btn_level_double_xp',
     'btn_level_msg_modal',
     'btn_level_add_reward',
     'btn_level_add_mult',
@@ -51,6 +52,20 @@ module.exports = {
       updateServerConfig(interaction.guildId, { levelingVoiceEnabled: newStatus });
       const dashboard = buildLevelDashboard(interaction.guildId, interaction.guild);
 
+      return interaction.update({
+        embeds: [dashboard.embed],
+        components: dashboard.components,
+      });
+    }
+
+    // 2b. Toggle Event 2x XP Global On/Off
+    if (customId === 'btn_level_double_xp') {
+      const currentConfig = getServerConfig(interaction.guildId);
+      const isCurrentlyDouble = (parseFloat(currentConfig.levelingGlobalMultiplier) || 1) >= 2;
+      updateServerConfig(interaction.guildId, {
+        levelingGlobalMultiplier: isCurrentlyDouble ? 1 : 2,
+      });
+      const dashboard = buildLevelDashboard(interaction.guildId, interaction.guild);
       return interaction.update({
         embeds: [dashboard.embed],
         components: dashboard.components,

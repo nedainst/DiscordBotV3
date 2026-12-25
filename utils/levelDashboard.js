@@ -53,7 +53,13 @@ function buildLevelDashboard(guildId, guild) {
   const minXp = serverConfig.levelingMinXp || 15;
   const maxXp = serverConfig.levelingMaxXp || 25;
   const cdSec = serverConfig.levelingCooldownSec || 60;
-  const xpConfigStr = `• **Rentang XP Pesan:** \`${minXp} - ${maxXp} XP / pesan\`\n• **Cooldown Anti-Spam:** \`${cdSec} detik\`\n• **Voice Chat XP:** ${voiceStr}`;
+  const globalMult = parseFloat(serverConfig.levelingGlobalMultiplier) || 1;
+  const isDoubleXp = globalMult >= 2;
+  const xpConfigStr =
+    `• **Rentang XP Pesan:** \`${minXp} - ${maxXp} XP / pesan\`\n` +
+    `• **Cooldown Anti-Spam:** \`${cdSec} detik\`\n` +
+    `• **Voice Chat XP:** ${voiceStr}\n` +
+    `• **Event Global Multiplier:** ${isDoubleXp ? '⚡ **2x XP AKTIF (Event Bonus)**' : '1x (Normal)'}`;
 
   // Format Role Rewards
   const roleRewards = serverConfig.levelingRoleRewards || {};
@@ -212,12 +218,22 @@ function buildLevelDashboard(guildId, guild) {
       .setEmoji('🧪')
   );
 
+  // Row 4: Event 2x XP Toggle
+  const btnRow2 = new ActionRowBuilder().addComponents(
+    new ButtonBuilder()
+      .setCustomId('btn_level_double_xp')
+      .setLabel(isDoubleXp ? 'Event 2x XP: ON ⚡' : 'Aktifkan Event 2x XP ⚡')
+      .setStyle(isDoubleXp ? ButtonStyle.Success : ButtonStyle.Secondary)
+      .setEmoji('⚡')
+  );
+
   return {
     embed,
     components: [
       new ActionRowBuilder().addComponents(menuSelect),
       new ActionRowBuilder().addComponents(channelSelect),
       btnRow,
+      btnRow2,
     ],
   };
 }

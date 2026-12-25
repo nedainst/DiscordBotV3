@@ -90,6 +90,32 @@ function scheduleLevelsSave() {
   }, 500);
 }
 
+function flushLevelsSync() {
+  if (levelsWriteTimer) {
+    clearTimeout(levelsWriteTimer);
+    levelsWriteTimer = null;
+  }
+  if (!levelsCache) return;
+  try {
+    ensureDataStorage();
+    const dataStr = JSON.stringify(levelsCache, null, 2);
+    fs.writeFileSync(LEVELS_FILE, dataStr, 'utf-8');
+    fs.writeFileSync(LEVELS_BAK, dataStr, 'utf-8');
+  } catch (err) {
+    console.error('[LEVELS FLUSH ERROR] Gagal menyimpan levels.json:', err);
+  }
+}
+
+function getTodayDateKey() {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+}
+
+function getYesterdayDateKey() {
+  const d = new Date(Date.now() - 86400000);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 /**
  * Mendapatkan total kumulatif XP yang dibutuhkan untuk mencapai level tertentu
  * @param {number} level
@@ -157,6 +183,10 @@ function getLevelProgress(totalXp) {
     currentLevelXp,
     nextLevelXp,
     progressPercent,
+    // Alias kompatibilitas untuk command/template lama
+    currentXp: currentLevelXp,
+    requiredXp: nextLevelXp,
+    percentage: progressPercent,
   };
 }
 
@@ -307,7 +337,7 @@ function getUserRank(guildId, userId) {
  * @param {number} [page=1]
  * @param {number} [limit=10]
  */
-function getLeaderboard(guildId, page = 1, limit = 10) {
+function getLeaderboard(guildId, page = 1, limit = 10, sortBy = 'xp') {
   if (!levelsCache) loadLevels();
   const guildData = levelsCache[guildId] || {};
   const sorted = Object.entries(guildData)
@@ -316,7 +346,11 @@ function getLeaderboard(guildId, page = 1, limit = 10) {
       ...data,
       level: data.level !== undefined ? data.level : getLevelFromTotalXp(data.xp || 0),
     }))
-    .sort((a, b) => (b.xp || 0) - (a.xp || 0));
+    .sort((a, b) => {
+      if (sortBy === 'messages') return (b.messages || 0) - (a.messages || 0);
+      if (sortBy === 'voice') return (b.voiceSeconds || 0) - (a.voiceSeconds || 0);
+      return (b.xp || 0) - (a.xp || 0);
+    });
 
   const totalMembers = sorted.length;
   const totalPages = Math.max(1, Math.ceil(totalMembers / limit));
@@ -332,6 +366,7 @@ function getLeaderboard(guildId, page = 1, limit = 10) {
     currentPage,
     totalPages,
     totalMembers,
+    sortBy,
   };
 }
 
@@ -357,6 +392,8 @@ async function handleRoleRewards(member, newLevel, serverConfig) {
     .filter((lvl) => !isNaN(lvl))
     .sort((a, b) => a - b);
 
+  const highestQualifying = rewardLevels.filter((lvl) => lvl <= newLevel).pop();
+
   for (const lvl of rewardLevels) {
     const roleId = rewards[String(lvl)];
     const role = member.guild.roles.cache.get(roleId);
@@ -365,14 +402,13 @@ async function handleRoleRewards(member, newLevel, serverConfig) {
     // Pastikan posisi role bot lebih tinggi
     if (botMember.roles.highest.position <= role.position) continue;
 
-    if (lvl === newLevel) {
-      if (!member.roles.cache.has(role.id)) {
-        await member.roles.add(role).catch(() => {});
-        awardedRole = role;
-      }
-    } else if (lvl < newLevel && !stackRoles) {
-      // Jika mode Replace Role aktif, cabut role hadiah level sebelumnya
-      if (member.roles.cache.has(role.id)) {
+    if (lvl <= newLevel) {
+      if (stackRoles || lvl === highestQualifying) {
+        if (!member.roles.cache.has(role.id)) {
+          await member.roles.add(role).catch(() => {});
+          awardedRole = role;
+        }
+      } else if (!stackRoles && member.roles.cache.has(role.id)) {
         await member.roles.remove(role).catch(() => {});
       }
     }
@@ -586,7 +622,7 @@ async function handleMessageXp(message, serverConfig) {
   const maxXp = serverConfig.levelingMaxXp !== undefined ? Number(serverConfig.levelingMaxXp) : 25;
   let baseAmount = Math.floor(Math.random() * (maxXp - minXp + 1)) + minXp;
 
-  // Cek Role Multiplier (Booster / VIP XP)
+  // Cek Role Multiplier (Booster / VIP XP) + Global Event Multiplier (mis. 2x XP) + Daily Streak Bonus
   const multipliers = serverConfig.levelingMultipliers || {};
   let highestMultiplier = 1;
 
@@ -601,7 +637,22 @@ async function handleMessageXp(message, serverConfig) {
     }
   }
 
-  const finalXp = Math.round(baseAmount * highestMultiplier);
+  const globalMult = Math.max(1, parseFloat(serverConfig.levelingGlobalMultiplier) || 1);
+
+  // Update Daily Activity Streak (bonus +5% per hari berturut-turut, maks +50%)
+  const userObj = getUserData(guildId, userId);
+  const todayKey = getTodayDateKey();
+  if (userObj.lastActiveDate !== todayKey) {
+    if (userObj.lastActiveDate === getYesterdayDateKey()) {
+      userObj.streakDays = (userObj.streakDays || 1) + 1;
+    } else {
+      userObj.streakDays = 1;
+    }
+    userObj.lastActiveDate = todayKey;
+  }
+  const streakBonusMult = 1 + Math.min(0.5, Math.max(0, (userObj.streakDays || 1) - 1) * 0.05);
+
+  const finalXp = Math.round(baseAmount * highestMultiplier * globalMult * streakBonusMult);
 
   // Tambahkan XP
   const result = addXp(guildId, userId, finalXp, { isMessage: true });
@@ -638,9 +689,11 @@ async function handleVoiceXp(oldState, newState) {
 
   const now = Date.now();
 
-  // 1. Member Masuk Voice Room
+  // 1. Member Masuk Voice Room (abaikan AFK channel)
   if (isJoined || (isSwitched && !voiceStateMap.has(key))) {
-    voiceStateMap.set(key, { joinTime: now, channelId: newState.channelId });
+    if (newState.channelId !== guild.afkChannelId) {
+      voiceStateMap.set(key, { joinTime: now, channelId: newState.channelId });
+    }
     return;
   }
 
@@ -649,18 +702,19 @@ async function handleVoiceXp(oldState, newState) {
     const session = voiceStateMap.get(key);
     voiceStateMap.delete(key);
 
-    if (session && session.joinTime) {
+    if (session && session.joinTime && session.channelId !== guild.afkChannelId) {
       const durationSec = Math.floor((now - session.joinTime) / 1000);
-      // Minimal 60 detik di voice channel
-      if (durationSec >= 60) {
-        // Cek apakah bukan sendiri di room (Cegah AFK XP Farming solo)
+      // Minimal 60 detik di voice channel & tidak sedang self-deafened
+      if (durationSec >= 60 && !oldState.selfDeaf) {
+        // Karena member ini baru saja keluar, nonBotMembers >= 1 berarti sebelumnya ada >= 2 orang (bukan solo AFK)
         const oldChannel = guild.channels.cache.get(session.channelId);
-        const nonBotMembers = oldChannel ? oldChannel.members.filter((m) => !m.user.bot).size : 2;
+        const remainingHumans = oldChannel ? oldChannel.members.filter((m) => !m.user.bot).size : 1;
 
-        if (nonBotMembers >= 2) {
+        if (remainingHumans >= 1) {
           const minutes = Math.floor(durationSec / 60);
           const xpPerMin = serverConfig.levelingVoiceXpPerMin !== undefined ? Number(serverConfig.levelingVoiceXpPerMin) : 10;
-          const voiceXp = minutes * xpPerMin;
+          const globalMult = Math.max(1, parseFloat(serverConfig.levelingGlobalMultiplier) || 1);
+          const voiceXp = Math.round(minutes * xpPerMin * globalMult);
 
           // Catat menit voice chat untuk quest & badges
           try {
@@ -702,42 +756,64 @@ function updateUserProfile(guildId, userId, data = {}) {
   return user;
 }
 
-function buildLeaderboardPayload(guild, targetPage = 1, callerUserId = null) {
+function formatVoiceTime(seconds) {
+  const sec = Math.max(0, Math.floor(seconds || 0));
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  if (h > 0) return `${h}j ${m}m`;
+  if (m > 0) return `${m}m`;
+  return `${sec}d`;
+}
+
+function buildLeaderboardPayload(guild, targetPage = 1, callerUserId = null, sortBy = 'xp') {
   const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
   const config = require('../config.json');
+  const serverConfig = getServerConfig(guild.id);
   const page = Math.max(1, parseInt(targetPage, 10) || 1);
-  const { entries, currentPage, totalPages, totalMembers } = getLeaderboard(guild.id, page, 10);
+  const mode = ['xp', 'messages', 'voice'].includes(sortBy) ? sortBy : 'xp';
+  const { entries, currentPage, totalPages, totalMembers } = getLeaderboard(guild.id, page, 10, mode);
   const callerData = callerUserId ? getUserData(guild.id, callerUserId) : null;
   const callerProg = callerData ? getLevelProgress(callerData.xp || 0) : null;
   const callerRank = callerUserId ? getUserRank(guild.id, callerUserId) : null;
 
+  const modeTitle = mode === 'messages'
+    ? '💬 Top Chat Teraktif'
+    : mode === 'voice'
+      ? '🎙️ Top Voice Terlama'
+      : '⭐ Top Level & XP';
+
+  const globalMult = parseFloat(serverConfig.levelingGlobalMultiplier) || 1;
+  const eventBanner = globalMult > 1 ? `⚡ **EVENT ${globalMult}x XP SEDANG AKTIF!**\n\n` : '';
+
   const medals = ['🥇', '🥈', '🥉'];
   let desc = '';
   if (entries.length === 0) {
-    desc = '*(Belum ada data member yang aktif mengumpulkan XP di server ini)*\n\nMulai kirim pesan dan aktif di voice channel untuk meraih peringkat teratas!';
+    desc = `${eventBanner}*(Belum ada data member yang aktif mengumpulkan XP di server ini)*\n\nMulai kirim pesan dan aktif di voice channel untuk meraih peringkat teratas!`;
   } else {
-    desc = entries
+    desc = eventBanner + entries
       .map((e) => {
         const medal = medals[e.position - 1] || `\`#${e.position}\``;
         const tier = getRankTier(e.level);
         const xpFormatted = Number(e.xp || 0).toLocaleString('id-ID');
         const msgs = Number(e.messages || 0).toLocaleString('id-ID');
+        const voiceStr = formatVoiceTime(e.voiceSeconds || 0);
+        const streakStr = (e.streakDays || 0) >= 2 ? ` • 🔥 ${e.streakDays}h` : '';
 
         return (
           `${medal} <@${e.userId}>\n` +
-          `> ${tier.emoji} **Level ${e.level}** (${tier.name}) • \`${xpFormatted} XP\` • 💬 \`${msgs} pesan\``
+          `> ${tier.emoji} **Lv.${e.level}** (${tier.name}) • \`${xpFormatted} XP\` • 💬 \`${msgs}\` • 🎙️ \`${voiceStr}\`${streakStr}`
         );
       })
       .join('\n\n');
   }
 
   const embed = new EmbedBuilder()
-    .setColor(config.colors?.primary || '#5865F2')
+    .setColor(globalMult > 1 ? '#F59E0B' : (config.colors?.primary || '#5865F2'))
     .setAuthor({
-      name: `🏆 Papan Peringkat (Leaderboard) • ${guild.name}`,
+      name: `🏆 Papan Peringkat • ${guild.name}`,
       iconURL: guild.iconURL({ dynamic: true }) || undefined,
     })
-    .setTitle(`Peringkat Level & Keaktifan Server (Halaman ${currentPage}/${totalPages})`)
+    .setTitle(`${modeTitle} (Halaman ${currentPage}/${totalPages})`)
     .setDescription(desc)
     .setFooter({
       text: `Total ${totalMembers} Anggota Terdata • Halaman ${currentPage} dari ${totalPages}`,
@@ -753,24 +829,43 @@ function buildLeaderboardPayload(guild, targetPage = 1, callerUserId = null) {
     });
   }
 
-  const row = new ActionRowBuilder().addComponents(
+  const rowFilter = new ActionRowBuilder().addComponents(
     new ButtonBuilder()
-      .setCustomId(`lb_page|${currentPage - 1}`)
-      .setLabel('◀ Sebelumnya')
-      .setStyle(ButtonStyle.Primary)
-      .setDisabled(currentPage <= 1),
+      .setCustomId(`lb_page|1|xp`)
+      .setLabel('Top XP')
+      .setStyle(mode === 'xp' ? ButtonStyle.Primary : ButtonStyle.Secondary)
+      .setEmoji('⭐'),
     new ButtonBuilder()
-      .setCustomId(`lb_page|${currentPage + 1}`)
-      .setLabel('Berikutnya ▶')
-      .setStyle(ButtonStyle.Primary)
-      .setDisabled(currentPage >= totalPages),
+      .setCustomId(`lb_page|1|messages`)
+      .setLabel('Top Chat')
+      .setStyle(mode === 'messages' ? ButtonStyle.Primary : ButtonStyle.Secondary)
+      .setEmoji('💬'),
     new ButtonBuilder()
-      .setCustomId(`lb_page|${currentPage}`)
-      .setLabel('🔄 Segarkan')
-      .setStyle(ButtonStyle.Secondary)
+      .setCustomId(`lb_page|1|voice`)
+      .setLabel('Top Voice')
+      .setStyle(mode === 'voice' ? ButtonStyle.Primary : ButtonStyle.Secondary)
+      .setEmoji('🎙️')
   );
 
-  return { embeds: [embed], components: [row] };
+  const rowNav = new ActionRowBuilder().addComponents(
+    new ButtonBuilder()
+      .setCustomId(`lb_page|${currentPage - 1}|${mode}`)
+      .setLabel('◀ Sebelumnya')
+      .setStyle(ButtonStyle.Secondary)
+      .setDisabled(currentPage <= 1),
+    new ButtonBuilder()
+      .setCustomId(`lb_page|${currentPage + 1}|${mode}`)
+      .setLabel('Berikutnya ▶')
+      .setStyle(ButtonStyle.Secondary)
+      .setDisabled(currentPage >= totalPages),
+    new ButtonBuilder()
+      .setCustomId(`lb_page|${currentPage}|${mode}`)
+      .setLabel('Segarkan')
+      .setStyle(ButtonStyle.Secondary)
+      .setEmoji('🔄')
+  );
+
+  return { embeds: [embed], components: [rowFilter, rowNav] };
 }
 
 /**
@@ -834,4 +929,6 @@ module.exports = {
   sendLevelUpAnnouncement,
   handleMessageXp,
   handleVoiceXp,
+  flushLevelsSync,
+  formatVoiceTime,
 };
