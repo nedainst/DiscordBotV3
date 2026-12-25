@@ -1,55 +1,40 @@
 const { MessageFlags } = require('discord.js');
 const {
   HELP_CATEGORIES,
-  isStaffMember,
-  buildHelpHomeEmbed,
-  buildHelpCategoryEmbed,
-  buildHelpNavButtons,
-  buildHelpSelectMenu,
+  isMemberStaff,
+  buildHelpHome,
+  buildHelpCategory,
 } = require('../../commands/utility/help.js');
 
 module.exports = {
-  customId: 'help_category_select',
+  customId: ['help_sel_cat', 'help_category_select'],
 
-  async execute(interaction, client) {
-    const selected = interaction.values[0];
-    const guild = interaction.guild;
-    const member = interaction.member;
-    const isStaff = isStaffMember(member);
+  async execute(interaction) {
+    const rawValue = interaction.values?.[0] || 'home';
+    const isStaff = isMemberStaff(interaction);
 
-    if (selected === 'help_home') {
-      const embed = buildHelpHomeEmbed(client, guild, member);
+    if (rawValue === 'home' || rawValue === 'help_home') {
+      const home = buildHelpHome(interaction, isStaff);
       return interaction.update({
-        embeds: [embed],
-        components: [buildHelpNavButtons('home', isStaff), buildHelpSelectMenu(isStaff, 'home')],
+        embeds: [home.embed],
+        components: home.components,
       });
     }
 
-    const catKey = selected.replace(/^help_cat_/, '');
+    const catKey = rawValue.replace(/^help_cat_/, '');
     const cat = HELP_CATEGORIES[catKey];
 
-    if (!cat) {
-      const embed = buildHelpHomeEmbed(client, guild, member);
-      return interaction.update({
-        embeds: [embed],
-        components: [buildHelpNavButtons('home', isStaff), buildHelpSelectMenu(isStaff, 'home')],
-      });
-    }
-
-    if (cat.staffOnly && !isStaff) {
+    if (cat?.staffOnly && !isStaff) {
       return interaction.reply({
         content: '❌ **Akses Ditolak:** Kategori ini khusus untuk Admin & Staf Server.',
         flags: MessageFlags.Ephemeral,
       });
     }
 
-    const embed = buildHelpCategoryEmbed(client, guild, catKey);
-    const navRow = buildHelpNavButtons(catKey, isStaff);
-    const selectRow = buildHelpSelectMenu(isStaff, catKey);
-
+    const view = buildHelpCategory(interaction, catKey, isStaff);
     return interaction.update({
-      embeds: [embed],
-      components: [navRow, selectRow],
+      embeds: [view.embed],
+      components: view.components,
     });
   },
 };
