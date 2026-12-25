@@ -19,6 +19,7 @@ const config = require('../../config.json');
 module.exports = {
   customId: [
     'btn_report_start_flow',
+    'report_open_flow',
     'btn_report_cancel_flow',
   ],
 
