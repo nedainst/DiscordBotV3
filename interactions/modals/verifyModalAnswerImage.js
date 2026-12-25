@@ -1,8 +1,9 @@
-const { MessageFlags } = require('discord.js');
+const { MessageFlags, AttachmentBuilder } = require('discord.js');
 const { getServerConfig } = require('../../config/database.js');
 const captchaManager = require('../../utils/captchaManager.js');
 const { VerifyManager } = require('../../utils/verifyManager.js');
 const { LogManager } = require('../../utils/logManager.js');
+const { renderVerifiedPassCard } = require('../../utils/verifyVisualRenderer.js');
 const BotEmbed = require('../../utils/embedBuilder.js');
 
 module.exports = {
@@ -96,13 +97,20 @@ module.exports = {
         roleNotice += `\nRole unverified <@&${result.roleRemoved.id}> telah dicabut secara otomatis.`;
       }
 
+      const passBuffer = renderVerifiedPassCard({
+        username: interaction.user.username,
+        serverName: interaction.guild.name,
+      });
+      const passFile = new AttachmentBuilder(passBuffer, { name: 'verified-pass.png' });
+
       return interaction.editReply({
         embeds: [
           BotEmbed.success(
             'Verifikasi Berhasil!',
             `Selamat datang di **${interaction.guild.name}**!\n\n${roleNotice}\nAnda sekarang sudah dapat berinteraksi di seluruh channel server.`
-          ),
+          ).setImage('attachment://verified-pass.png'),
         ],
+        files: [passFile],
       });
     } catch (err) {
       console.error('[IMAGE CAPTCHA VERIFY ROLE ERROR]', err);

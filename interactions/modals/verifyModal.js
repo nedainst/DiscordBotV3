@@ -1,4 +1,5 @@
-const { MessageFlags } = require('discord.js');
+const { MessageFlags, AttachmentBuilder } = require('discord.js');
+const { renderVerifiedPassCard } = require('../../utils/verifyVisualRenderer.js');
 const { getServerConfig } = require('../../config/database.js');
 const captchaManager = require('../../utils/captchaManager.js');
 const { VerifyManager } = require('../../utils/verifyManager.js');
@@ -104,13 +105,20 @@ module.exports = {
         roleNotice += `\nRole unverified <@&${result.roleRemoved.id}> telah dicabut secara otomatis.`;
       }
 
+      const passBuf = renderVerifiedPassCard({
+        username: interaction.member?.displayName || interaction.user.username,
+        serverName: interaction.guild.name,
+      });
+      const passFile = new AttachmentBuilder(passBuf, { name: 'verified-pass.png' });
+
+      const successEmbed = BotEmbed.success(
+        'Verifikasi Berhasil!',
+        `Selamat datang di **${interaction.guild.name}**!\n\n${roleNotice}\nAnda sekarang memiliki akses ke seluruh channel server.`
+      ).setImage('attachment://verified-pass.png');
+
       const successPayload = {
-        embeds: [
-          BotEmbed.success(
-            'Verifikasi Berhasil!',
-            `Selamat datang di **${interaction.guild.name}**!\n\n${roleNotice}\nAnda sekarang memiliki akses ke seluruh channel server.`
-          ),
-        ],
+        embeds: [successEmbed],
+        files: [passFile],
       };
 
       if (result.starterRolesRow) {

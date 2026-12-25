@@ -20,32 +20,32 @@ module.exports = {
       });
     }
 
-    // 2. Cek apakah sesi gambar masih aktif
+    // 2. Cek apakah sesi gambar / matematika masih aktif
     const session = captchaManager.getSession(interaction.user.id);
-    if (!session || session.type !== 'image') {
+    if (!session || (session.type !== 'image' && session.type !== 'math')) {
       return interaction.reply({
         embeds: [
           BotEmbed.warning(
             'Sesi Kedaluwarsa',
-            'Sesi gambar captcha Anda telah habis waktunya. Silakan klik kembali tombol **"Mulai Verifikasi"** di panel utama!'
+            'Sesi verifikasi Anda telah habis waktunya. Silakan klik kembali tombol **"Mulai Verifikasi"** di panel utama!'
           ),
         ],
         flags: MessageFlags.Ephemeral,
       });
     }
 
-    // 3. Tampilkan Modal Form
+    const isMath = session.type === 'math';
     const modal = new ModalBuilder()
-      .setCustomId('verify_modal_answer_image')
-      .setTitle('🛡️ Masukkan Kode Captcha');
+      .setCustomId(isMath ? 'verify_submit_modal' : 'verify_modal_answer_image')
+      .setTitle(isMath ? '🧮 Masukkan Jawaban Matematika' : '🛡️ Masukkan Kode Captcha');
 
     const codeInput = new TextInputBuilder()
-      .setCustomId('captcha_image_input')
-      .setLabel('Ketik 6 karakter pada gambar:')
+      .setCustomId(isMath ? 'captcha_code_input' : 'captcha_image_input')
+      .setLabel(isMath ? 'Ketik hasil perhitungan pada gambar:' : 'Ketik 6 karakter pada gambar:')
       .setStyle(TextInputStyle.Short)
-      .setPlaceholder('Contoh: 7BK92P')
+      .setPlaceholder(isMath ? 'Contoh: 23' : 'Contoh: 7BK92P')
       .setRequired(true)
-      .setMinLength(4)
+      .setMinLength(isMath ? 1 : 4)
       .setMaxLength(8);
 
     const surveyInput = new TextInputBuilder()

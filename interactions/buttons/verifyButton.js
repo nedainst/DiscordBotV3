@@ -243,39 +243,35 @@ module.exports = {
       });
     }
 
-    // ========================================================
-    // MODE 4: ➕ Hitungan Matematika Sederhana
-    // ========================================================
+    // MODE 4: ➕ Hitungan Matematika Visual
     if (currentMode === 'math') {
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
       const mathSession = captchaManager.createMathSession(interaction.user.id, config.verifyMaxAttempts);
+      const attachment = new AttachmentBuilder(mathSession.buffer, { name: 'math-captcha.png' });
 
-      const modal = new ModalBuilder()
-        .setCustomId('verify_submit_modal')
-        .setTitle(`🛡️ Hitung: ${mathSession.question}`);
+      const embed = new EmbedBuilder()
+        .setColor('#38BDF8')
+        .setTitle('🧮 Verifikasi Matematika Visual')
+        .setDescription(
+          `Hai ${interaction.user}, hitung hasil persamaan pada kartu gambar di bawah lalu klik **📝 Jawab Sekarang** untuk membuka akses server.`
+        )
+        .setImage('attachment://math-captcha.png')
+        .setFooter({ text: `Sisa percobaan: ${config.verifyMaxAttempts} kali • Batas waktu: 5 menit` })
+        .setTimestamp();
 
-      const captchaInput = new TextInputBuilder()
-        .setCustomId('captcha_code_input')
-        .setLabel(`Hitung: ${mathSession.question} = ?`)
-        .setStyle(TextInputStyle.Short)
-        .setPlaceholder('Ketik angka jawaban di sini...')
-        .setRequired(true)
-        .setMinLength(1)
-        .setMaxLength(6);
-
-      const surveyInput = new TextInputBuilder()
-        .setCustomId('captcha_survey_input')
-        .setLabel('Tujuan bergabung (Opsional):')
-        .setStyle(TextInputStyle.Paragraph)
-        .setPlaceholder('Contoh: Ngobrol santai, bermain game, diskusi...')
-        .setRequired(false)
-        .setMaxLength(200);
-
-      modal.addComponents(
-        new ActionRowBuilder().addComponents(captchaInput),
-        new ActionRowBuilder().addComponents(surveyInput)
+      const row = new ActionRowBuilder().addComponents(
+        new ButtonBuilder()
+          .setCustomId('verify_btn_answer_image')
+          .setLabel('Jawab Sekarang')
+          .setStyle(ButtonStyle.Success)
+          .setEmoji('📝')
       );
 
-      return interaction.showModal(modal);
+      return interaction.editReply({
+        embeds: [embed],
+        files: [attachment],
+        components: [row],
+      });
     }
 
     // ========================================================

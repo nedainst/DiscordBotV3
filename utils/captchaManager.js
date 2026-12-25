@@ -1,10 +1,5 @@
 const crypto = require('crypto');
-let Captcha = null;
-try {
-  ({ Captcha } = require('captcha-canvas'));
-} catch (err) {
-  console.warn('⚠️ [CAPTCHA WARN] captcha-canvas/skia-canvas tidak tersedia di OS host:', err.message);
-}
+const { renderCaptchaCard, renderMathChallengeCard } = require('./verifyVisualRenderer.js');
 
 /**
  * Kumpulan Simbol Emoji Ramah Pengguna & Mudah Dikenali
@@ -147,14 +142,8 @@ class CaptchaManager {
    */
   createImageSession(userId, maxAttempts = 3, ttlMs = 5 * 60 * 1000) {
     try {
-      const captcha = new Captcha(320, 110);
-      captcha.async = false;
-      captcha.drawTrace();
-      captcha.drawCaptcha();
-      captcha.addDecoy();
-
-      const buffer = captcha.png;
-      const code = captcha.text;
+      const code = this.generateCode(6);
+      const buffer = renderCaptchaCard(code, { attemptsLeft: maxAttempts, maxAttempts });
       const expiresAt = Date.now() + ttlMs;
 
       this.sessions.set(userId, {
@@ -170,7 +159,6 @@ class CaptchaManager {
       return { buffer, code };
     } catch (err) {
       console.error('[CAPTCHA IMAGE GENERATION ERROR]', err);
-      // Fallback ke string jika canvas gagal
       const fallbackCode = this.generateCode(6);
       this.sessions.set(userId, {
         type: 'text',
@@ -251,18 +239,20 @@ class CaptchaManager {
       code = String(a + b);
     }
 
+    const buffer = renderMathChallengeCard(question, { attemptsLeft: maxAttempts, maxAttempts });
     const expiresAt = Date.now() + ttlMs;
     this.sessions.set(userId, {
       type: 'math',
       question,
       code,
+      buffer,
       attempts: 0,
       maxAttempts,
       createdAt: Date.now(),
       expiresAt,
     });
 
-    return { question, code };
+    return { question, code, buffer };
   }
 
   /**
