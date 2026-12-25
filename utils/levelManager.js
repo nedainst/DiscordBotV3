@@ -849,17 +849,17 @@ function buildLeaderboardPayload(guild, targetPage = 1, callerUserId = null, sor
 
   const rowNav = new ActionRowBuilder().addComponents(
     new ButtonBuilder()
-      .setCustomId(`lb_page|${currentPage - 1}|${mode}`)
+      .setCustomId(`lb_page|${currentPage - 1}|${mode}|prev`)
       .setLabel('◀ Sebelumnya')
       .setStyle(ButtonStyle.Secondary)
       .setDisabled(currentPage <= 1),
     new ButtonBuilder()
-      .setCustomId(`lb_page|${currentPage + 1}|${mode}`)
+      .setCustomId(`lb_page|${currentPage + 1}|${mode}|next`)
       .setLabel('Berikutnya ▶')
       .setStyle(ButtonStyle.Secondary)
       .setDisabled(currentPage >= totalPages),
     new ButtonBuilder()
-      .setCustomId(`lb_page|${currentPage}|${mode}`)
+      .setCustomId(`lb_page|${currentPage}|${mode}|refresh`)
       .setLabel('Segarkan')
       .setStyle(ButtonStyle.Secondary)
       .setEmoji('🔄')
