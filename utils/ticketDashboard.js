@@ -5,57 +5,71 @@ const {
   ButtonStyle,
   ChannelSelectMenuBuilder,
   RoleSelectMenuBuilder,
+  StringSelectMenuBuilder,
+  StringSelectMenuOptionBuilder,
   ChannelType,
 } = require('discord.js');
 const { getServerConfig } = require('../config/database.js');
 const config = require('../config.json');
 
-/**
- * Membuat Embed dan Komponen Panel Tiket Publik yang dipasang di saluran tujuan
- * @param {string} guildId
- * @param {import('discord.js').Guild} guild
- */
+const TICKET_CATEGORIES = [
+  { key: 'general', label: 'Bantuan Umum', emoji: '🎫', desc: 'Pertanyaan server, kendala akun, atau panduan member' },
+  { key: 'report', label: 'Laporan Pelanggaran', emoji: '🚨', desc: 'Laporkan member toksik, spammer, scam, atau pelanggaran rules' },
+  { key: 'partner', label: 'Kerjasama & Partnership', emoji: '🤝', desc: 'Ajukan promosi silang, sponsorship, atau kolaborasi event' },
+  { key: 'appeal', label: 'Banding Sanksi / Unban', emoji: '⚖️', desc: 'Ajukan peninjauan ulang warn, timeout, atau sanksi lainnya' },
+  { key: 'bug', label: 'Lapor Bug / Kendala Bot', emoji: '🐛', desc: 'Laporkan error fitur bot atau kendala teknis channel' },
+];
+
 function generateTicketPanel(guildId, guild) {
   const serverConfig = getServerConfig(guildId);
+  const guildIcon = typeof guild?.iconURL === 'function' ? guild.iconURL({ dynamic: true }) : null;
 
   const defaultDesc =
-    `Selamat datang di layanan bantuan resmi **${guild.name}**!\n\n` +
-    `Butuh bantuan dari tim moderator, ingin melaporkan pelanggaran, atau mengajukan kerjasama?\n` +
-    `Silakan klik salah satu tombol di bawah ini. Anda akan diminta mengisi **formulir modal singkat**, lalu sistem akan membuatkan **ruang percakapan privat khusus** bersama staff kami.\n\n` +
-    `> 🔒 *Percakapan di dalam tiket bersifat rahasia dan hanya dapat diakses oleh Anda dan tim Staff/Admin.*`;
+    `Selamat datang di **Pusat Bantuan Resmi ${guild.name}**!\n\n` +
+    `Pilih kategori layanan melalui **dropdown di bawah** atau klik tombol cepat untuk membuka ruang tiket privat bersama tim staf.\n\n` +
+    `**📋 Panduan Singkat:**\n` +
+    `• Jelaskan masalahmu dengan jelas agar staf bisa membantu lebih cepat.\n` +
+    `• Percakapan di dalam tiket bersifat **100% privat** antara kamu dan tim staf.\n` +
+    `• Transkrip otomatis diarsipkan saat tiket selesai ditutup.`;
 
   const embed = new EmbedBuilder()
-    .setColor(serverConfig.ticketColor || config.colors.primary)
-    .setTitle(serverConfig.ticketTitle || '📩 Pusat Layanan & Tiket Bantuan Server')
+    .setColor(serverConfig.ticketColor || config.colors.primary || '#5865F2')
+    .setTitle(serverConfig.ticketTitle || '🎫 Pusat Layanan & Tiket Bantuan')
     .setDescription(serverConfig.ticketDesc || defaultDesc)
     .addFields(
-      {
-        name: '🎫 Tiket Bantuan Umum',
-        value: 'Pertanyaan seputar server, kendala teknis bot, atau panduan anggota.',
-        inline: true,
-      },
-      {
-        name: '🚨 Laporan Pelanggaran',
-        value: 'Pengaduan perilaku toksik, spammer, penipu, atau pelanggaran rules.',
-        inline: true,
-      },
-      {
-        name: '🤝 Kerjasama & Partnership',
-        value: 'Pengajuan promosi silang, sponsorship, kolaborasi server, atau event.',
-        inline: true,
-      }
+      { name: '🎫 Bantuan Umum', value: 'Pertanyaan server & panduan', inline: true },
+      { name: '🚨 Lapor Pelanggaran', value: 'Pengaduan member & scam', inline: true },
+      { name: '🤝 Kerjasama', value: 'Partnership & kolaborasi', inline: true },
+      { name: '⚖️ Banding Sanksi', value: 'Peninjauan warn / timeout', inline: true },
+      { name: '🐛 Kendala Teknis', value: 'Lapor bug bot / channel', inline: true },
+      { name: '🔒 Privasi', value: 'Khusus kamu & tim Staf', inline: true }
     )
-    .setThumbnail(typeof guild?.iconURL === 'function' ? guild.iconURL({ dynamic: true }) : null)
+    .setThumbnail(guildIcon)
     .setFooter({
-      text: serverConfig.ticketFooter || `${guild?.name || 'Server'} • Sistem Tiket Terpadu`,
-      iconURL: (typeof guild?.iconURL === 'function' ? guild.iconURL({ dynamic: true }) : null) || undefined,
+      text: serverConfig.ticketFooter || `${guild?.name || 'Server'} • Silhouette Bot Ticket 2.0`,
+      iconURL: guildIcon || undefined,
     })
     .setTimestamp();
 
-  const row = new ActionRowBuilder().addComponents(
+  const rowSelect = new ActionRowBuilder().addComponents(
+    new StringSelectMenuBuilder()
+      .setCustomId('ticket_open_select')
+      .setPlaceholder('🎫 Pilih kategori tiket bantuan yang kamu butuhkan...')
+      .addOptions(
+        TICKET_CATEGORIES.map((c) =>
+          new StringSelectMenuOptionBuilder()
+            .setLabel(c.label)
+            .setValue(c.key)
+            .setDescription(c.desc.substring(0, 95))
+            .setEmoji(c.emoji)
+        )
+      )
+  );
+
+  const rowQuick = new ActionRowBuilder().addComponents(
     new ButtonBuilder()
       .setCustomId('ticket_open_btn|general')
-      .setLabel('Buka Tiket Umum')
+      .setLabel('Bantuan Umum')
       .setStyle(ButtonStyle.Primary)
       .setEmoji('🎫'),
     new ButtonBuilder()
@@ -70,120 +84,100 @@ function generateTicketPanel(guildId, guild) {
       .setEmoji('🤝')
   );
 
-  return { embed, components: [row] };
+  return { embed, components: [rowSelect, rowQuick] };
 }
 
-/**
- * Membuat Dashboard Pengaturan Panel Tiket untuk Administrator
- * @param {string} guildId
- * @param {import('discord.js').Guild} guild
- */
 function buildTicketDashboard(guildId, guild) {
   const serverConfig = getServerConfig(guildId);
 
-  const channelText = serverConfig.ticketPanelChannel
-    ? `<#${serverConfig.ticketPanelChannel}>`
-    : '`Belum ditentukan`';
-
-  const categoryText = serverConfig.ticketCategory
-    ? `<#${serverConfig.ticketCategory}>`
-    : '`Otomatis (Tanpa Kategori)`';
-
-  const staffRoleText = serverConfig.ticketStaffRole
-    ? `<@&${serverConfig.ticketStaffRole}>`
-    : '`Hanya Administrator`';
+  const channelText = serverConfig.ticketPanelChannel ? `<#${serverConfig.ticketPanelChannel}>` : '`Belum ditentukan`';
+  const categoryText = serverConfig.ticketCategory ? `<#${serverConfig.ticketCategory}>` : '`Otomatis (Tanpa Kategori)`';
+  const staffRoleText = serverConfig.ticketStaffRole ? `<@&${serverConfig.ticketStaffRole}>` : '`Hanya Administrator`';
 
   const isConfigured = Boolean(serverConfig.ticketPanelChannel);
   const isDeployed = Boolean(isConfigured && serverConfig.ticketMessageId);
 
-  let statusBadge = '🔴 Belum Diatur (Pilih Saluran Penempatan di bawah)';
-  if (isDeployed) {
-    statusBadge = '🟢 Aktif (Panel sedang terpasang di channel)';
-  } else if (isConfigured) {
-    statusBadge = '🟡 Siap Dipasang (Klik "Pasang / Kirim Ulang" di bawah)';
-  }
+  const statusBadge = isDeployed
+    ? '🟢 Aktif (Panel terpasang di channel)'
+    : isConfigured
+      ? '🟡 Siap Dipasang (Klik "Pasang Panel")'
+      : '🔴 Belum Diatur (Klik "Auto-Setup 1-Klik" atau pilih channel di bawah)';
 
   const embed = new EmbedBuilder()
-    .setColor(isDeployed ? config.colors.success : (serverConfig.ticketColor || config.colors.primary))
-    .setTitle('🎫 Panel Kontrol & Setup Tiket Server')
+    .setColor(isDeployed ? (config.colors.success || '#10B981') : (serverConfig.ticketColor || config.colors.primary || '#5865F2'))
+    .setTitle('🎫 Panel Kontrol & Setup Tiket 2.0')
     .setDescription(
-      `Konfigurasi dan pasang pusat bantuan tiket interaktif untuk **${guild.name}**.\n` +
-      `Gunakan menu pilihan & tombol di bawah ini untuk menentukan saluran panel, kategori tiket baru, role staff, serta kustomisasi tampilan teks dan warna embed tiket.`
+      `Kelola sistem tiket bantuan interaktif **${guild.name}** (5 kategori, konfirmasi tutup aman, tambah member, prioritas, transkrip HTML, & survei CSAT).\n` +
+      `Klik **⚡ Auto-Setup 1-Klik** untuk langsung membuat kategori, channel panel, dan memasang panel tiket secara otomatis.`
     )
     .addFields(
       { name: '📊 Status Tiket', value: statusBadge, inline: false },
-      { name: '📍 Saluran Penempatan Panel', value: channelText, inline: true },
-      { name: '📁 Kategori Saluran Tiket', value: categoryText, inline: true },
-      { name: '🛡️ Role Staff / Moderator', value: staffRoleText, inline: true },
+      { name: '📍 Saluran Panel', value: channelText, inline: true },
+      { name: '📁 Kategori Tiket', value: categoryText, inline: true },
+      { name: '🛡️ Role Staf', value: staffRoleText, inline: true },
       {
-        name: '🎨 Tampilan Panel Tiket',
+        name: '🎨 Tampilan Panel',
         value:
-          `• **Judul Panel:** \`${serverConfig.ticketTitle || '📩 Pusat Layanan & Tiket Bantuan Server'}\`\n` +
-          `• **Warna Aksen:** \`${serverConfig.ticketColor || '#5865F2'}\`\n` +
-          `• **Footer:** \`${serverConfig.ticketFooter || `${guild.name} • Sistem Tiket Terpadu`}\``,
+          `• **Judul:** \`${serverConfig.ticketTitle || '🎫 Pusat Layanan & Tiket Bantuan'}\`\n` +
+          `• **Warna:** \`${serverConfig.ticketColor || '#5865F2'}\`\n` +
+          `• **Batas Tiket / Member:** \`${serverConfig.ticketLimitPerMember || 1} tiket aktif\``,
         inline: false,
       }
     )
-    .setFooter({ text: `${guild.name} • Setup Tiket Terpadu` })
+    .setFooter({ text: `${guild.name} • Silhouette Bot Ticket 2.0` })
     .setTimestamp();
 
-  // Baris 1: Dropdown Pilih Saluran Panel
   const channelSelect = new ChannelSelectMenuBuilder()
     .setCustomId('ticket_cfg_select_channel')
     .setPlaceholder('📍 Pilih saluran tempat panel tiket dipasang...')
     .setChannelTypes(ChannelType.GuildText)
     .setMaxValues(1);
-
   if (serverConfig.ticketPanelChannel && guild.channels.cache.has(serverConfig.ticketPanelChannel)) {
     channelSelect.setDefaultChannels(serverConfig.ticketPanelChannel);
   }
 
-  // Baris 2: Dropdown Pilih Kategori Tiket
   const categorySelect = new ChannelSelectMenuBuilder()
     .setCustomId('ticket_cfg_select_category')
-    .setPlaceholder('📁 Pilih kategori tempat tiket baru dibuat (Opsional)...')
+    .setPlaceholder('📁 Pilih kategori tempat channel tiket baru dibuat...')
     .setChannelTypes(ChannelType.GuildCategory)
     .setMaxValues(1);
-
   if (serverConfig.ticketCategory && guild.channels.cache.has(serverConfig.ticketCategory)) {
     categorySelect.setDefaultChannels(serverConfig.ticketCategory);
   }
 
-  // Baris 3: Dropdown Pilih Role Staff
   const roleSelect = new RoleSelectMenuBuilder()
     .setCustomId('ticket_cfg_select_role')
     .setPlaceholder('🛡️ Pilih role staff/moderator pengelola tiket...')
     .setMaxValues(1);
-
   if (serverConfig.ticketStaffRole && guild.roles.cache.has(serverConfig.ticketStaffRole)) {
     roleSelect.setDefaultRoles(serverConfig.ticketStaffRole);
   }
 
-  const rowChannel = new ActionRowBuilder().addComponents(channelSelect);
-  const rowCategory = new ActionRowBuilder().addComponents(categorySelect);
-  const rowRole = new ActionRowBuilder().addComponents(roleSelect);
-
-  // Baris 4: Tombol Aksi (Edit Modal, Deploy, Preview, Delete)
   const rowButtons = new ActionRowBuilder().addComponents(
     new ButtonBuilder()
-      .setCustomId('ticket_cfg_edit_modal')
-      .setLabel('Edit Teks & Embed')
+      .setCustomId('ticket_cfg_autosetup')
+      .setLabel('Auto-Setup')
       .setStyle(ButtonStyle.Primary)
-      .setEmoji('🎨'),
+      .setEmoji('⚡'),
     new ButtonBuilder()
       .setCustomId('ticket_cfg_deploy')
-      .setLabel('Pasang / Kirim Ulang')
+      .setLabel('Pasang Panel')
       .setStyle(ButtonStyle.Success)
       .setEmoji('📢')
       .setDisabled(!isConfigured),
     new ButtonBuilder()
+      .setCustomId('ticket_cfg_edit_modal')
+      .setLabel('Edit Teks')
+      .setStyle(ButtonStyle.Secondary)
+      .setEmoji('🎨'),
+    new ButtonBuilder()
       .setCustomId('ticket_cfg_preview')
-      .setLabel('Pratinjau Panel')
+      .setLabel('Pratinjau')
       .setStyle(ButtonStyle.Secondary)
       .setEmoji('👁️'),
     new ButtonBuilder()
       .setCustomId('ticket_cfg_delete')
-      .setLabel('Hapus Panel')
+      .setLabel('Hapus')
       .setStyle(ButtonStyle.Danger)
       .setEmoji('🗑️')
       .setDisabled(!isDeployed)
@@ -191,13 +185,15 @@ function buildTicketDashboard(guildId, guild) {
 
   return {
     embed,
-    components: [rowChannel, rowCategory, rowRole, rowButtons],
+    components: [
+      new ActionRowBuilder().addComponents(channelSelect),
+      new ActionRowBuilder().addComponents(categorySelect),
+      new ActionRowBuilder().addComponents(roleSelect),
+      rowButtons,
+    ],
   };
 }
 
-/**
- * Render panel tiket menggunakan Universal Message Engine (dengan fallback)
- */
 async function renderTicketPanel(guildId, guild) {
   const { embed, components } = generateTicketPanel(guildId, guild);
   try {
@@ -206,7 +202,6 @@ async function renderTicketPanel(guildId, guild) {
       guild,
       server: guild?.name,
     });
-
     if (rendered && (rendered.embeds?.length > 0 || rendered.content)) {
       return {
         embed: rendered.embeds?.[0] || embed,
@@ -216,11 +211,11 @@ async function renderTicketPanel(guildId, guild) {
       };
     }
   } catch (_) {}
-
   return { embed, embeds: [embed], components };
 }
 
 module.exports = {
+  TICKET_CATEGORIES,
   generateTicketPanel,
   renderTicketPanel,
   buildTicketDashboard,

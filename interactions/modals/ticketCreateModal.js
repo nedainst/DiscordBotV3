@@ -8,7 +8,7 @@ const {
   ButtonStyle,
 } = require('discord.js');
 const { getServerConfig } = require('../../config/database.js');
-const { getNextTicketNumber, createTicket } = require('../../utils/ticketManager.js');
+const { getNextTicketNumber, createTicket, getTicketsByGuild } = require('../../utils/ticketManager.js');
 const eventBus = require('../../utils/integrations/eventBus.js');
 const analyticsService = require('../../utils/analyticsService.js');
 const config = require('../../config.json');
@@ -29,35 +29,27 @@ module.exports = {
     const serverConfig = getServerConfig(interaction.guildId);
     const guild = interaction.guild;
 
-    // 🛡️ BATAS TIKET AKTIF: Cegah spam pembukaan tiket ganda oleh satu anggota
-    const { prisma } = require('../../utils/db/prismaClient.js');
-    try {
-      const activeTicketsCount = await prisma.ticket.count({
-        where: {
-          guildId: interaction.guildId,
-          creatorId: interaction.user.id,
-          status: 'OPEN'
-        }
+    // Cek batas tiket aktif langsung di memori agar selalu akurat meski Prisma offline.
+    const maxAllowed = Math.max(1, parseInt(serverConfig.ticketLimitPerMember || 1, 10));
+    const openTickets = getTicketsByGuild(interaction.guildId).filter(
+      (t) => t.userId === interaction.user.id && t.status !== 'closed'
+    );
+    if (openTickets.length >= maxAllowed) {
+      const existingMention = openTickets[0]?.channelId ? `<#${openTickets[0].channelId}>` : 'tiket aktif Anda';
+      return interaction.editReply({
+        content: `⚠️ Anda sudah memiliki tiket terbuka (${openTickets.length}/${maxAllowed}) di ${existingMention}. Selesaikan atau tutup tiket sebelumnya terlebih dahulu.`,
       });
+    }
 
-      const maxAllowed = parseInt(serverConfig.ticketLimitPerMember || 1, 10);
-      if (activeTicketsCount >= maxAllowed) {
-        return interaction.editReply({
-          content: `⚠️ Anda telah mencapai batas maksimal tiket terbuka (${activeTicketsCount}/${maxAllowed}) di server ini. Harap tunggu hingga tiket sebelumnya diselesaikan atau ditutup oleh staf sebelum membuka tiket baru.`,
-          flags: MessageFlags.Ephemeral
-        });
-      }
-    } catch (_) {}
-
-    // Kategori label
     const categoryLabels = {
       general: 'Bantuan Umum',
       report: 'Laporan Pelanggaran',
       partner: 'Kerjasama / Partnership',
+      appeal: 'Banding Sanksi',
+      bug: 'Lapor Bug / Teknis',
     };
     const catLabel = categoryLabels[category] || 'Bantuan';
 
-    // Nomor tiket berurutan
     const ticketNum = getNextTicketNumber(interaction.guildId);
     const channelName = `tiket-${category.substring(0, 4)}-${ticketNum}`;
 
@@ -180,19 +172,29 @@ module.exports = {
       const controlRow = new ActionRowBuilder().addComponents(
         new ButtonBuilder()
           .setCustomId('btn_ticket_claim')
-          .setLabel('Klaim Tiket')
+          .setLabel('Klaim')
           .setStyle(ButtonStyle.Primary)
           .setEmoji('📋'),
+        new ButtonBuilder()
+          .setCustomId('btn_ticket_add_member')
+          .setLabel('Tambah User')
+          .setStyle(ButtonStyle.Secondary)
+          .setEmoji('👥'),
+        new ButtonBuilder()
+          .setCustomId('btn_ticket_priority')
+          .setLabel('Prioritas')
+          .setStyle(ButtonStyle.Secondary)
+          .setEmoji('🏷️'),
+        new ButtonBuilder()
+          .setCustomId('btn_ticket_transcript')
+          .setLabel('Transkrip')
+          .setStyle(ButtonStyle.Secondary)
+          .setEmoji('💾'),
         new ButtonBuilder()
           .setCustomId('btn_ticket_close')
           .setLabel('Tutup Tiket')
           .setStyle(ButtonStyle.Danger)
-          .setEmoji('🔒'),
-        new ButtonBuilder()
-          .setCustomId('btn_ticket_transcript')
-          .setLabel('Simpan Transkrip')
-          .setStyle(ButtonStyle.Secondary)
-          .setEmoji('💾')
+          .setEmoji('🔒')
       );
 
       const staffMention = serverConfig.ticketStaffRole ? `<@&${serverConfig.ticketStaffRole}>` : '';
@@ -223,8 +225,8 @@ module.exports = {
         });
       }
 
-      // Simpan tiket baru ke database relasional
       try {
+        const { prisma } = require('../../utils/db/prismaClient.js');
         const dbTicket = await prisma.ticket.create({
           data: {
             ticketNumber: parseInt(ticketNum, 10),

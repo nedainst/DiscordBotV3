@@ -9,9 +9,19 @@ const { getTicket, closeTicket } = require('../../utils/ticketManager.js');
 const config = require('../../config.json');
 
 module.exports = {
-  customId: 'btn_ticket_close',
+  customId: ['btn_ticket_close', 'btn_ticket_close_confirm', 'btn_ticket_close_cancel'],
 
   async execute(interaction) {
+    const baseId = interaction.customId.split('|')[0];
+
+    if (baseId === 'btn_ticket_close_cancel') {
+      return interaction.update({
+        content: '✅ Penutupan tiket dibatalkan.',
+        embeds: [],
+        components: [],
+      });
+    }
+
     const ticket = getTicket(interaction.channelId);
     if (!ticket) {
       return interaction.reply({
@@ -27,7 +37,32 @@ module.exports = {
       });
     }
 
-    await interaction.deferUpdate().catch(() => {});
+    // Minta konfirmasi singkat agar tidak kepencet tutup secara tidak sengaja.
+    if (baseId === 'btn_ticket_close') {
+      const confirmRow = new ActionRowBuilder().addComponents(
+        new ButtonBuilder()
+          .setCustomId('btn_ticket_close_confirm')
+          .setLabel('Ya, Tutup Tiket')
+          .setStyle(ButtonStyle.Danger)
+          .setEmoji('🔒'),
+        new ButtonBuilder()
+          .setCustomId('btn_ticket_close_cancel')
+          .setLabel('Batal')
+          .setStyle(ButtonStyle.Secondary)
+          .setEmoji('❌')
+      );
+
+      return interaction.reply({
+        content: '🔒 **Konfirmasi:** Yakin ingin menutup tiket ini? Saluran akan dikunci dan transkrip HTML akan diarsipkan otomatis.',
+        components: [confirmRow],
+        flags: MessageFlags.Ephemeral,
+      });
+    }
+
+    await interaction.update({
+      content: '⏳ Menutup tiket dan mengarsipkan transkrip...',
+      components: [],
+    }).catch(() => {});
 
     const res = await closeTicket(interaction.channel, interaction.user);
     if (!res.success) {
@@ -39,32 +74,30 @@ module.exports = {
 
     const transcriptResult = res.transcriptResult;
 
-    // Kirim Embed Penutupan & Tombol Aksi
     const closeEmbed = new EmbedBuilder()
-      .setColor(config.colors.danger)
+      .setColor(config.colors.danger || '#EF4444')
       .setTitle('🔒 Tiket Bantuan Ditutup')
       .setDescription(
         `Tiket telah resmi ditutup oleh ${interaction.user}.\n` +
-        `Izin obrolan saluran telah dikunci.\n` +
-        `Transkrip HTML lengkap telah berhasil diarsipkan secara otomatis.`
+        'Izin obrolan saluran telah dikunci dan transkrip HTML lengkap berhasil diarsipkan.'
       )
-      .setFooter({ text: 'Gunakan tombol di bawah untuk mengunduh transkrip, membuka kembali, atau menghapus channel tiket.' })
+      .setFooter({ text: 'Gunakan tombol di bawah untuk mengunduh transkrip, membuka kembali, atau menghapus tiket.' })
       .setTimestamp();
 
     const actionButtons = [
       new ButtonBuilder()
         .setCustomId('btn_ticket_transcript')
-        .setLabel('Unduh Transkrip HTML')
+        .setLabel('Unduh Transkrip')
         .setStyle(ButtonStyle.Secondary)
         .setEmoji('💾'),
       new ButtonBuilder()
         .setCustomId('btn_ticket_reopen')
-        .setLabel('Buka Kembali Tiket')
+        .setLabel('Buka Kembali')
         .setStyle(ButtonStyle.Success)
         .setEmoji('🔓'),
       new ButtonBuilder()
         .setCustomId('btn_ticket_delete')
-        .setLabel('Hapus Tiket Permanen')
+        .setLabel('Hapus Permanen')
         .setStyle(ButtonStyle.Danger)
         .setEmoji('🗑️'),
     ];
@@ -79,23 +112,19 @@ module.exports = {
       );
     }
 
-    const actionRow = new ActionRowBuilder().addComponents(actionButtons);
-
     await interaction.channel.send({
       embeds: [closeEmbed],
-      components: [actionRow],
+      components: [new ActionRowBuilder().addComponents(actionButtons)],
     }).catch(() => {});
 
-    // Kirim Komponen Survei CSAT (Kepuasan Layanan)
     const csatEmbed = new EmbedBuilder()
-      .setColor(config.colors.primary)
+      .setColor(config.colors.primary || '#5865F2')
       .setTitle('⭐ Survei Kepuasan Pelayanan Staf')
       .setDescription(
         `Halo <@${ticket.userId}>!\n` +
-        `Bagaimana kepuasan Anda terhadap kecepatan dan keramahan staf kami dalam melayani tiket ini?\n` +
-        `Silakan pilih rating bintang di bawah untuk memberikan evaluasi:`
+        'Bagaimana penilaian Anda terhadap kecepatan dan keramahan staf kami dalam menangani tiket ini?'
       )
-      .setFooter({ text: 'Klik bintang untuk mengisi ulasan • Evaluasi Anda sangat berarti!' });
+      .setFooter({ text: 'Pilih rating bintang di bawah untuk memberikan evaluasi' });
 
     const csatRow = new ActionRowBuilder().addComponents(
       new ButtonBuilder().setCustomId('btn_csat_1').setLabel('1 ⭐').setStyle(ButtonStyle.Secondary),
