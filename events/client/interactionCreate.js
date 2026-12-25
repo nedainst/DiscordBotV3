@@ -275,6 +275,16 @@ module.exports = {
 
         // 3. Modal Submission
         if (interaction.isModalSubmit()) {
+          // 🛡️ MODUL RESTRICTED: Validasi Hak Akses Modal Admin/Staf
+          const modalRestriction = checkComponentRestriction(interaction);
+          if (!modalRestriction.allowed) {
+            return interaction.reply({
+              embeds: [modalRestriction.embed],
+              components: modalRestriction.components,
+              flags: MessageFlags.Ephemeral,
+            });
+          }
+
           const baseId = interaction.customId.split('|')[0];
           const modal = client.modals.get(baseId) || client.modals.get(interaction.customId);
           if (modal) {

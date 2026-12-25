@@ -45,11 +45,25 @@ const MOD_COMMAND_SET = new Set([
   'timeoutUserMenu', 'warnUserMenu', 'verify-analytics'
 ]);
 
-// Prefiks Interaksi Komponen (Tombol/Select Menu) yang Terbatas Khusus Admin/Staf
-const ADMIN_COMPONENT_PREFIXES = [
+// Prefiks Interaksi Komponen KHUSUS ADMIN (Owner, Administrator, atau Admin Role)
+const ADMIN_ONLY_COMPONENT_PREFIXES = [
   'sec_', 'perm_', 'setup_', 'v_cfg_', 'v_reset', 'v_test', 'v_preview',
-  'rr_setup_', 'tc_admin_', 'rep_admin_', 'sug_admin_', 'lvl_admin_', 'antinuke_', 'qsetup_', 'chatdrop_', 'confess_setup_', 'confess_mod_', 'log_'
+  'rr_setup_', 'antinuke_', 'qsetup_', 'chatdrop_', 'confess_setup_', 'log_',
+  'btn_level_', 'level_setup_', 'level_sel_', 'level_msg_modal', 'confess_modal_cooldown',
 ];
+
+// Prefiks Interaksi Komponen STAF/MODERATOR (Admin + Mod Role / Staff Roles)
+const MOD_COMPONENT_PREFIXES = [
+  'tc_admin_', 'rep_admin_', 'sug_admin_', 'lvl_admin_', 'confess_mod_',
+];
+
+// Subcommand terbatas di dalam perintah publik (contoh: /ticket panel/config/cleanup)
+const RESTRICTED_SUBCOMMANDS = {
+  ticket: {
+    admin: new Set(['panel', 'config', 'cleanup']),
+    mod: new Set(['claim', 'unclaim', 'reopen', 'stats', 'transcript']),
+  },
+};
 
 // Cache Debounce Log Percobaan Tidak Sah (Anti-Spam Audit Log)
 const attemptLogCooldown = new Map();
@@ -86,8 +100,19 @@ function resolveReadablePermissions(bitfield) {
  */
 function checkCommandRestriction(interaction, command) {
   const guild = interaction.guild;
+  const commandName = command?.data?.name || interaction.commandName;
+
   if (!guild) {
-    return { allowed: true }; // Perintah DM ditangani terpisah
+    // Blokir seluruh perintah Admin/Mod jika dijalankan di DM
+    if (ADMIN_COMMAND_SET.has(commandName) || MOD_COMMAND_SET.has(commandName)) {
+      return {
+        allowed: false,
+        reason: 'Guild Only Command',
+        embed: BotEmbed.error('Khusus Server', `Perintah \`/${commandName}\` hanya dapat digunakan di dalam server Discord.`),
+        components: [],
+      };
+    }
+    return { allowed: true };
   }
 
   const member = interaction.member;
@@ -110,10 +135,14 @@ function checkCommandRestriction(interaction, command) {
     return { allowed: true };
   }
 
-  const commandName = command?.data?.name || interaction.commandName;
+  const subcommand = interaction.options?.getSubcommand?.(false) || null;
+  const subRules = RESTRICTED_SUBCOMMANDS[commandName];
+  const isRestrictedSubAdmin = Boolean(subcommand && subRules?.admin?.has(subcommand));
+  const isRestrictedSubMod = Boolean(subcommand && subRules?.mod?.has(subcommand));
+
   const rawPerms = command?.data?.default_member_permissions;
-  const isAdminCmd = ADMIN_COMMAND_SET.has(commandName);
-  const isModCmd = MOD_COMMAND_SET.has(commandName);
+  const isAdminCmd = ADMIN_COMMAND_SET.has(commandName) || isRestrictedSubAdmin;
+  const isModCmd = MOD_COMMAND_SET.has(commandName) || isRestrictedSubMod;
 
   // Jika bukan perintah admin/mod dan tidak membutuhkan default permissions khusus, izinkan
   if (!rawPerms && !isAdminCmd && !isModCmd) {
@@ -189,34 +218,49 @@ function checkComponentRestriction(interaction) {
   }
 
   const customId = interaction.customId || '';
-  const isAdminComponent = ADMIN_COMPONENT_PREFIXES.some((prefix) => customId.startsWith(prefix));
+  const isAdminOnlyComp = ADMIN_ONLY_COMPONENT_PREFIXES.some((prefix) => customId.startsWith(prefix));
+  const isModComp = MOD_COMPONENT_PREFIXES.some((prefix) => customId.startsWith(prefix));
 
-  if (!isAdminComponent) {
+  if (!isAdminOnlyComp && !isModComp) {
     return { allowed: true };
   }
 
   const serverConfig = getServerConfig(guild.id);
   const hasAdminRole = serverConfig.adminRole && member.roles.cache.has(serverConfig.adminRole);
-  const hasModRole = serverConfig.modRole && member.roles.cache.has(serverConfig.modRole);
-
-  if (hasAdminRole || hasModRole) {
+  if (hasAdminRole) {
     return { allowed: true };
   }
 
-  // Jika komponen adalah setup admin dan member tidak memiliki izin ManageGuild/ManageRoles
-  const hasBasePerms = member.permissions.has(PermissionFlagsBits.ManageGuild) || member.permissions.has(PermissionFlagsBits.ManageRoles);
-  if (hasBasePerms) {
+  // Komponen khusus Admin (Setup/Security/Logs/Menfess/ChatDrop): HANYA Owner, Administrator, atau Admin Role
+  if (isAdminOnlyComp) {
+    const requiredPermissions = [
+      { label: 'Administrator Server', emoji: '👑', level: 'CRITICAL' },
+      { label: 'Role Admin Resmi Server', emoji: '🛡️', level: 'HIGH' },
+    ];
+    return {
+      allowed: false,
+      embed: buildRestrictedEmbed(interaction, `Panel Admin (${customId.split('|')[0]})`, requiredPermissions, serverConfig),
+      components: buildRestrictedComponents(customId.split('|')[0], serverConfig),
+    };
+  }
+
+  // Komponen Staf/Mod: izinkan Mod Role, Staff Roles, atau izin ModerateMembers/ManageGuild
+  const hasModRole = serverConfig.modRole && member.roles.cache.has(serverConfig.modRole);
+  const hasStaffRole = Array.isArray(serverConfig.staffRoles) && serverConfig.staffRoles.some((rId) => member.roles.cache.has(rId));
+  const hasModPerms = member.permissions.has(PermissionFlagsBits.ModerateMembers) || member.permissions.has(PermissionFlagsBits.ManageGuild);
+
+  if (hasModRole || hasStaffRole || hasModPerms) {
     return { allowed: true };
   }
 
   const requiredPermissions = [
-    { label: 'Administrator / Kelola Server (Manage Server)', emoji: '👑', level: 'CRITICAL' },
-    { label: 'Role Admin / Staf Resmi', emoji: '🛡️', level: 'HIGH' }
+    { label: 'Moderator / Kelola Server', emoji: '🔨', level: 'HIGH' },
+    { label: 'Role Staf / Moderator Resmi', emoji: '🛡️', level: 'HIGH' },
   ];
 
   return {
     allowed: false,
-    embed: buildRestrictedEmbed(interaction, `Komponen Pengaturan (${customId.split('|')[0]})`, requiredPermissions, serverConfig),
+    embed: buildRestrictedEmbed(interaction, `Kontrol Staf (${customId.split('|')[0]})`, requiredPermissions, serverConfig),
     components: buildRestrictedComponents(customId.split('|')[0], serverConfig),
   };
 }
@@ -502,14 +546,14 @@ async function showRestrictedInfo(interaction, commandName) {
           value:
             '• **Pemilik Server (Server Owner)**\n' +
             '• **Administrator Server** dengan izin `Administrator` aktif\n' +
-            '• **Staf Resmi** yang memegang role khusus yang dikonfigurasi melalui `/setup-restricted`\n' +
+            '• **Staf Resmi** yang memegang role khusus yang dikonfigurasi melalui `/setup modul:security`\n' +
             '• Member dengan izin Discord spesifik sesuai kebutuhan perintah terkait.',
           inline: false,
         },
         {
           name: '🚀 Cara Mendapatkan Akses Resmi',
           value:
-            '1. Hubungi Administrator atau Owner server melalui saluran bantuan atau sistem tiket (`/setup-ticket`).\n' +
+            '1. Hubungi Administrator atau Owner server melalui saluran bantuan atau sistem tiket (`/setup modul:ticket`).\n' +
             '2. Gunakan tombol **"Minta Akses ke Admin"** untuk mengisi formulir permohonan resmi.\n' +
             '3. Ikuti rekrutmen staf resmi komunitas jika server sedang membuka lowongan moderator.',
           inline: false,

@@ -27,6 +27,7 @@ module.exports = {
     .setName('setup')
     .setDescription('⚙️ Pusat Setup Bot Per Modul (Buka Panel Pengaturan Interaktif)')
     .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
+    .setDMPermission(false)
     .addStringOption((opt) =>
       opt
         .setName('modul')

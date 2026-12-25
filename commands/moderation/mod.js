@@ -25,6 +25,7 @@ module.exports = {
     .setName('mod')
     .setDescription('Pusat Perintah Moderasi & Keamanan Server Terpadu')
     .setDefaultMemberPermissions(PermissionFlagsBits.ModerateMembers)
+    .setDMPermission(false)
     // 0. MENU
     .addSubcommand((sub) =>
       sub
