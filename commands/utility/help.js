@@ -40,6 +40,7 @@ const HELP_CATEGORIES = {
       { emoji: '💌', name: 'confess', usage: '/confess pesan:<isi> [kategori] [untuk] [gambar]', desc: 'Kirim Menfess 100% anonim (6 kategori, upload gambar, Like & Balas di Thread).' },
       { emoji: '🎙️', name: 'voice', usage: '/voice <lock|unlock|limit|rename|claim|permit|reject|transfer|info>', desc: 'Kelola room Temp Voice pribadi (atau langsung pakai Control Deck di chat voice).' },
       { emoji: '🎫', name: 'ticket', usage: '/ticket <panel|claim|unclaim|close|reopen|add|remove|transcript|stats>', desc: 'Layanan tiket bantuan pribadi & manajemen tiket staf.' },
+      { emoji: '🚨', name: 'report', usage: '/report [target] [kategori] [alasan] [bukti]', desc: 'Laporkan pelanggaran member ke tim staf secara aman & rahasia (mendukung lampiran bukti).' },
       { emoji: '⏰', name: 'remind', usage: '/remind <buat|daftar|hapus|jadwal|jadwal_daftar>', desc: 'Buat pengingat pribadi (DM/channel) atau pesan terjadwal rutin.' },
       { emoji: '💤', name: 'afk', usage: '/afk [alasan]', desc: 'Aktifkan status AFK dengan ringkasan otomatis siapa saja yang me-mention kamu.' },
       { emoji: '📊', name: 'poll', usage: '/poll', desc: 'Buat jajak pendapat / voting cepat interaktif.' },

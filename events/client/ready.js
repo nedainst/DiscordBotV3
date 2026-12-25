@@ -5,7 +5,7 @@ const path = require('path');
 const { cleanupGhostVoiceChannels } = require('../../utils/tempVoiceManager.js');
 
 const HASH_FILE = path.join(__dirname, '..', '..', 'data', '.commandHash');
-const DEPLOY_VERSION = 'v5-mod-menu';
+const DEPLOY_VERSION = 'v6-report-v2';
 
 async function syncSlashCommands(client) {
   if (!client.commands?.size) return;

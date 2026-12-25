@@ -10,6 +10,79 @@ const REPORTS_BAK = path.join(DATA_DIR, 'reports.json.bak');
 
 let reportsCache = null;
 let reportSaveTimeout = null;
+const reporterCooldowns = new Map();
+
+function checkReportCooldown(guildId, reporterId, cooldownSec = 60) {
+  const key = `${guildId}:${reporterId}`;
+  const lastAt = reporterCooldowns.get(key) || 0;
+  const elapsed = Math.floor((Date.now() - lastAt) / 1000);
+  if (elapsed < cooldownSec) {
+    return { allowed: false, remainingSec: cooldownSec - elapsed };
+  }
+  return { allowed: true, remainingSec: 0 };
+}
+
+function recordReportCooldown(guildId, reporterId) {
+  reporterCooldowns.set(`${guildId}:${reporterId}`, Date.now());
+}
+
+function hasOpenDuplicateReport(guildId, reporterId, targetId) {
+  if (!targetId || targetId === 'unknown') return false;
+  const store = loadReports();
+  return Object.values(store.list).some(
+    (r) =>
+      r.guildId === guildId &&
+      r.reporterId === reporterId &&
+      r.targetId === targetId &&
+      (r.status === 'pending' || r.status === 'investigating')
+  );
+}
+
+function getRecentTargetReportCount(guildId, targetId, hours = 24) {
+  if (!targetId || targetId === 'unknown') return 0;
+  const store = loadReports();
+  const cutoff = Date.now() - hours * 60 * 60 * 1000;
+  return Object.values(store.list).filter(
+    (r) =>
+      r.guildId === guildId &&
+      r.targetId === targetId &&
+      new Date(r.createdAt).getTime() >= cutoff
+  ).length;
+}
+
+function buildPublicReportPanel(guild) {
+  const guildIcon = typeof guild?.iconURL === 'function' ? guild.iconURL({ dynamic: true }) : null;
+  const embed = new EmbedBuilder()
+    .setColor('#EF4444')
+    .setTitle('🚨 Pusat Pengaduan & Keamanan Server')
+    .setDescription(
+      `Menemukan pelanggaran aturan, spammer, penipuan, atau perilaku toksik di **${guild.name}**?\n` +
+      'Laporkan secara **aman dan rahasia** langsung ke tim Moderator/Staf.\n\n' +
+      '**📌 Cara Melaporkan:**\n' +
+      '• Klik tombol **🚨 Buat Laporan Baru** di bawah untuk melapor lewat formulir interaktif.\n' +
+      '• Atau ketik **`/report`** (bisa langsung lampirkan screenshot bukti!).\n' +
+      '• Atau **Klik Kanan Pesan/User → Apps → Report Message / Laporkan Member**.\n\n' +
+      '> 🔒 *Identitas pelapor dirahasiakan dari pihak terlapor. Penyalahgunaan laporan palsu dapat dikenakan sanksi.*'
+    )
+    .setThumbnail(guildIcon)
+    .setFooter({ text: `${guild.name} • Silhouette Report System 2.0`, iconURL: guildIcon || undefined })
+    .setTimestamp();
+
+  const row = new ActionRowBuilder().addComponents(
+    new ButtonBuilder()
+      .setCustomId('report_open_flow')
+      .setLabel('Buat Laporan Baru')
+      .setStyle(ButtonStyle.Danger)
+      .setEmoji('🚨'),
+    new ButtonBuilder()
+      .setCustomId('btn_report_my_status')
+      .setLabel('Status Laporan Saya')
+      .setStyle(ButtonStyle.Secondary)
+      .setEmoji('📋')
+  );
+
+  return { embed, components: [row] };
+}
 
 const REPORT_CATEGORIES = {
   spam: { key: 'spam', label: 'Spam & Promosi DM', emoji: '📢', color: '#F59E0B' },
@@ -253,7 +326,13 @@ function buildReportStaffEmbed(report, targetMember = null, guild = null) {
   const footerTemplate = serverConfig?.reportFooter || (guild ? '{guild} • Kasus #{id}' : 'Silhouette Moderation • Kasus #{id}');
 
   const finalTitle = titleTemplate.replace(/\{id\}/g, report.id).replace(/\{category\}/g, cat.label);
-  const finalDesc = descTemplate.replace(/\{id\}/g, report.id).replace(/\{category\}/g, cat.label);
+  const recentCount = report.guildId && report.targetId
+    ? getRecentTargetReportCount(report.guildId, report.targetId, 24)
+    : 0;
+  const escalationBanner = recentCount >= 3
+    ? `🔥 **PRIORITAS TINGGI:** Target ini sudah dilaporkan **${recentCount} kali** dalam 24 jam terakhir!\n\n`
+    : '';
+  const finalDesc = escalationBanner + descTemplate.replace(/\{id\}/g, report.id).replace(/\{category\}/g, cat.label);
   const finalFooter = footerTemplate.replace(/\{id\}/g, report.id).replace(/\{guild\}/g, guild?.name || '');
   const embedColor = serverConfig?.reportColor || statusInfo.color;
 
@@ -500,4 +579,9 @@ module.exports = {
   buildReportStaffEmbed,
   buildReportStaffComponents,
   notifyReporter,
+  checkReportCooldown,
+  recordReportCooldown,
+  hasOpenDuplicateReport,
+  getRecentTargetReportCount,
+  buildPublicReportPanel,
 };

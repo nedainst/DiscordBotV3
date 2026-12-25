@@ -132,9 +132,27 @@ function buildReportSetupDashboard(guildId, guild) {
       .setEmoji('🧪')
   );
 
+  const rowAdvanced = new ActionRowBuilder().addComponents(
+    new ButtonBuilder()
+      .setCustomId('btn_report_autosetup')
+      .setLabel('Auto-Setup')
+      .setStyle(ButtonStyle.Primary)
+      .setEmoji('⚡'),
+    new ButtonBuilder()
+      .setCustomId('btn_report_deploy_panel')
+      .setLabel('Pasang Panel Publik')
+      .setStyle(ButtonStyle.Success)
+      .setEmoji('📮'),
+    new ButtonBuilder()
+      .setCustomId('btn_report_queue')
+      .setLabel(`Antrean Pending (${stats.pending + stats.investigating})`)
+      .setStyle(ButtonStyle.Secondary)
+      .setEmoji('📋')
+  );
+
   return {
     embed,
-    components: [channelRow, roleRow, btnRow],
+    components: [channelRow, roleRow, btnRow, rowAdvanced],
   };
 }
 

@@ -7,7 +7,7 @@ const ACTIVE_COMMAND_FILES = new Set([
   'giveaway.js', 'mod.js', 'setup.js', 'timeoutUserMenu.js', 'warnUserMenu.js',
   'afk.js', 'bookmarkMessageMenu.js', 'confess.js', 'editEmbedMenu.js',
   'getAvatarMenu.js', 'help.js', 'info.js', 'level.js', 'menu.js', 'poll.js',
-  'quoteMessageMenu.js', 'remind.js', 'reportMessageMenu.js', 'reportUserMenu.js',
+  'quoteMessageMenu.js', 'remind.js', 'report.js', 'reportMessageMenu.js', 'reportUserMenu.js',
   'suggestMessageMenu.js', 'ticket.js', 'userInfoMenu.js', 'voice.js',
 ]);
 
