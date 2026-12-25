@@ -1,6 +1,7 @@
 const crypto = require('crypto');
 const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
 const { recordGame, formatCoins } = require('../gameManager.js');
+const { renderElementalBoard } = require('./gameRenderer.js');
 
 const ELEMENTS = {
   fire: { key: 'fire', label: 'Api', emoji: '🔥', beats: 'nature' },
@@ -144,14 +145,19 @@ function buildElementalEmbed(duel) {
   return new EmbedBuilder()
     .setColor(color)
     .setTitle(`🃏 Duel Elemen — vs ${duel.boss.emoji} ${duel.boss.name}`)
-    .setDescription(
-      `Pemain: <@${duel.userId}> • Ronde **${duel.round}/${duel.maxRounds}** • Taruhan: ${formatCoins(duel.bet)}\n\n` +
-      `**❤️ HP Kamu:**\n${buildHpBar(duel.playerHp)}\n` +
-      `**${duel.boss.emoji} HP ${duel.boss.name}:**\n${buildHpBar(duel.bossHp)}\n\n` +
-      `> ${duel.lastLog}${resultBanner}`
-    )
+    .setDescription(`Pemain: <@${duel.userId}>\n> ${duel.lastLog}${resultBanner}`)
+    .setImage('attachment://elemental-board.png')
     .setFooter({ text: '🔥 > 🌿 > ⚡ > 💧 > 🔥  •  🛡️ Perisai tahan 70% damage + heal' })
     .setTimestamp();
+}
+
+function buildElementalPayload(duel) {
+  return {
+    embeds: [buildElementalEmbed(duel)],
+    files: [renderElementalBoard(duel)],
+    attachments: [],
+    components: buildElementalComponents(duel),
+  };
 }
 
 function buildElementalComponents(duel) {
@@ -189,4 +195,5 @@ module.exports = {
   playElementalTurn,
   buildElementalEmbed,
   buildElementalComponents,
+  buildElementalPayload,
 };

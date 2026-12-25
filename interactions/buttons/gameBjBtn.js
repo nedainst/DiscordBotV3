@@ -8,6 +8,16 @@ const {
   createBlackjackGame,
 } = require('../../utils/games/blackjackGame.js');
 const { recordGame, getUserStats, formatCoins } = require('../../utils/gameManager.js');
+const { renderBlackjackBoard } = require('../../utils/games/gameRenderer.js');
+
+function buildVisualBjPayload(game) {
+  return {
+    embeds: [buildBlackjackEmbed(game).setImage('attachment://blackjack-board.png')],
+    files: [renderBlackjackBoard(game, calculateHand)],
+    attachments: [],
+    components: buildBlackjackComponents(game),
+  };
+}
 
 module.exports = {
   customId: ['bj_action', 'bj_again'],
@@ -29,10 +39,7 @@ module.exports = {
       }
 
       const newGame = createBlackjackGame(interaction.guildId, interaction.user.id, bet);
-      return interaction.update({
-        embeds: [buildBlackjackEmbed(newGame)],
-        components: buildBlackjackComponents(newGame),
-      });
+      return interaction.update(buildVisualBjPayload(newGame));
     }
 
     const gameId = parts[1];
@@ -70,20 +77,14 @@ module.exports = {
         recordGame(game.guildId, game.userId, 'blackjack', 'loss', -game.bet);
       }
 
-      return interaction.update({
-        embeds: [buildBlackjackEmbed(game)],
-        components: buildBlackjackComponents(game),
-      });
+      return interaction.update(buildVisualBjPayload(game));
     }
 
     // STAND: Giliran Dealer
     if (move === 'stand') {
       standBlackjack(game);
 
-      return interaction.update({
-        embeds: [buildBlackjackEmbed(game)],
-        components: buildBlackjackComponents(game),
-      });
+      return interaction.update(buildVisualBjPayload(game));
     }
 
     // DOUBLE DOWN: Gandakan taruhan, ambil 1 kartu, lalu stand
@@ -107,10 +108,7 @@ module.exports = {
         standBlackjack(game);
       }
 
-      return interaction.update({
-        embeds: [buildBlackjackEmbed(game)],
-        components: buildBlackjackComponents(game),
-      });
+      return interaction.update(buildVisualBjPayload(game));
     }
   },
 };

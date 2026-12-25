@@ -1,15 +1,16 @@
 const { EmbedBuilder, MessageFlags } = require('discord.js');
 const { getUserStats, formatCoins } = require('../../utils/gameManager.js');
 const { createTttGame, buildTttEmbed, buildTttComponents } = require('../../utils/games/tictactoeGame.js');
-const { createBlackjackGame, buildBlackjackEmbed, buildBlackjackComponents } = require('../../utils/games/blackjackGame.js');
+const { createBlackjackGame, calculateHand, buildBlackjackEmbed, buildBlackjackComponents } = require('../../utils/games/blackjackGame.js');
 const { playSlot, buildSlotEmbed, buildSlotComponents } = require('../../utils/games/slotGame.js');
 const { buildRpsSoloComponents } = require('../../utils/games/rpsGame.js');
 const { createTriviaSession, buildTriviaEmbed, buildTriviaComponents } = require('../../utils/games/triviaGame.js');
 const { createGuessGame, buildGuessEmbed, buildGuessComponents } = require('../../utils/games/numberGuessGame.js');
 const { buildCoinflipComponents } = require('../../utils/games/coinflipGame.js');
-const { createMinesGame, buildMinesEmbed, buildMinesComponents } = require('../../utils/games/minesGame.js');
-const { createElementalGame, buildElementalEmbed, buildElementalComponents } = require('../../utils/games/elementalGame.js');
-const { createVaultGame, buildVaultEmbed, buildVaultComponents } = require('../../utils/games/vaultGame.js');
+const { createMinesGame, buildMinesPayload } = require('../../utils/games/minesGame.js');
+const { createElementalGame, buildElementalPayload } = require('../../utils/games/elementalGame.js');
+const { createVaultGame, buildVaultPayload } = require('../../utils/games/vaultGame.js');
+const { renderTttBoard, renderBlackjackBoard } = require('../../utils/games/gameRenderer.js');
 const {
   createReactionGame,
   armReactionTimer,
@@ -29,7 +30,7 @@ async function launchGameByKey(interaction, selected) {
       });
     }
     const game = createMinesGame(interaction.guildId, interaction.user.id, bet);
-    return interaction.update({ embeds: [buildMinesEmbed(game)], components: buildMinesComponents(game) });
+    return interaction.update(buildMinesPayload(game));
   }
 
   if (selected === 'elemental') {
@@ -41,12 +42,12 @@ async function launchGameByKey(interaction, selected) {
       });
     }
     const duel = createElementalGame(interaction.guildId, interaction.user.id, bet);
-    return interaction.update({ embeds: [buildElementalEmbed(duel)], components: buildElementalComponents(duel) });
+    return interaction.update(buildElementalPayload(duel));
   }
 
   if (selected === 'vault') {
     const game = createVaultGame(interaction.guildId, interaction.user.id);
-    return interaction.update({ embeds: [buildVaultEmbed(game)], components: buildVaultComponents(game) });
+    return interaction.update(buildVaultPayload(game));
   }
 
   if (selected === 'reaction') {
@@ -72,7 +73,13 @@ async function launchGameByKey(interaction, selected) {
     const playerX = { id: interaction.user.id, username: interaction.user.username };
     const playerO = { id: interaction.client.user.id, username: 'Bot AI', isBot: true };
     const game = createTttGame(playerX, playerO, interaction.guildId, bet);
-    return interaction.update({ embeds: [buildTttEmbed(game)], components: buildTttComponents(game) });
+    const emb = buildTttEmbed(game).setImage('attachment://ttt-board.png');
+    return interaction.update({
+      embeds: [emb],
+      files: [renderTttBoard(game)],
+      attachments: [],
+      components: buildTttComponents(game),
+    });
   }
 
   if (selected === 'blackjack') {
@@ -84,7 +91,13 @@ async function launchGameByKey(interaction, selected) {
       });
     }
     const game = createBlackjackGame(interaction.guildId, interaction.user.id, bet);
-    return interaction.update({ embeds: [buildBlackjackEmbed(game)], components: buildBlackjackComponents(game) });
+    const emb = buildBlackjackEmbed(game).setImage('attachment://blackjack-board.png');
+    return interaction.update({
+      embeds: [emb],
+      files: [renderBlackjackBoard(game, calculateHand)],
+      attachments: [],
+      components: buildBlackjackComponents(game),
+    });
   }
 
   if (selected === 'slot') {

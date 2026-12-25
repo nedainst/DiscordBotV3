@@ -7,6 +7,16 @@ const {
   buildTttComponents,
 } = require('../../utils/games/tictactoeGame.js');
 const { recordGame } = require('../../utils/gameManager.js');
+const { renderTttBoard } = require('../../utils/games/gameRenderer.js');
+
+function buildVisualTttPayload(game) {
+  return {
+    embeds: [buildTttEmbed(game).setImage('attachment://ttt-board.png')],
+    files: [renderTttBoard(game)],
+    attachments: [],
+    components: buildTttComponents(game),
+  };
+}
 
 module.exports = {
   customId: ['ttt_cell', 'ttt_action'],
@@ -54,10 +64,7 @@ module.exports = {
       }
       recordGame(game.guildId, loserPlayer.id, 'tictactoe', 'loss', -game.bet);
 
-      return interaction.update({
-        embeds: [buildTttEmbed(game)],
-        components: buildTttComponents(game),
-      });
+      return interaction.update(buildVisualTttPayload(game));
     }
 
     // Aksi 2: Klik Kotak (Cell Click)
@@ -136,10 +143,7 @@ module.exports = {
         }
       }
 
-      return interaction.update({
-        embeds: [buildTttEmbed(game)],
-        components: buildTttComponents(game),
-      });
+      return interaction.update(buildVisualTttPayload(game));
     }
   },
 };

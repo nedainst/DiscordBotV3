@@ -1,6 +1,7 @@
 const crypto = require('crypto');
 const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
 const { recordGame, formatCoins } = require('../gameManager.js');
+const { renderMinesBoard } = require('./gameRenderer.js');
 
 const GRID_SIZE = 16; // 4x4 grid fits in 4 ActionRows, leaving row 5 for Cashout.
 const MINE_COUNT = 3;
@@ -98,16 +99,19 @@ function buildMinesEmbed(game) {
   return new EmbedBuilder()
     .setColor(color)
     .setTitle('💣 Ranjau Berlian — Minesweeper Cashout')
-    .setDescription(
-      `Pemain: <@${game.userId}>\n` +
-      `${statusLine}\n\n` +
-      `• 💰 **Taruhan:** ${formatCoins(game.bet)}\n` +
-      `• 💎 **Berlian Terbuka:** \`${game.revealed.size} / ${GRID_SIZE - MINE_COUNT}\`\n` +
-      `• 📈 **Multiplier:** \`${mult}x\` ${game.status === 'playing' ? `*(Berikutnya: \`${nextMult}x\`)*` : ''}\n` +
-      `• 🏆 **Hadiah Saat Ini:** ${formatCoins(game.status === 'playing' ? potential : game.payout)}`
-    )
-    .setFooter({ text: 'Klik Cashout kapan saja untuk mengamankan hadiahmu!' })
+    .setDescription(`Pemain: <@${game.userId}> • ${statusLine}`)
+    .setImage('attachment://mines-board.png')
+    .setFooter({ text: 'Klik kotak aman atau Cashout kapan saja untuk mengunci hadiah!' })
     .setTimestamp();
+}
+
+function buildMinesPayload(game) {
+  return {
+    embeds: [buildMinesEmbed(game)],
+    files: [renderMinesBoard(game, getCurrentMultiplier(game))],
+    attachments: [],
+    components: buildMinesComponents(game),
+  };
 }
 
 function buildMinesComponents(game) {
@@ -187,4 +191,5 @@ module.exports = {
   cashoutMinesGame,
   buildMinesEmbed,
   buildMinesComponents,
+  buildMinesPayload,
 };

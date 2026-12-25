@@ -5,15 +5,13 @@ const {
   getMinesGame,
   revealMinesCell,
   cashoutMinesGame,
-  buildMinesEmbed,
-  buildMinesComponents,
+  buildMinesPayload,
 } = require('../../utils/games/minesGame.js');
 const {
   createElementalGame,
   getElementalGame,
   playElementalTurn,
-  buildElementalEmbed,
-  buildElementalComponents,
+  buildElementalPayload,
 } = require('../../utils/games/elementalGame.js');
 const {
   createVaultGame,
@@ -21,8 +19,7 @@ const {
   inputVaultDigit,
   clearVaultDraft,
   submitVaultGuess,
-  buildVaultEmbed,
-  buildVaultComponents,
+  buildVaultPayload,
 } = require('../../utils/games/vaultGame.js');
 const {
   createReactionGame,
@@ -62,7 +59,7 @@ module.exports = {
         });
       }
       const game = createMinesGame(interaction.guildId, interaction.user.id, bet);
-      return interaction.update({ embeds: [buildMinesEmbed(game)], components: buildMinesComponents(game) });
+      return interaction.update(buildMinesPayload(game));
     }
 
     if (baseId === 'mines_cell' || baseId === 'mines_cashout') {
@@ -78,7 +75,7 @@ module.exports = {
       } else {
         cashoutMinesGame(game);
       }
-      return interaction.update({ embeds: [buildMinesEmbed(game)], components: buildMinesComponents(game) });
+      return interaction.update(buildMinesPayload(game));
     }
 
     // --- 2. DUEL ELEMEN ---
@@ -92,7 +89,7 @@ module.exports = {
         });
       }
       const duel = createElementalGame(interaction.guildId, interaction.user.id, bet);
-      return interaction.update({ embeds: [buildElementalEmbed(duel)], components: buildElementalComponents(duel) });
+      return interaction.update(buildElementalPayload(duel));
     }
 
     if (baseId === 'elem_move') {
@@ -104,13 +101,13 @@ module.exports = {
         return interaction.reply({ content: '⛔ Ini duel milik pemain lain!', flags: MessageFlags.Ephemeral });
       }
       playElementalTurn(duel, p2);
-      return interaction.update({ embeds: [buildElementalEmbed(duel)], components: buildElementalComponents(duel) });
+      return interaction.update(buildElementalPayload(duel));
     }
 
     // --- 3. PEMBOBOL BRANKAS (VAULT) ---
     if (baseId === 'vault_replay') {
       const game = createVaultGame(interaction.guildId, interaction.user.id);
-      return interaction.update({ embeds: [buildVaultEmbed(game)], components: buildVaultComponents(game) });
+      return interaction.update(buildVaultPayload(game));
     }
 
     if (baseId === 'vault_digit' || baseId === 'vault_clear' || baseId === 'vault_submit') {
@@ -125,7 +122,7 @@ module.exports = {
       else if (baseId === 'vault_clear') clearVaultDraft(game);
       else submitVaultGuess(game);
 
-      return interaction.update({ embeds: [buildVaultEmbed(game)], components: buildVaultComponents(game) });
+      return interaction.update(buildVaultPayload(game));
     }
 
     // --- 4. REFLEKS KILAT (REACTION) ---

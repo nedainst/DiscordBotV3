@@ -1,6 +1,7 @@
 const crypto = require('crypto');
 const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
 const { recordGame, formatCoins } = require('../gameManager.js');
+const { renderVaultBoard } = require('./gameRenderer.js');
 
 const MAX_ATTEMPTS = 6;
 const CODE_LEN = 4;
@@ -111,13 +112,20 @@ function buildVaultEmbed(game) {
     .setColor(color)
     .setTitle('🔐 Pembobol Brankas — Cipher Vault')
     .setDescription(
-      `Pemain: <@${game.userId}> • Sisa Percobaan: **${MAX_ATTEMPTS - game.history.length}/${MAX_ATTEMPTS}**\n` +
-      `Kode terdiri dari **4 angka unik (1–6)**.\n\n` +
-      `**⌨️ Input Saat Ini:** ${draftSlots}\n\n` +
-      `**📜 Riwayat Percobaan:**\n${historyText}${statusBanner}`
+      `Pemain: <@${game.userId}> • Pilih **4 angka unik (1–6)** lalu klik **🔓 Buka Brankas**!${statusBanner}`
     )
+    .setImage('attachment://vault-board.png')
     .setFooter({ text: '🟩 Benar & posisi pas • 🟨 Ada di kode, posisi salah • ⬛ Tidak ada' })
     .setTimestamp();
+}
+
+function buildVaultPayload(game) {
+  return {
+    embeds: [buildVaultEmbed(game)],
+    files: [renderVaultBoard(game)],
+    attachments: [],
+    components: buildVaultComponents(game),
+  };
 }
 
 function buildVaultComponents(game) {
@@ -181,4 +189,5 @@ module.exports = {
   submitVaultGuess,
   buildVaultEmbed,
   buildVaultComponents,
+  buildVaultPayload,
 };

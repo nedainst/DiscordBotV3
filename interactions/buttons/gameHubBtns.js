@@ -23,7 +23,7 @@ module.exports = {
   async execute(interaction) {
     if (interaction.customId === 'game_hub_back') {
       const hub = buildArcadeHub(interaction.guildId, interaction.user);
-      return interaction.update({ embeds: [hub.embed], components: hub.components });
+      return interaction.update({ embeds: [hub.embed], components: hub.components, files: [], attachments: [] });
     }
 
     if (interaction.customId === 'game_hub_random') {
