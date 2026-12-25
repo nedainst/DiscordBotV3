@@ -336,7 +336,12 @@ function buildMainSetupDashboard(guildId, guild, client) {
       .setCustomId('setup_btn_guide')
       .setLabel('Panduan Cepat')
       .setStyle(ButtonStyle.Primary)
-      .setEmoji('📖')
+      .setEmoji('📖'),
+    new ButtonBuilder()
+      .setCustomId('panel_btn_close')
+      .setLabel('Tutup Panel')
+      .setStyle(ButtonStyle.Danger)
+      .setEmoji('✖️')
   );
 
   return {

@@ -139,9 +139,17 @@ async function buildModPanel(guild, channel, targetMember = null) {
       .setEmoji('🔄')
   );
 
+  const rowClose = new ActionRowBuilder().addComponents(
+    new ButtonBuilder()
+      .setCustomId('panel_btn_close')
+      .setLabel('Tutup Panel')
+      .setStyle(ButtonStyle.Secondary)
+      .setEmoji('✖️')
+  );
+
   return {
     embed,
-    components: [rowUser, rowMemberActions, rowChannelActions],
+    components: [rowUser, rowMemberActions, rowChannelActions, rowClose],
   };
 }
 

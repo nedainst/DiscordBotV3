@@ -4,6 +4,7 @@ const { checkGameChannelAccess } = require('../../utils/gameManager.js');
 const { checkCommandRestriction, checkComponentRestriction } = require('../../utils/restrictedGuard.js');
 const analyticsService = require('../../utils/analyticsService.js');
 const healthMonitor = require('../../utils/healthMonitor.js');
+const { attachEphemeralManager } = require('../../core/ephemeralManager.js');
 
 const GAME_COMMANDS = new Set(['game', 'tictactoe', 'blackjack', 'slot', 'trivia', 'rps']);
 const GAME_PREFIXES = ['game_hub', 'ttt_', 'bj_', 'slot_', 'rps_', 'trivia_', 'guess_', 'cf_'];
@@ -204,6 +205,7 @@ module.exports = {
         return;
       }
 
+      attachEphemeralManager(interaction);
       const cancelAckGuard = attachAckGuard(interaction);
       try {
         if (interaction.isChatInputCommand() || interaction.isContextMenuCommand()) {
