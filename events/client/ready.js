@@ -16,13 +16,13 @@ module.exports = {
     console.log(`🌐 Server Terkait : ${client.guilds.cache.size} server`);
     console.log('====================================================');
 
-    // 🚀 Smart-Deploy Slash Commands: Hanya panggil Discord API jika ada perubahan file command!
+    // 🚀 Smart-Deploy Slash Commands: Sinkronkan & bersihkan command hantu (Global vs Guild) secara otomatis!
     if (client.commands && client.commands.size > 0) {
       try {
         const commandData = client.commands.map((cmd) => cmd.data.toJSON());
         const currentHash = crypto
           .createHash('sha256')
-          .update(client.user.id + JSON.stringify(commandData) + (process.env.GUILD_ID || 'global'))
+          .update('v3-clean-sync:' + client.user.id + JSON.stringify(commandData) + (process.env.GUILD_ID || 'global'))
           .digest('hex');
 
         let lastHash = '';
@@ -41,23 +41,39 @@ module.exports = {
             .filter(Boolean);
 
           if (guildIds.length > 0) {
+            // 1. Bersihkan Global commands lama agar tidak dobel/muncul command hantu
+            await rest.put(
+              Routes.applicationCommands(client.user.id),
+              { body: [] }
+            ).catch((e) => console.warn('[AUTO-DEPLOY WARN] Gagal bersihkan global commands lama:', e.message));
+
+            // 2. Pasang daftar command bersih ke server target
             for (const gId of guildIds) {
               try {
                 await rest.put(
                   Routes.applicationGuildCommands(client.user.id, gId),
                   { body: commandData }
                 );
-                console.log(`✅ [AUTO-DEPLOY] Slash commands berhasil dipasang di Server ID: ${gId}`);
+                console.log(`✅ [AUTO-DEPLOY] ${commandData.length} Slash commands bersih berhasil dipasang di Server ID: ${gId}`);
               } catch (gErr) {
                 console.error(`❌ [AUTO-DEPLOY ERROR] Gagal mendaftarkan di Server ID ${gId}:`, gErr.message);
               }
             }
           } else {
+            // 1. Bersihkan Guild commands lama di semua server agar tidak dobel/muncul command hantu
+            for (const g of client.guilds.cache.values()) {
+              await rest.put(
+                Routes.applicationGuildCommands(client.user.id, g.id),
+                { body: [] }
+              ).catch(() => {});
+            }
+
+            // 2. Pasang daftar command bersih secara Global
             await rest.put(
               Routes.applicationCommands(client.user.id),
               { body: commandData }
             );
-            console.log('✅ [AUTO-DEPLOY] Slash commands berhasil didaftarkan secara Global (Semua Server)!');
+            console.log(`✅ [AUTO-DEPLOY] ${commandData.length} Slash commands bersih berhasil didaftarkan secara Global!`);
           }
 
           // Simpan hash terbaru

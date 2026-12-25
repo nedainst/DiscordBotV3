@@ -134,9 +134,20 @@ function getFilesRecursively(dir) {
   return results;
 }
 
-// 1. Memuat Semua Slash Commands
+// 1. Memuat Semua Slash Commands (Whitelist aktif agar file command usang di storage hosting tidak ikut termuat)
+const ACTIVE_COMMAND_FILES = new Set([
+  'eco.js', 'game.js', 'wordchain.js',
+  'giveaway.js', 'mod.js', 'setup.js', 'timeoutUserMenu.js', 'warnUserMenu.js',
+  'afk.js', 'bookmarkMessageMenu.js', 'confess.js', 'editEmbedMenu.js',
+  'getAvatarMenu.js', 'help.js', 'info.js', 'level.js', 'menu.js', 'poll.js',
+  'quoteMessageMenu.js', 'remind.js', 'reportMessageMenu.js', 'reportUserMenu.js',
+  'suggestMessageMenu.js', 'ticket.js', 'userInfoMenu.js', 'voice.js',
+]);
 const commandFiles = getFilesRecursively(path.join(__dirname, 'commands'));
 for (const file of commandFiles) {
+  if (!ACTIVE_COMMAND_FILES.has(path.basename(file))) {
+    continue;
+  }
   try {
     const command = require(file);
     if (command && 'data' in command && 'execute' in command) {
