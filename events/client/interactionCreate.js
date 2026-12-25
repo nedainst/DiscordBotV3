@@ -7,7 +7,7 @@ const healthMonitor = require('../../utils/healthMonitor.js');
 const { attachEphemeralManager } = require('../../core/ephemeralManager.js');
 
 const GAME_COMMANDS = new Set(['game', 'tictactoe', 'blackjack', 'slot', 'trivia', 'rps']);
-const GAME_PREFIXES = ['game_hub', 'ttt_', 'bj_', 'slot_', 'rps_', 'trivia_', 'guess_', 'cf_'];
+const GAME_PREFIXES = ['game_hub', 'ttt_', 'bj_', 'slot_', 'rps_', 'trivia_', 'guess_', 'cf_', 'mines_', 'elem_', 'vault_', 'react_'];
 
 const COMMAND_COOLDOWN_MS = 2500;
 const commandCooldowns = new Map();
