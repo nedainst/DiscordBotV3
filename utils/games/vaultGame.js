@@ -161,7 +161,7 @@ function buildVaultComponents(game) {
       .setCustomId(`vault_clear|${game.id}`)
       .setLabel('Hapus Input')
       .setStyle(ButtonStyle.Danger)
-      .setEmoji('⌫')
+      .setEmoji('🧹')
       .setDisabled(game.draft.length === 0),
     new ButtonBuilder()
       .setCustomId('game_hub_back')
