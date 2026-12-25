@@ -9,15 +9,16 @@ const {
  * Utility helper untuk membuat TextInputActionRow dengan cepat
  */
 function createTextInputRow(id, label, style = TextInputStyle.Short, placeholder = '', required = true, maxLength = 200, value = '') {
+  const safeLabel = String(label || 'Input').trim().substring(0, 45);
   const input = new TextInputBuilder()
     .setCustomId(id)
-    .setLabel(label)
+    .setLabel(safeLabel)
     .setStyle(style)
     .setRequired(required);
 
-  if (placeholder) input.setPlaceholder(placeholder);
+  if (placeholder) input.setPlaceholder(String(placeholder).substring(0, 100));
   if (maxLength) input.setMaxLength(maxLength);
-  if (value) input.setValue(value);
+  if (value) input.setValue(String(value).substring(0, maxLength || 200));
 
   return new ActionRowBuilder().addComponents(input);
 }
@@ -282,7 +283,7 @@ module.exports = {
     modal.addComponents(
       createTextInputRow('admin_role_id', 'ID Role Administrator Bot (Opsional)', TextInputStyle.Short, 'ID Role yang memiliki akses admin bot...', false, 25, cfg.adminRole || ''),
       createTextInputRow('mod_role_id', 'ID Role Moderator Bot (Opsional)', TextInputStyle.Short, 'ID Role yang memiliki akses moderasi bot...', false, 25, cfg.modRole || ''),
-      createTextInputRow('log_attempts', 'Catat Percobaan Ilegal ke Audit Log? (ya/tidak)', TextInputStyle.Short, 'ya / tidak', true, 10, cfg.logRestrictedAttempts !== false ? 'ya' : 'tidak')
+      createTextInputRow('log_attempts', 'Catat Percobaan Ilegal ke Log? (ya/tidak)', TextInputStyle.Short, 'ya / tidak', true, 10, cfg.logRestrictedAttempts !== false ? 'ya' : 'tidak')
     );
     return modal;
   },
