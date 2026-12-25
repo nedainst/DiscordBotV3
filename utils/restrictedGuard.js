@@ -55,6 +55,7 @@ const ADMIN_ONLY_COMPONENT_PREFIXES = [
 // Prefiks Interaksi Komponen STAF/MODERATOR (Admin + Mod Role / Staff Roles)
 const MOD_COMPONENT_PREFIXES = [
   'tc_admin_', 'rep_admin_', 'sug_admin_', 'lvl_admin_', 'confess_mod_',
+  'mod_panel_', 'mod_act_', 'mod_modal_',
 ];
 
 // Subcommand terbatas di dalam perintah publik (contoh: /ticket panel/config/cleanup)

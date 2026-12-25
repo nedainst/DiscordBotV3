@@ -91,7 +91,7 @@ const HELP_CATEGORIES = {
     shortDesc: '1 perintah /setup untuk semua 18 modul + /mod & /giveaway',
     commands: [
       { emoji: '🛠️', name: 'setup', usage: '/setup [modul]', desc: '⭐ Pusat Setup 1-Pintu untuk 18 modul interaktif: Quick Setup 1-Klik, Security & Anti-Raid, Verifikasi, Activity Log 2.0, Menfess 3.0, Chat Drop 2.0, Temp Voice 2.0, Tiket, Welcome/Leave, Leveling 2.0, Saran, Laporan, Reaction Roles, Channels & Izin.' },
-      { emoji: '⚖️', name: 'mod', usage: '/mod <menu|ban|unban|kick|timeout|untimeout|warn|clear|purge|slowmode|lockdown|unlock|case|history>', desc: 'Pusat komando moderasi lengkap dengan penomoran Case & sistem banding.' },
+      { emoji: '⚖️', name: 'mod', usage: '/mod [target]', desc: 'Pusat Kendali Moderasi 1-Menu interaktif (Warn, Timeout/Untimeout, Kick, Ban, Unban, Riwayat, Clear Chat, Slowmode, & Kunci Channel).' },
       { emoji: '🎉', name: 'giveaway', usage: '/giveaway', desc: 'Buat, akhiri, dan reroll undian Giveaway interaktif.' },
     ],
   },

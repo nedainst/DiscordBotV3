@@ -22,7 +22,7 @@ module.exports = {
         const commandData = client.commands.map((cmd) => cmd.data.toJSON());
         const currentHash = crypto
           .createHash('sha256')
-          .update('v4-strict-perms:' + client.user.id + JSON.stringify(commandData) + (process.env.GUILD_ID || 'global'))
+          .update('v5-mod-menu:' + client.user.id + JSON.stringify(commandData) + (process.env.GUILD_ID || 'global'))
           .digest('hex');
 
         let lastHash = '';
