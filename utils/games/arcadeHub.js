@@ -27,7 +27,7 @@ function buildArcadeHub(guildId, user) {
     .setTitle('🕹️ Silhouette Arcade Lounge 2.0')
     .setDescription(
       `Selamat datang di arena game interaktif, **${user.displayName || user.username}**!\n` +
-      'Pilih langsung dari **12 mini-game interaktif** di dropdown bawah, atau klik **🎲 Game Acak** untuk kejutan!\n\n' +
+      'Pilih langsung dari **13 mini-game interaktif** di dropdown bawah, atau klik **🎲 Game Acak** untuk kejutan!\n\n' +
       `**👤 Profil Pemain (${title}):**\n` +
       `• 💰 **Saldo:** ${formatCoins(stats.coins)} • 📊 **Win Rate:** \`${winRate}%\` (\`${stats.wins}W/${stats.losses}L\`)\n` +
       `• 🔥 **Win Streak:** \`${stats.streak}x\` *(Rekor: \`${stats.highestStreak}x\`)*`
@@ -36,6 +36,7 @@ function buildArcadeHub(guildId, user) {
       {
         name: '✨ Game Visual & Antimainstream (Baru!)',
         value:
+          '• 🃏 **UNO Card Arena** — 108 kartu resmi, visual meja & kartu HD, Stacking `+2/+4`, Solo vs Bot & Multiplayer!\n' +
           '• 🪢 **Hangman** — Tebak kata dengan papan visual & keyboard A–Z real-time!\n' +
           '• 💣 **Ranjau Berlian** — Grid 4×4 *push-your-luck*, buka 💎 & cashout sebelum kena 💣!\n' +
           '• 🃏 **Duel Elemen** — Pertarungan taktis 4 elemen + Perisai melawan Boss AI!\n' +
@@ -56,8 +57,13 @@ function buildArcadeHub(guildId, user) {
 
   const selectMenu = new StringSelectMenuBuilder()
     .setCustomId('game_hub_select')
-    .setPlaceholder('🎮 Pilih 1 dari 12 permainan untuk langsung mulai...')
+    .setPlaceholder('🎮 Pilih 1 dari 13 permainan untuk langsung mulai...')
     .addOptions(
+      new StringSelectMenuOptionBuilder()
+        .setLabel('✨ UNO Card Arena (108 Kartu Visual)')
+        .setValue('uno')
+        .setDescription('Main UNO asli vs Bot atau Multiplayer 2-4 orang + Stacking +2/+4')
+        .setEmoji('🃏'),
       new StringSelectMenuOptionBuilder()
         .setLabel('✨ Hangman (Tebak Kata Visual)')
         .setValue('hangman')

@@ -48,6 +48,10 @@ const {
   buildCoinflipEmbed,
   buildCoinflipComponents,
 } = require('../../utils/games/coinflipGame.js');
+const {
+  createUnoLobby,
+  buildUnoLobbyPayload,
+} = require('../../utils/games/unoGame.js');
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -70,6 +74,9 @@ module.exports = {
     )
     .addSubcommand((sub) =>
       sub.setName('hub').setDescription('Buka Arcade Game Lounge & Dashboard Mini-Game')
+    )
+    .addSubcommand((sub) =>
+      sub.setName('uno').setDescription('Mainkan UNO Card 108 Kartu Visual (Solo vs Bot atau Multiplayer 2-4 Orang)')
     )
     .addSubcommand((sub) =>
       sub
@@ -211,6 +218,12 @@ module.exports = {
         embeds: [hub.embed],
         components: hub.components,
       });
+    }
+
+    // 1.5. UNO CARD ARENA
+    if (subcommand === 'uno') {
+      const lobby = createUnoLobby(interaction.guildId, interaction.user);
+      return interaction.reply(buildUnoLobbyPayload(lobby));
     }
 
     // 2. DAILY CLAIM
