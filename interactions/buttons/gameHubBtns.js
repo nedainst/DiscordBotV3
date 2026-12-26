@@ -9,7 +9,7 @@ const {
 const { buildArcadeHub } = require('../../utils/games/arcadeHub.js');
 const { launchGameByKey } = require('../selectMenus/gameHubSelect.js');
 
-const RANDOM_POOL = ['uno', 'hangman', 'mines', 'elemental', 'vault', 'reaction', 'trivia', 'rps', 'coinflip', 'tictactoe'];
+const RANDOM_POOL = ['buckshot', 'uno', 'hangman', 'mines', 'elemental', 'vault', 'reaction', 'trivia', 'rps', 'coinflip', 'tictactoe'];
 
 module.exports = {
   customId: [
@@ -89,6 +89,7 @@ module.exports = {
           {
             name: '✨ Game Visual & Antimainstream',
             value:
+              `• 🔫 Buckshot Roulette: \`${stats.games.buckshot?.wins || 0}W / ${stats.games.buckshot?.played || 0}\`\n` +
               `• 🃏 UNO Card: \`${stats.games.uno?.wins || 0}W / ${stats.games.uno?.played || 0}\`\n` +
               `• 🪢 Hangman: \`${stats.games.hangman?.wins || 0}W / ${stats.games.hangman?.played || 0}\`\n` +
               `• 💣 Ranjau Berlian: \`${stats.games.mines?.wins || 0}W / ${stats.games.mines?.played || 0}\`\n` +

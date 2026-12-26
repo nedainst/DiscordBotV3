@@ -12,6 +12,7 @@ const { createElementalGame, buildElementalPayload } = require('../../utils/game
 const { createVaultGame, buildVaultPayload } = require('../../utils/games/vaultGame.js');
 const { createHangmanGame, buildHangmanPayload } = require('../../utils/games/hangmanGame.js');
 const { createUnoLobby, buildUnoLobbyPayload } = require('../../utils/games/unoGame.js');
+const { createBuckshotLobby, buildBuckshotLobbyPayload } = require('../../utils/games/buckshotGame.js');
 const { renderTttBoard, renderBlackjackBoard } = require('../../utils/games/gameRenderer.js');
 const {
   createReactionGame,
@@ -22,6 +23,11 @@ const {
 
 async function launchGameByKey(interaction, selected) {
   const userStats = getUserStats(interaction.guildId, interaction.user.id);
+
+  if (selected === 'buckshot') {
+    const lobby = createBuckshotLobby(interaction.guildId, interaction.user);
+    return interaction.update(buildBuckshotLobbyPayload(lobby));
+  }
 
   if (selected === 'uno') {
     const lobby = createUnoLobby(interaction.guildId, interaction.user);

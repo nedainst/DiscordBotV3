@@ -52,6 +52,10 @@ const {
   createUnoLobby,
   buildUnoLobbyPayload,
 } = require('../../utils/games/unoGame.js');
+const {
+  createBuckshotLobby,
+  buildBuckshotLobbyPayload,
+} = require('../../utils/games/buckshotGame.js');
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -77,6 +81,9 @@ module.exports = {
     )
     .addSubcommand((sub) =>
       sub.setName('uno').setDescription('Mainkan UNO Card 108 Kartu Visual (Solo vs Bot atau Multiplayer 2-4 Orang)')
+    )
+    .addSubcommand((sub) =>
+      sub.setName('buckshot').setDescription('Mainkan Buckshot Roulette 12-Gauge ala Steam (2-4 Pemain + 7 Item)')
     )
     .addSubcommand((sub) =>
       sub
@@ -224,6 +231,12 @@ module.exports = {
     if (subcommand === 'uno') {
       const lobby = createUnoLobby(interaction.guildId, interaction.user);
       return interaction.reply(buildUnoLobbyPayload(lobby));
+    }
+
+    // 1.6. BUCKSHOT ROULETTE
+    if (subcommand === 'buckshot') {
+      const lobby = createBuckshotLobby(interaction.guildId, interaction.user);
+      return interaction.reply(buildBuckshotLobbyPayload(lobby));
     }
 
     // 2. DAILY CLAIM
