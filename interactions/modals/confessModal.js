@@ -3,13 +3,15 @@ const { updateServerConfig } = require('../../config/database.js');
 const {
   postConfession,
   postConfessionReply,
+  getDraft,
+  clearDraft,
   CONFESSION_CATEGORIES,
 } = require('../../utils/confessionManager.js');
 const { buildConfessionDashboard } = require('../../utils/confessionDashboard.js');
 const BotEmbed = require('../../utils/embedBuilder.js');
 
 module.exports = {
-  customId: ['confess_modal_new', 'confess_modal_reply', 'confess_modal_cooldown'],
+  customId: ['confess_modal_new', 'confess_modal_draft', 'confess_modal_reply', 'confess_modal_cooldown'],
 
   async execute(interaction) {
     const [baseId, param] = interaction.customId.split('|');
@@ -55,9 +57,10 @@ module.exports = {
 
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
-    // 2. Member mengirim Menfess baru
-    if (baseId === 'confess_modal_new') {
-      const categoryKey = CONFESSION_CATEGORIES[param] ? param : 'random';
+    // 2. Member mengirim Menfess baru (dari Studio Draft maupun Kirim Cepat)
+    if (baseId === 'confess_modal_new' || baseId === 'confess_modal_draft') {
+      const draft = baseId === 'confess_modal_draft' ? getDraft(interaction.guildId, interaction.user.id) : null;
+      const categoryKey = CONFESSION_CATEGORIES[draft?.categoryKey || param] ? (draft?.categoryKey || param) : 'random';
       const recipient = interaction.fields.getTextInputValue('confess_recipient')?.trim() || null;
       const content = interaction.fields.getTextInputValue('confess_content');
       const imageUrl = interaction.fields.getTextInputValue('confess_image')?.trim() || null;
@@ -69,6 +72,10 @@ module.exports = {
         categoryKey,
         recipient,
         imageUrl,
+        taggedUserIds: draft?.taggedUserIds || [],
+        pingTagged: draft ? draft.pingTagged : true,
+        anonymous: draft ? draft.anonymous : true,
+        spoiler: draft ? draft.spoiler : false,
       });
 
       if (!result.success) {
@@ -77,11 +84,21 @@ module.exports = {
         });
       }
 
+      if (baseId === 'confess_modal_draft') {
+        clearDraft(interaction.guildId, interaction.user.id);
+      }
+
+      const extraNote =
+        result.skippedOptOutIds?.length > 0
+          ? `\n🔕 *Catatan: ${result.skippedOptOutIds.map((id) => `<@${id}>`).join(', ')} mengaktifkan Privasi Tag sehingga tidak ikut di-tag.*`
+          : '';
+
       return interaction.editReply({
         embeds: [
           BotEmbed.success(
             `💌 Menfess #${result.number} Terkirim!`,
-            `Pesan Anda telah dipublikasikan secara anonim.\n🔗 [Lihat Menfess #${result.number}](${result.messageUrl})`
+            `Pesan Anda telah dipublikasikan${draft?.anonymous === false ? '' : ' secara anonim'}.\n` +
+            `🔗 [Lihat Menfess #${result.number}](${result.messageUrl})${extraNote}`
           ),
         ],
       });

@@ -11,68 +11,43 @@ const {
 const { getServerConfig, updateServerConfig } = require('../../config/database.js');
 const {
   CONFESSION_CATEGORIES,
+  getOrCreateDraft,
+  updateDraft,
+  buildConfessionComposer,
+  buildConfessionModal,
   getGuildStats,
   getTopConfessions,
   buildConfessionEmbed,
   buildConfessionButtons,
   deployOrRefreshPanel,
   deleteConfessionMessage,
-  toggleLike,
+  toggleReaction,
+  toggleTagOptOut,
   reportConfession,
 } = require('../../utils/confessionManager.js');
 const { buildConfessionDashboard } = require('../../utils/confessionDashboard.js');
 const BotEmbed = require('../../utils/embedBuilder.js');
 
-function buildNewConfessionModal(categoryKey = 'random') {
-  const cat = CONFESSION_CATEGORIES[categoryKey] || CONFESSION_CATEGORIES.random;
-  const modal = new ModalBuilder()
-    .setCustomId(`confess_modal_new|${cat.key}`)
-    .setTitle(`${cat.emoji} Menfess: ${cat.label}`.substring(0, 45));
-
-  const recipientInput = new TextInputBuilder()
-    .setCustomId('confess_recipient')
-    .setLabel('Untuk Siapa? (Opsional)')
-    .setStyle(TextInputStyle.Short)
-    .setPlaceholder('Contoh: Seseorang di voice chat, Admin, atau kosongkan...')
-    .setRequired(false)
-    .setMaxLength(80);
-
-  const contentInput = new TextInputBuilder()
-    .setCustomId('confess_content')
-    .setLabel('Isi Pesan Menfess Anonim')
-    .setStyle(TextInputStyle.Paragraph)
-    .setPlaceholder('Tulis curhatan, salam manis, atau pesan rahasia Anda di sini...')
-    .setRequired(true)
-    .setMinLength(3)
-    .setMaxLength(1800);
-
-  const imageInput = new TextInputBuilder()
-    .setCustomId('confess_image')
-    .setLabel('Link Gambar / GIF Langsung (Opsional)')
-    .setStyle(TextInputStyle.Short)
-    .setPlaceholder('https://... (atau gunakan /confess untuk upload gambar)')
-    .setRequired(false)
-    .setMaxLength(300);
-
-  modal.addComponents(
-    new ActionRowBuilder().addComponents(recipientInput),
-    new ActionRowBuilder().addComponents(contentInput),
-    new ActionRowBuilder().addComponents(imageInput)
-  );
-
-  return modal;
-}
-
 module.exports = {
   customId: [
+    'confess_btn_compose',
     'confess_btn_new',
     'confess_btn_reply',
     'confess_btn_like',
+    'confess_btn_relate',
     'confess_btn_report',
     'confess_btn_top',
+    'confess_btn_privacy',
+    'confess_draft_write',
+    'confess_draft_ping',
+    'confess_draft_anon',
+    'confess_draft_spoiler',
+    'confess_draft_clear',
     'confess_setup_toggle',
     'confess_setup_replies',
     'confess_setup_sticky',
+    'confess_setup_ping',
+    'confess_setup_dm',
     'confess_setup_cooldown',
     'confess_setup_panel',
     'confess_mod_delete',
@@ -97,15 +72,25 @@ module.exports = {
     }
 
     if (baseId === 'confess_setup_replies') {
-      const nextAllow = cfg.confessionAllowReplies === false ? true : false;
-      updateServerConfig(guildId, { confessionAllowReplies: nextAllow });
+      updateServerConfig(guildId, { confessionAllowReplies: cfg.confessionAllowReplies === false });
       const dash = buildConfessionDashboard(guildId, interaction.guild);
       return interaction.update({ embeds: [dash.embed], components: dash.components });
     }
 
     if (baseId === 'confess_setup_sticky') {
-      const nextSticky = cfg.confessionStickyPanel === false ? true : false;
-      updateServerConfig(guildId, { confessionStickyPanel: nextSticky });
+      updateServerConfig(guildId, { confessionStickyPanel: cfg.confessionStickyPanel === false });
+      const dash = buildConfessionDashboard(guildId, interaction.guild);
+      return interaction.update({ embeds: [dash.embed], components: dash.components });
+    }
+
+    if (baseId === 'confess_setup_ping') {
+      updateServerConfig(guildId, { confessionAllowPing: cfg.confessionAllowPing === false });
+      const dash = buildConfessionDashboard(guildId, interaction.guild);
+      return interaction.update({ embeds: [dash.embed], components: dash.components });
+    }
+
+    if (baseId === 'confess_setup_dm') {
+      updateServerConfig(guildId, { confessionDmNotify: !cfg.confessionDmNotify });
       const dash = buildConfessionDashboard(guildId, interaction.guild);
       return interaction.update({ embeds: [dash.embed], components: dash.components });
     }
@@ -117,7 +102,7 @@ module.exports = {
 
       const cdPostInput = new TextInputBuilder()
         .setCustomId('cd_confess_sec')
-        .setLabel('Cooldown Kirim Menfess Baru (detik, 5 - 3600)')
+        .setLabel('Cooldown Kirim Menfess Baru (detik, 5-3600)')
         .setStyle(TextInputStyle.Short)
         .setValue(String(cfg.confessionCooldownSec || 60))
         .setPlaceholder('60')
@@ -126,7 +111,7 @@ module.exports = {
 
       const cdReplyInput = new TextInputBuilder()
         .setCustomId('cd_reply_sec')
-        .setLabel('Cooldown Balas Anonim (detik, 3 - 3600)')
+        .setLabel('Cooldown Balas Anonim (detik, 3-3600)')
         .setStyle(TextInputStyle.Short)
         .setValue(String(cfg.confessionReplyCooldownSec || 15))
         .setPlaceholder('15')
@@ -157,7 +142,7 @@ module.exports = {
       return interaction.reply({
         embeds: [
           BotEmbed.success(
-            '📮 Panel Menfess Terpasang!',
+            '📮 Panel Menfess 4.0 Terpasang!',
             `Panel interaktif Menfess berhasil dikirim ke <#${deployed.channel.id}>.\n` +
             (isSeparated
               ? `✨ Mode **Terpisah** aktif: semua kiriman akan masuk rapi ke <#${cfg.confessionChannel}>.\n`
@@ -182,7 +167,6 @@ module.exports = {
         });
       }
 
-      // Nonaktifkan tombol hapus di pesan log agar staf tahu sudah ditindak
       const disabledRow = new ActionRowBuilder().addComponents(
         new ButtonBuilder()
           .setCustomId(`confess_mod_deleted|${confessionNumber}`)
@@ -222,7 +206,7 @@ module.exports = {
           BotEmbed.warning(
             '⛔ Pengirim Diblokir dari Menfess',
             `Pengirim **Menfess #${confessionNumber}** (<@${targetUserId}>) telah diblokir dari fitur Menfess.\n` +
-            '_Gunakan `/setup confession aksi:unban` jika ingin membuka blokir._'
+            '_Gunakan `/setup confession` jika ingin mengelola blokir._'
           ),
         ],
         flags: MessageFlags.Ephemeral,
@@ -230,24 +214,81 @@ module.exports = {
     }
 
     // ==========================================
+    // DRAFT COMPOSER CONTROLS (confess_draft_*)
+    // ==========================================
+    if (baseId === 'confess_draft_write') {
+      const draft = getOrCreateDraft(guildId, interaction.user.id);
+      return interaction.showModal(buildConfessionModal(draft.categoryKey, true));
+    }
+
+    if (baseId === 'confess_draft_ping') {
+      const current = getOrCreateDraft(guildId, interaction.user.id);
+      const draft = updateDraft(guildId, interaction.user.id, { pingTagged: !current.pingTagged });
+      const composer = buildConfessionComposer(guildId, interaction.user.id, draft);
+      return interaction.update({ embeds: [composer.embed], components: composer.components });
+    }
+
+    if (baseId === 'confess_draft_anon') {
+      const current = getOrCreateDraft(guildId, interaction.user.id);
+      const draft = updateDraft(guildId, interaction.user.id, { anonymous: !current.anonymous });
+      const composer = buildConfessionComposer(guildId, interaction.user.id, draft);
+      return interaction.update({ embeds: [composer.embed], components: composer.components });
+    }
+
+    if (baseId === 'confess_draft_spoiler') {
+      const current = getOrCreateDraft(guildId, interaction.user.id);
+      const draft = updateDraft(guildId, interaction.user.id, { spoiler: !current.spoiler });
+      const composer = buildConfessionComposer(guildId, interaction.user.id, draft);
+      return interaction.update({ embeds: [composer.embed], components: composer.components });
+    }
+
+    if (baseId === 'confess_draft_clear') {
+      const draft = updateDraft(guildId, interaction.user.id, { taggedUserIds: [] });
+      const composer = buildConfessionComposer(guildId, interaction.user.id, draft);
+      return interaction.update({ embeds: [composer.embed], components: composer.components });
+    }
+
+    // ==========================================
     // PUBLIC MEMBER ACTIONS
     // ==========================================
+    if (baseId === 'confess_btn_privacy') {
+      const res = toggleTagOptOut(guildId, interaction.user.id);
+      return interaction.reply({
+        embeds: [
+          res.optedOut
+            ? BotEmbed.warning(
+                '🔕 Privasi Tag Diaktifkan',
+                'Sekarang member lain **tidak dapat men-tag atau men-ping** akunmu di Menfess server ini.\n_Klik tombol **Privasi Tag** lagi kapan saja untuk mengizinkan kembali._'
+              )
+            : BotEmbed.success(
+                '🔔 Privasi Tag Dinonaktifkan',
+                'Kamu kembali **mengizinkan** member lain untuk men-tag akunmu di Menfess server ini.'
+              ),
+        ],
+        flags: MessageFlags.Ephemeral,
+      });
+    }
+
     if (baseId === 'confess_btn_top') {
       const stats = getGuildStats(guildId);
       const topList = getTopConfessions(guildId, 5);
 
-      const lines = topList.length > 0
-        ? topList.map((e, i) => {
-            const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `**#${i + 1}**`;
-            const cat = CONFESSION_CATEGORIES[e.categoryKey] || CONFESSION_CATEGORIES.random;
-            const snippet = String(e.content || '').replace(/\s+/g, ' ').substring(0, 65);
-            const url = e.channelId && e.messageId
-              ? `https://discord.com/channels/${guildId}/${e.channelId}/${e.messageId}`
-              : null;
-            const titleLink = url ? `[Menfess #${e.number}](${url})` : `Menfess #${e.number}`;
-            return `${medal} ${cat.emoji} ${titleLink} — ❤️ **${e.likes?.length || 0}** • 💬 **${e.replyCount || 0}**\n> *${snippet}${e.content?.length > 65 ? '...' : ''}*`;
-          }).join('\n\n')
-        : '_Belum ada Menfess yang tercatat di server ini. Jadilah yang pertama mengirim!_';
+      const lines =
+        topList.length > 0
+          ? topList
+              .map((e, i) => {
+                const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `**#${i + 1}**`;
+                const cat = CONFESSION_CATEGORIES[e.categoryKey] || CONFESSION_CATEGORIES.random;
+                const snippet = String(e.content || '').replace(/\s+/g, ' ').substring(0, 65);
+                const url =
+                  e.channelId && e.messageId
+                    ? `https://discord.com/channels/${guildId}/${e.channelId}/${e.messageId}`
+                    : null;
+                const titleLink = url ? `[Menfess #${e.number}](${url})` : `Menfess #${e.number}`;
+                return `${medal} ${cat.emoji} ${titleLink} — ❤️ **${e.likes?.length || 0}** • 🔥 **${e.relates?.length || 0}** • 💬 **${e.replyCount || 0}**\n> *${snippet}${e.content?.length > 65 ? '...' : ''}*`;
+              })
+              .join('\n\n')
+          : '_Belum ada Menfess yang tercatat di server ini. Jadilah yang pertama mengirim!_';
 
       const embed = new EmbedBuilder()
         .setColor('#F59E0B')
@@ -255,10 +296,10 @@ module.exports = {
         .setDescription(lines)
         .addFields(
           { name: '📨 Total Menfess', value: `**${stats.totalConfessions}**`, inline: true },
-          { name: '❤️ Total Suka', value: `**${stats.totalLikes}**`, inline: true },
+          { name: '❤️ & 🔥 Reaksi', value: `**${stats.totalLikes + stats.totalRelates}**`, inline: true },
           { name: '💬 Total Balasan', value: `**${stats.totalReplies}**`, inline: true }
         )
-        .setFooter({ text: 'Diurutkan berdasarkan jumlah ❤️ Suka terbanyak' })
+        .setFooter({ text: 'Diurutkan berdasarkan total reaksi (❤️ Suka + 🔥 Relate) terbanyak' })
         .setTimestamp();
 
       return interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
@@ -271,8 +312,18 @@ module.exports = {
       });
     }
 
+    if (baseId === 'confess_btn_compose') {
+      const draft = getOrCreateDraft(guildId, interaction.user.id);
+      const composer = buildConfessionComposer(guildId, interaction.user.id, draft);
+      return interaction.reply({
+        embeds: [composer.embed],
+        components: composer.components,
+        flags: MessageFlags.Ephemeral,
+      });
+    }
+
     if (baseId === 'confess_btn_new') {
-      return interaction.showModal(buildNewConfessionModal('random'));
+      return interaction.showModal(buildConfessionModal('random', false));
     }
 
     if (baseId === 'confess_btn_reply') {
@@ -301,9 +352,10 @@ module.exports = {
       return interaction.showModal(modal);
     }
 
-    if (baseId === 'confess_btn_like') {
+    if (baseId === 'confess_btn_like' || baseId === 'confess_btn_relate') {
       const confessionNumber = parseInt(param1, 10);
-      const res = toggleLike(guildId, confessionNumber, interaction.user.id);
+      const reactionType = baseId === 'confess_btn_relate' ? 'relate' : 'like';
+      const res = toggleReaction(guildId, confessionNumber, interaction.user.id, reactionType);
       if (!res) {
         return interaction.reply({
           content: `⚠️ Data Menfess #${confessionNumber} sudah terlalu lama atau tidak ditemukan.`,
@@ -319,13 +371,17 @@ module.exports = {
         components: updatedButtons,
       });
 
+      const feedback =
+        reactionType === 'relate'
+          ? res.active
+            ? `🔥 Kamu merasa relate dengan **Menfess #${confessionNumber}** (Total: **${res.count}**).`
+            : `💨 Kamu membatalkan reaksi Relate pada **Menfess #${confessionNumber}**.`
+          : res.active
+            ? `❤️ Kamu menyukai **Menfess #${confessionNumber}** (Total: **${res.count}** suka).`
+            : `💔 Kamu batal menyukai **Menfess #${confessionNumber}** (Total: **${res.count}** suka).`;
+
       return interaction
-        .followUp({
-          content: res.liked
-            ? `❤️ Kamu menyukai **Menfess #${confessionNumber}** (Total: **${res.likesCount}** suka).`
-            : `💔 Kamu batal menyukai **Menfess #${confessionNumber}** (Total: **${res.likesCount}** suka).`,
-          flags: MessageFlags.Ephemeral,
-        })
+        .followUp({ content: feedback, flags: MessageFlags.Ephemeral })
         .catch(() => {});
     }
 

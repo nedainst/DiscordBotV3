@@ -14,9 +14,12 @@ function buildConfessionDashboard(guildId, guild) {
   const enabled = Boolean(cfg.confessionEnabled);
   const allowReplies = cfg.confessionAllowReplies !== false;
   const stickyPanel = cfg.confessionStickyPanel !== false;
+  const allowPing = cfg.confessionAllowPing !== false;
+  const dmNotify = Boolean(cfg.confessionDmNotify);
   const cooldownSec = cfg.confessionCooldownSec || 60;
   const replyCooldownSec = cfg.confessionReplyCooldownSec || 15;
   const bannedCount = Array.isArray(cfg.confessionBannedUsers) ? cfg.confessionBannedUsers.length : 0;
+  const optOutCount = Array.isArray(cfg.confessionOptOutUsers) ? cfg.confessionOptOutUsers.length : 0;
   const stats = getGuildStats(guildId);
 
   const isSeparated = Boolean(
@@ -33,14 +36,14 @@ function buildConfessionDashboard(guildId, guild) {
 
   const embed = new EmbedBuilder()
     .setColor(enabled ? '#EC4899' : '#6B7280')
-    .setTitle(`💌 Panel Pengaturan Menfess 3.0 • ${guild.name}`)
+    .setTitle(`💌 Panel Pengaturan Menfess 4.0 • ${guild.name}`)
     .setDescription(
-      'Atur **Channel Feed Menfess** & **Channel Panel Kirim secara terpisah** agar panel kotak kirim tidak tenggelam oleh pesan menfess! ' +
-      'Jika digabung dalam 1 channel, aktifkan **Auto-Sticky** agar panel selalu berada di paling bawah.'
+      'Kelola **Channel Feed**, **Panel Kirim Terpisah**, **Sistem Tag Member (Ping & DM)**, dan moderasi 1-klik staf.\n' +
+      'Member kini bisa memilih target tag langsung dari Studio Menfess di panel!'
     )
     .addFields(
       { name: '📊 Status Sistem', value: enabled ? '🟢 **AKTIF**' : '🔴 **NONAKTIF**', inline: true },
-      { name: '💬 Balas di Thread', value: allowReplies ? '🟢 Aktif' : '🔴 Nonaktif', inline: true },
+      { name: '💬 Balas + OP Badge', value: allowReplies ? '🟢 Aktif' : '🔴 Nonaktif', inline: true },
       { name: '⏳ Cooldown', value: `Kirim: **${cooldownSec}d** • Balas: **${replyCooldownSec}d**`, inline: true },
       {
         name: '📖 Channel Feed Menfess',
@@ -58,22 +61,22 @@ function buildConfessionDashboard(guildId, guild) {
         inline: true,
       },
       {
-        name: '📌 Auto-Sticky Panel',
-        value: isSeparated ? '✨ Tidak perlu (Channel Terpisah)' : stickyPanel ? '🟢 Aktif' : '🔴 Nonaktif',
+        name: '🎯 Tag Member (Ping / DM)',
+        value: `Ping: ${allowPing ? '🔔 **ON**' : '🔕 **OFF**'} • DM: ${dmNotify ? '📩 **ON**' : '❌ OFF'}`,
         inline: true,
       },
       {
-        name: '📈 Statistik Server',
-        value: `**${stats.totalConfessions}** menfess • **${stats.totalLikes}** suka`,
+        name: '📌 Auto-Sticky & Privasi',
+        value: `${isSeparated ? '✨ Terpisah' : stickyPanel ? '📌 Sticky ON' : '📌 Sticky OFF'} • 🔕 ${optOutCount} opt-out`,
         inline: true,
       },
       {
-        name: '⛔ Akun Diblokir',
-        value: `\`${bannedCount} akun\``,
+        name: '📈 Statistik & Blokir',
+        value: `**${stats.totalConfessions}** menfess • **${stats.totalLikes + stats.totalRelates}** reaksi • ⛔ \`${bannedCount}\``,
         inline: true,
       }
     )
-    .setFooter({ text: 'Tip: Buat 2 channel (#kirim-menfess & #menfess) lalu klik Pasang Panel!' })
+    .setFooter({ text: 'Tip: Klik Pasang Panel lagi agar tampilan Panel Menfess 4.0 terbaru langsung muncul!' })
     .setTimestamp();
 
   const feedChanSelect = new ChannelSelectMenuBuilder()
@@ -94,7 +97,7 @@ function buildConfessionDashboard(guildId, guild) {
     .setChannelTypes(ChannelType.GuildText)
     .setMaxValues(1);
 
-  const rowButtons = new ActionRowBuilder().addComponents(
+  const rowToggles = new ActionRowBuilder().addComponents(
     new ButtonBuilder()
       .setCustomId('confess_setup_toggle')
       .setLabel(enabled ? 'Matikan' : 'Aktifkan')
@@ -106,18 +109,31 @@ function buildConfessionDashboard(guildId, guild) {
       .setStyle(allowReplies ? ButtonStyle.Primary : ButtonStyle.Secondary)
       .setEmoji('💬'),
     new ButtonBuilder()
+      .setCustomId('confess_setup_ping')
+      .setLabel(`Ping Tag: ${allowPing ? 'ON' : 'OFF'}`)
+      .setStyle(allowPing ? ButtonStyle.Primary : ButtonStyle.Secondary)
+      .setEmoji('🔔'),
+    new ButtonBuilder()
+      .setCustomId('confess_setup_dm')
+      .setLabel(`DM Tag: ${dmNotify ? 'ON' : 'OFF'}`)
+      .setStyle(dmNotify ? ButtonStyle.Primary : ButtonStyle.Secondary)
+      .setEmoji('📩'),
+    new ButtonBuilder()
       .setCustomId('confess_setup_sticky')
       .setLabel(`Sticky: ${stickyPanel ? 'ON' : 'OFF'}`)
       .setStyle(stickyPanel ? ButtonStyle.Primary : ButtonStyle.Secondary)
-      .setEmoji('📌'),
+      .setEmoji('📌')
+  );
+
+  const rowActions = new ActionRowBuilder().addComponents(
     new ButtonBuilder()
       .setCustomId('confess_setup_cooldown')
-      .setLabel('Cooldown')
+      .setLabel('Atur Cooldown')
       .setStyle(ButtonStyle.Secondary)
       .setEmoji('⏱️'),
     new ButtonBuilder()
       .setCustomId('confess_setup_panel')
-      .setLabel('Pasang Panel')
+      .setLabel('Pasang / Perbarui Panel')
       .setStyle(ButtonStyle.Success)
       .setEmoji('📮')
       .setDisabled(!cfg.confessionChannel && !cfg.confessionPanelChannel)
@@ -129,7 +145,8 @@ function buildConfessionDashboard(guildId, guild) {
       new ActionRowBuilder().addComponents(feedChanSelect),
       new ActionRowBuilder().addComponents(panelChanSelect),
       new ActionRowBuilder().addComponents(logChanSelect),
-      rowButtons,
+      rowToggles,
+      rowActions,
     ],
   };
 }
