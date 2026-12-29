@@ -1,4 +1,5 @@
 const {
+  EmbedBuilder,
   ModalBuilder,
   TextInputBuilder,
   TextInputStyle,
@@ -11,6 +12,7 @@ const {
   buildChannelDashboard,
   buildCategoryDashboard,
   buildChannelOverviewDashboard,
+  buildCreateChannelView,
 } = require('../../utils/channelDashboard.js');
 const { buildMainSetupDashboard } = require('../../utils/mainSetupDashboard.js');
 const BotEmbed = require('../../utils/embedBuilder.js');
@@ -34,6 +36,7 @@ module.exports = {
     'chan_edit_name',
     'chan_edit_topic',
     'chan_edit_voice',
+    'chan_vc_disconnect_all',
     'chan_create_btn',
     'cat_create_btn',
     'chan_refresh',
@@ -55,108 +58,76 @@ module.exports = {
   ],
 
   async execute(interaction) {
-    // 1. Validasi Keamanan Eksekutor: Wajib memiliki ManageChannels atau Administrator
     const isOwner = interaction.guild?.ownerId === interaction.user.id;
     const isAdmin = interaction.member?.permissions?.has(PermissionFlagsBits.Administrator);
     const canManage = interaction.member?.permissions?.has(PermissionFlagsBits.ManageChannels);
 
     if (!isOwner && !isAdmin && !canManage) {
       return interaction.reply({
-        content: '⛔ **Akses Ditolak:** Anda tidak memiliki izin **Manage Channels** atau **Administrator** untuk mengelola saluran ini!',
-        ephemeral: true,
-      });
-    }
-
-    // 2. Cek Izin Bot
-    const botMember = interaction.guild.members.me;
-    if (!botMember.permissions.has(PermissionFlagsBits.ManageChannels)) {
-      return interaction.reply({
-        content: '🚫 **Bot Kekurangan Izin:** Bot membutuhkan izin Discord **Manage Channels** untuk mengubah saluran atau kategori!',
-        ephemeral: true,
-      });
-    }
-
-    const parts = interaction.customId.split('|');
-    const action = parts[0];
-    const targetId = parts[1];
-
-    // Helper untuk audit log
-    const sendLog = (title, reason, fields = []) => {
-      try {
-        const dbConfig = getServerConfig(interaction.guildId);
-        if (dbConfig.logChannel) {
-          const logChan = interaction.guild.channels.cache.get(dbConfig.logChannel);
-          if (logChan) {
-            logChan.send({
-              embeds: [
-                BotEmbed.modLog(title, interaction.user, `#${title}`, reason, fields, interaction.guild),
-              ],
-            }).catch(() => {});
-          }
-        }
-      } catch (err) {
-        console.error('[AUDIT LOG ERROR]', err);
-      }
-    };
-
-    // 3. Tombol Kembali ke Main Setup
-    if (action === 'chan_back_main') {
-      const mainDashboard = buildMainSetupDashboard(
-        interaction.guildId,
-        interaction.guild,
-        interaction.client
-      );
-      return interaction.update({
-        embeds: [mainDashboard.embed],
-        components: mainDashboard.components,
-      });
-    }
-
-    // 4. Tombol Buat Saluran Baru (Interactive Flow)
-    if (action === 'chan_create_btn') {
-      const typeSelect = new StringSelectMenuBuilder()
-        .setCustomId('chan_flow_select_type|root')
-        .setPlaceholder('Pilih Tipe Saluran Baru...')
-        .addOptions(
-          new StringSelectMenuOptionBuilder().setLabel('Text Channel').setValue('0').setEmoji('💬'),
-          new StringSelectMenuOptionBuilder().setLabel('Voice Channel').setValue('2').setEmoji('🔊'),
-          new StringSelectMenuOptionBuilder().setLabel('Announcement').setValue('5').setEmoji('📢'),
-          new StringSelectMenuOptionBuilder().setLabel('Forum').setValue('15').setEmoji('📋')
-        );
-
-      return interaction.reply({
-        embeds: [BotEmbed.info('➕ Buat Saluran Baru (Langkah 1)', 'Pilih tipe saluran yang ingin Anda buat di kategori Root.')],
-        components: [new ActionRowBuilder().addComponents(typeSelect)],
+        content: 'Anda membutuhkan izin **Manage Channels** atau **Administrator** untuk mengelola saluran.',
         flags: MessageFlags.Ephemeral,
       });
     }
 
-    // 5. Tombol Buat Kategori Baru (Modal)
+    const botMember = interaction.guild.members.me;
+    if (!botMember?.permissions?.has(PermissionFlagsBits.ManageChannels)) {
+      return interaction.reply({
+        content: 'Bot membutuhkan izin **Manage Channels** untuk menjalankan tindakan ini.',
+        flags: MessageFlags.Ephemeral,
+      });
+    }
+
+    const [action, targetId] = interaction.customId.split('|');
+
+    const sendLog = (title, reason, fields = []) => {
+      try {
+        const dbConfig = getServerConfig(interaction.guildId);
+        const logChannelId = dbConfig.logChannel || dbConfig.logModChannel;
+        if (!logChannelId) return;
+        const logChan = interaction.guild.channels.cache.get(logChannelId);
+        if (logChan) {
+          logChan
+            .send({
+              embeds: [BotEmbed.modLog(title, interaction.user, `#${title}`, reason, fields, interaction.guild)],
+            })
+            .catch(() => {});
+        }
+      } catch (_) {}
+    };
+
+    if (action === 'chan_back_main') {
+      const mainDashboard = buildMainSetupDashboard(interaction.guildId, interaction.guild, interaction.client);
+      return interaction.update({ embeds: [mainDashboard.embed], components: mainDashboard.components });
+    }
+
+    if (action === 'chan_create_btn') {
+      const view = buildCreateChannelView(interaction.guild, null);
+      return interaction.update({ embeds: [view.embed], components: view.components });
+    }
+
     if (action === 'cat_create_btn') {
       const modal = new ModalBuilder()
         .setCustomId('cat_modal_create')
-        .setTitle('📁 Buat Kategori Baru');
+        .setTitle('Buat Kategori Baru');
 
-      const nameInput = new TextInputBuilder()
-        .setCustomId('cat_input_new_name')
-        .setLabel('Nama Kategori')
-        .setStyle(TextInputStyle.Short)
-        .setPlaceholder('contoh: COMMUNITY ZONE / VOICE CHANNELS')
-        .setMinLength(1)
-        .setMaxLength(100)
-        .setRequired(true);
-
-      modal.addComponents(new ActionRowBuilder().addComponents(nameInput));
+      modal.addComponents(
+        new ActionRowBuilder().addComponents(
+          new TextInputBuilder()
+            .setCustomId('cat_input_new_name')
+            .setLabel('Nama Kategori')
+            .setStyle(TextInputStyle.Short)
+            .setPlaceholder('Contoh: COMMUNITY ZONE')
+            .setMinLength(1)
+            .setMaxLength(100)
+            .setRequired(true)
+        )
+      );
       return interaction.showModal(modal);
     }
 
-    // 6. Tombol Segarkan Overview
     if (action === 'chan_refresh' && targetId === 'overview') {
       const dashboard = buildChannelOverviewDashboard(interaction.guild);
-      return interaction.update({
-        embeds: [dashboard.embed],
-        components: dashboard.components,
-      });
+      return interaction.update({ embeds: [dashboard.embed], components: dashboard.components });
     }
 
     // ==========================================
@@ -165,84 +136,93 @@ module.exports = {
     if (action.startsWith('cat_')) {
       const category = interaction.guild.channels.cache.get(targetId);
       if (!category || category.type !== ChannelType.GuildCategory) {
-        return interaction.reply({
-          content: '⚠️ Kategori tidak ditemukan atau sudah dihapus.',
-          ephemeral: true,
-        });
+        const overview = buildChannelOverviewDashboard(interaction.guild, 'Kategori tidak ditemukan atau sudah dihapus.');
+        return interaction.update({ embeds: [overview.embed], components: overview.components });
       }
 
       const childChannels = interaction.guild.channels.cache.filter((c) => c.parentId === category.id);
 
-      // A. Bulk Lock Category & Seluruh Saluran Teks
+      // A. Bulk Lock Kategori (Teks & Voice)
       if (action === 'cat_bulk_lock') {
+        await interaction.deferUpdate();
         try {
           await category.permissionOverwrites.edit(
             interaction.guild.roles.everyone,
-            { SendMessages: false, AddReactions: false },
+            { SendMessages: false, AddReactions: false, Connect: false },
             { reason: `Bulk Lock Kategori oleh ${interaction.user.tag}` }
           );
 
-          let lockedChildren = 0;
+          let lockedCount = 0;
           for (const [, child] of childChannels) {
-            if (child.isTextBased()) {
-              await child.permissionOverwrites.edit(
-                interaction.guild.roles.everyone,
-                { SendMessages: false, AddReactions: false },
-                { reason: `Bulk Lock Kategori oleh ${interaction.user.tag}` }
-              ).catch(() => {});
-              lockedChildren++;
-            }
+            const perms = child.isVoiceBased()
+              ? { Connect: false }
+              : { SendMessages: false, AddReactions: false, CreatePublicThreads: false, CreatePrivateThreads: false };
+            await child.permissionOverwrites
+              .edit(interaction.guild.roles.everyone, perms, { reason: `Bulk Lock Kategori oleh ${interaction.user.tag}` })
+              .catch(() => {});
+            lockedCount++;
           }
 
           sendLog('CATEGORY BULK LOCK', `Kunci massal kategori [${category.name}]`, [
-            { name: 'Kategori', value: `📂 **${category.name}**`, inline: true },
-            { name: 'Saluran Terdampak', value: `${lockedChildren} saluran teks dikunci`, inline: true },
+            { name: 'Kategori', value: category.name, inline: true },
+            { name: 'Saluran Terdampak', value: `${lockedCount} saluran`, inline: true },
           ]);
 
-          const dashboard = buildCategoryDashboard(interaction.guildId, interaction.guild, category, 'main');
-          return interaction.update({ embeds: [dashboard.embed], components: dashboard.components });
+          const dashboard = buildCategoryDashboard(
+            interaction.guildId,
+            interaction.guild,
+            category,
+            'main',
+            `Kategori dan ${lockedCount} saluran di dalamnya berhasil dikunci.`
+          );
+          return interaction.editReply({ embeds: [dashboard.embed], components: dashboard.components });
         } catch (err) {
-          console.error('[CAT BULK LOCK ERROR]', err);
-          return interaction.reply({ content: `❌ Gagal mengunci kategori: ${err.message}`, ephemeral: true });
+          return interaction.followUp({ content: `Gagal mengunci kategori: ${err.message}`, flags: MessageFlags.Ephemeral });
         }
       }
 
-      // B. Bulk Unlock Category & Seluruh Saluran Teks
+      // B. Bulk Unlock Kategori (Teks & Voice)
       if (action === 'cat_bulk_unlock') {
+        await interaction.deferUpdate();
         try {
           await category.permissionOverwrites.edit(
             interaction.guild.roles.everyone,
-            { SendMessages: null, AddReactions: null },
+            { SendMessages: null, AddReactions: null, Connect: null },
             { reason: `Bulk Unlock Kategori oleh ${interaction.user.tag}` }
           );
 
-          let unlockedChildren = 0;
+          let unlockedCount = 0;
           for (const [, child] of childChannels) {
-            if (child.isTextBased()) {
-              await child.permissionOverwrites.edit(
-                interaction.guild.roles.everyone,
-                { SendMessages: null, AddReactions: null },
-                { reason: `Bulk Unlock Kategori oleh ${interaction.user.tag}` }
-              ).catch(() => {});
-              unlockedChildren++;
-            }
+            const perms = child.isVoiceBased()
+              ? { Connect: null }
+              : { SendMessages: null, AddReactions: null, CreatePublicThreads: null, CreatePrivateThreads: null };
+            await child.permissionOverwrites
+              .edit(interaction.guild.roles.everyone, perms, { reason: `Bulk Unlock Kategori oleh ${interaction.user.tag}` })
+              .catch(() => {});
+            unlockedCount++;
           }
 
           sendLog('CATEGORY BULK UNLOCK', `Buka kunci massal kategori [${category.name}]`, [
-            { name: 'Kategori', value: `📂 **${category.name}**`, inline: true },
-            { name: 'Saluran Terdampak', value: `${unlockedChildren} saluran dibuka`, inline: true },
+            { name: 'Kategori', value: category.name, inline: true },
+            { name: 'Saluran Terdampak', value: `${unlockedCount} saluran`, inline: true },
           ]);
 
-          const dashboard = buildCategoryDashboard(interaction.guildId, interaction.guild, category, 'main');
-          return interaction.update({ embeds: [dashboard.embed], components: dashboard.components });
+          const dashboard = buildCategoryDashboard(
+            interaction.guildId,
+            interaction.guild,
+            category,
+            'main',
+            `Kategori dan ${unlockedCount} saluran di dalamnya berhasil dibuka.`
+          );
+          return interaction.editReply({ embeds: [dashboard.embed], components: dashboard.components });
         } catch (err) {
-          console.error('[CAT BULK UNLOCK ERROR]', err);
-          return interaction.reply({ content: `❌ Gagal membuka kunci kategori: ${err.message}`, ephemeral: true });
+          return interaction.followUp({ content: `Gagal membuka kunci kategori: ${err.message}`, flags: MessageFlags.Ephemeral });
         }
       }
 
-      // C. Bulk Hide Category
+      // C. Bulk Hide Kategori
       if (action === 'cat_bulk_hide') {
+        await interaction.deferUpdate();
         try {
           await category.permissionOverwrites.edit(
             interaction.guild.roles.everyone,
@@ -251,28 +231,32 @@ module.exports = {
           );
 
           for (const [, child] of childChannels) {
-            await child.permissionOverwrites.edit(
-              interaction.guild.roles.everyone,
-              { ViewChannel: false },
-              { reason: `Bulk Hide Kategori oleh ${interaction.user.tag}` }
-            ).catch(() => {});
+            await child.permissionOverwrites
+              .edit(interaction.guild.roles.everyone, { ViewChannel: false }, { reason: `Bulk Hide Kategori oleh ${interaction.user.tag}` })
+              .catch(() => {});
           }
 
-          sendLog('CATEGORY BULK HIDE', `Menyembunyikan kategori [${category.name}] dari @everyone`, [
-            { name: 'Kategori', value: `📂 **${category.name}**`, inline: true },
-            { name: 'Saluran Terdampak', value: `${childChannels.size} saluran disembunyikan`, inline: true },
+          sendLog('CATEGORY BULK HIDE', `Menyembunyikan kategori [${category.name}]`, [
+            { name: 'Kategori', value: category.name, inline: true },
+            { name: 'Saluran', value: `${childChannels.size} saluran`, inline: true },
           ]);
 
-          const dashboard = buildCategoryDashboard(interaction.guildId, interaction.guild, category, 'main');
-          return interaction.update({ embeds: [dashboard.embed], components: dashboard.components });
+          const dashboard = buildCategoryDashboard(
+            interaction.guildId,
+            interaction.guild,
+            category,
+            'main',
+            `Kategori dan ${childChannels.size} saluran disembunyikan dari @everyone.`
+          );
+          return interaction.editReply({ embeds: [dashboard.embed], components: dashboard.components });
         } catch (err) {
-          console.error('[CAT BULK HIDE ERROR]', err);
-          return interaction.reply({ content: `❌ Gagal menyembunyikan kategori: ${err.message}`, ephemeral: true });
+          return interaction.followUp({ content: `Gagal menyembunyikan kategori: ${err.message}`, flags: MessageFlags.Ephemeral });
         }
       }
 
-      // D. Bulk Unhide Category
+      // D. Bulk Unhide Kategori
       if (action === 'cat_bulk_unhide') {
+        await interaction.deferUpdate();
         try {
           await category.permissionOverwrites.edit(
             interaction.guild.roles.everyone,
@@ -281,28 +265,32 @@ module.exports = {
           );
 
           for (const [, child] of childChannels) {
-            await child.permissionOverwrites.edit(
-              interaction.guild.roles.everyone,
-              { ViewChannel: null },
-              { reason: `Bulk Unhide Kategori oleh ${interaction.user.tag}` }
-            ).catch(() => {});
+            await child.permissionOverwrites
+              .edit(interaction.guild.roles.everyone, { ViewChannel: null }, { reason: `Bulk Unhide Kategori oleh ${interaction.user.tag}` })
+              .catch(() => {});
           }
 
-          sendLog('CATEGORY BULK UNHIDE', `Memunculkan kembali kategori [${category.name}] untuk @everyone`, [
-            { name: 'Kategori', value: `📂 **${category.name}**`, inline: true },
-            { name: 'Saluran Terdampak', value: `${childChannels.size} saluran dimunculkan`, inline: true },
+          sendLog('CATEGORY BULK UNHIDE', `Memunculkan kategori [${category.name}]`, [
+            { name: 'Kategori', value: category.name, inline: true },
+            { name: 'Saluran', value: `${childChannels.size} saluran`, inline: true },
           ]);
 
-          const dashboard = buildCategoryDashboard(interaction.guildId, interaction.guild, category, 'main');
-          return interaction.update({ embeds: [dashboard.embed], components: dashboard.components });
+          const dashboard = buildCategoryDashboard(
+            interaction.guildId,
+            interaction.guild,
+            category,
+            'main',
+            `Kategori dan ${childChannels.size} saluran ditampilkan kembali.`
+          );
+          return interaction.editReply({ embeds: [dashboard.embed], components: dashboard.components });
         } catch (err) {
-          console.error('[CAT BULK UNHIDE ERROR]', err);
-          return interaction.reply({ content: `❌ Gagal memunculkan kategori: ${err.message}`, ephemeral: true });
+          return interaction.followUp({ content: `Gagal menampilkan kategori: ${err.message}`, flags: MessageFlags.Ephemeral });
         }
       }
 
-      // E. Bulk Sync All Channels in Category
+      // E. Bulk Sync Izin Saluran Anak
       if (action === 'cat_bulk_sync') {
+        await interaction.deferUpdate();
         try {
           let syncedCount = 0;
           for (const [, child] of childChannels) {
@@ -310,67 +298,62 @@ module.exports = {
             syncedCount++;
           }
 
-          sendLog('CATEGORY BULK SYNC', `Sinkronisasi massal seluruh saluran pada kategori [${category.name}]`, [
-            { name: 'Kategori', value: `📂 **${category.name}**`, inline: true },
+          sendLog('CATEGORY BULK SYNC', `Sinkronisasi izin kategori [${category.name}]`, [
+            { name: 'Kategori', value: category.name, inline: true },
             { name: 'Saluran Tersinkron', value: `${syncedCount} saluran`, inline: true },
           ]);
 
-          const dashboard = buildCategoryDashboard(interaction.guildId, interaction.guild, category, 'main');
-          return interaction.update({ embeds: [dashboard.embed], components: dashboard.components });
+          const dashboard = buildCategoryDashboard(
+            interaction.guildId,
+            interaction.guild,
+            category,
+            'main',
+            `${syncedCount} saluran berhasil disinkronkan dengan izin kategori.`
+          );
+          return interaction.editReply({ embeds: [dashboard.embed], components: dashboard.components });
         } catch (err) {
-          console.error('[CAT BULK SYNC ERROR]', err);
-          return interaction.reply({ content: `❌ Gagal menyinkronkan saluran: ${err.message}`, ephemeral: true });
+          return interaction.followUp({ content: `Gagal menyinkronkan saluran: ${err.message}`, flags: MessageFlags.Ephemeral });
         }
       }
 
-      // F. Rename Category (Modal)
+      // F. Rename Kategori
       if (action === 'cat_edit_name') {
         const modal = new ModalBuilder()
           .setCustomId(`cat_modal_name|${category.id}`)
-          .setTitle('✏️ Ubah Nama Kategori');
+          .setTitle('Ubah Nama Kategori');
 
-        const nameInput = new TextInputBuilder()
-          .setCustomId('cat_input_name')
-          .setLabel('Nama Baru Kategori')
-          .setStyle(TextInputStyle.Short)
-          .setValue(category.name)
-          .setMaxLength(100)
-          .setRequired(true);
-
-        modal.addComponents(new ActionRowBuilder().addComponents(nameInput));
+        modal.addComponents(
+          new ActionRowBuilder().addComponents(
+            new TextInputBuilder()
+              .setCustomId('cat_input_name')
+              .setLabel('Nama Baru Kategori')
+              .setStyle(TextInputStyle.Short)
+              .setValue(category.name.slice(0, 100))
+              .setMaxLength(100)
+              .setRequired(true)
+          )
+        );
         return interaction.showModal(modal);
       }
 
-      // G. Tambah Saluran Langsung di Bawah Kategori Ini (Interactive Flow)
+      // G. Tambah Saluran di Bawah Kategori Ini (In-Place)
       if (action === 'cat_add_child') {
-        const typeSelect = new StringSelectMenuBuilder()
-          .setCustomId(`chan_flow_select_type|${category.id}`)
-          .setPlaceholder('Pilih Tipe Saluran Baru...')
-          .addOptions(
-            new StringSelectMenuOptionBuilder().setLabel('Text Channel').setValue('0').setEmoji('💬'),
-            new StringSelectMenuOptionBuilder().setLabel('Voice Channel').setValue('2').setEmoji('🔊'),
-            new StringSelectMenuOptionBuilder().setLabel('Announcement').setValue('5').setEmoji('📢'),
-            new StringSelectMenuOptionBuilder().setLabel('Forum').setValue('15').setEmoji('📋')
-          );
-
-        return interaction.reply({
-          embeds: [BotEmbed.info(`➕ Buat Saluran di [${category.name.substring(0, 20)}]`, 'Pilih tipe saluran yang ingin Anda buat.')],
-          components: [new ActionRowBuilder().addComponents(typeSelect)],
-          flags: MessageFlags.Ephemeral,
-        });
+        const view = buildCreateChannelView(interaction.guild, category);
+        return interaction.update({ embeds: [view.embed], components: view.components });
       }
 
-      // H. Dialog Pilihan Kloning Kategori
+      // H. Dialog Kloning Kategori
       if (action === 'cat_clone') {
         const cloneView = buildCategoryDashboard(interaction.guildId, interaction.guild, category, 'clone_confirm');
         return interaction.update({ embeds: [cloneView.embed], components: cloneView.components });
       }
 
-      // I. Eksekusi Kloning Kategori Kosong
+      // I. Kloning Kategori Kosong
       if (action === 'cat_clone_empty') {
+        await interaction.deferUpdate();
         try {
           const clonedCat = await interaction.guild.channels.create({
-            name: `${category.name}-copy`,
+            name: `${category.name}-copy`.slice(0, 100),
             type: ChannelType.GuildCategory,
             permissionOverwrites: category.permissionOverwrites.cache.map((o) => ({
               id: o.id,
@@ -381,25 +364,30 @@ module.exports = {
             reason: `Kloning kategori kosong oleh ${interaction.user.tag}`,
           });
 
-          sendLog('CLONE CATEGORY EMPTY', `Kloning kategori [${category.name}] (Kategori Kosong)`, [
-            { name: 'Kategori Asal', value: `${category.name}`, inline: true },
-            { name: 'Kategori Baru', value: `${clonedCat.name} (\`${clonedCat.id}\`)`, inline: true },
+          sendLog('CLONE CATEGORY', `Kloning kategori kosong [${category.name}]`, [
+            { name: 'Asal', value: category.name, inline: true },
+            { name: 'Baru', value: clonedCat.name, inline: true },
           ]);
 
-          const dashboard = buildCategoryDashboard(interaction.guildId, interaction.guild, clonedCat, 'main');
-          return interaction.update({ embeds: [dashboard.embed], components: dashboard.components });
+          const dashboard = buildCategoryDashboard(
+            interaction.guildId,
+            interaction.guild,
+            clonedCat,
+            'main',
+            `Kategori baru "${clonedCat.name}" berhasil diduplikasi.`
+          );
+          return interaction.editReply({ embeds: [dashboard.embed], components: dashboard.components });
         } catch (err) {
-          console.error('[CLONE CAT EMPTY ERROR]', err);
-          return interaction.reply({ content: `❌ Gagal menduplikasi kategori: ${err.message}`, ephemeral: true });
+          return interaction.followUp({ content: `Gagal menduplikasi kategori: ${err.message}`, flags: MessageFlags.Ephemeral });
         }
       }
 
-      // J. Eksekusi Kloning Kategori Lengkap Bersama Seluruh Salurannya
+      // J. Kloning Kategori Lengkap
       if (action === 'cat_clone_full') {
         await interaction.deferUpdate();
         try {
           const clonedCat = await interaction.guild.channels.create({
-            name: `${category.name}-copy`,
+            name: `${category.name}-copy`.slice(0, 100),
             type: ChannelType.GuildCategory,
             permissionOverwrites: category.permissionOverwrites.cache.map((o) => ({
               id: o.id,
@@ -412,25 +400,32 @@ module.exports = {
 
           let clonedChildrenCount = 0;
           for (const [, child] of childChannels) {
-            await child.clone({
-              name: child.name,
-              parent: clonedCat.id,
-              reason: `Kloning anak saluran ke kategori baru [${clonedCat.name}]`,
-            }).catch(() => {});
+            await child
+              .clone({
+                name: child.name,
+                parent: clonedCat.id,
+                reason: `Kloning saluran ke kategori [${clonedCat.name}]`,
+              })
+              .catch(() => {});
             clonedChildrenCount++;
           }
 
           sendLog('CLONE CATEGORY FULL', `Kloning kategori [${category.name}] beserta ${clonedChildrenCount} saluran`, [
-            { name: 'Kategori Asal', value: `${category.name}`, inline: true },
-            { name: 'Kategori Baru', value: `${clonedCat.name} (\`${clonedCat.id}\`)`, inline: true },
-            { name: 'Saluran Digandakan', value: `${clonedChildrenCount} saluran`, inline: true },
+            { name: 'Asal', value: category.name, inline: true },
+            { name: 'Baru', value: clonedCat.name, inline: true },
+            { name: 'Saluran', value: `${clonedChildrenCount}`, inline: true },
           ]);
 
-          const dashboard = buildCategoryDashboard(interaction.guildId, interaction.guild, clonedCat, 'main');
+          const dashboard = buildCategoryDashboard(
+            interaction.guildId,
+            interaction.guild,
+            clonedCat,
+            'main',
+            `Kategori dan ${clonedChildrenCount} saluran berhasil diduplikasi.`
+          );
           return interaction.editReply({ embeds: [dashboard.embed], components: dashboard.components });
         } catch (err) {
-          console.error('[CLONE CAT FULL ERROR]', err);
-          return interaction.followUp({ content: `❌ Gagal menduplikasi kategori lengkap: ${err.message}`, ephemeral: true });
+          return interaction.followUp({ content: `Gagal menduplikasi kategori lengkap: ${err.message}`, flags: MessageFlags.Ephemeral });
         }
       }
 
@@ -440,68 +435,49 @@ module.exports = {
         return interaction.update({ embeds: [deleteView.embed], components: deleteView.components });
       }
 
-      // L. Eksekusi Hapus Kategori Saja (Pindahkan anak ke Root)
+      // L. Hapus Kategori Saja (Simpan Saluran ke Root)
       if (action === 'cat_del_keep_children') {
         const catName = category.name;
+        await interaction.deferUpdate();
         try {
           for (const [, child] of childChannels) {
-            await child.setParent(null).catch(() => {});
+            await child.setParent(null, { lockPermissions: false }).catch(() => {});
           }
-          await category.delete(`Dihapus oleh ${interaction.user.tag} (Saluran anak dipertahankan)`);
+          await category.delete(`Dihapus oleh ${interaction.user.tag} (saluran dipertahankan)`);
 
-          sendLog('DELETE CATEGORY (KEPT CHILDREN)', `Kategori [${catName}] dihapus, saluran anak dipindahkan ke Root`, [
-            { name: 'Kategori Dihapus', value: `${catName}`, inline: true },
-            { name: 'Saluran Diselamatkan', value: `${childChannels.size} saluran`, inline: true },
-          ]);
+          sendLog('DELETE CATEGORY', `Kategori [${catName}] dihapus, ${childChannels.size} saluran dipindah ke Root`);
 
-          const overview = buildChannelOverviewDashboard(interaction.guild);
-          return interaction.update({
-            embeds: [
-              BotEmbed.success(
-                'Kategori Berhasil Dihapus',
-                `Kategori \`${catName}\` telah dihapus. Seluruh **${childChannels.size} saluran** di dalamnya berhasil diselamatkan ke Root server.`
-              ),
-              overview.embed,
-            ],
-            components: overview.components,
-          });
+          const overview = buildChannelOverviewDashboard(
+            interaction.guild,
+            `Kategori "${catName}" dihapus. ${childChannels.size} saluran dipindahkan aman ke Root.`
+          );
+          return interaction.editReply({ embeds: [overview.embed], components: overview.components });
         } catch (err) {
-          console.error('[DEL CAT KEEP ERROR]', err);
-          return interaction.reply({ content: `❌ Gagal menghapus kategori: ${err.message}`, ephemeral: true });
+          return interaction.followUp({ content: `Gagal menghapus kategori: ${err.message}`, flags: MessageFlags.Ephemeral });
         }
       }
 
-      // M. Eksekusi Hapus Kategori & Seluruh Salurannya Sekaligus
+      // M. Hapus Kategori + Semua Saluran
       if (action === 'cat_del_all_children') {
         const catName = category.name;
         await interaction.deferUpdate();
         try {
           let deletedCount = 0;
           for (const [, child] of childChannels) {
-            await child.delete(`Pembersihan massal kategori [${catName}] oleh ${interaction.user.tag}`).catch(() => {});
+            await child.delete(`Pembersihan kategori [${catName}] oleh ${interaction.user.tag}`).catch(() => {});
             deletedCount++;
           }
           await category.delete(`Dihapus oleh ${interaction.user.tag}`);
 
-          sendLog('DELETE CATEGORY & CHANNELS', `Kategori [${catName}] beserta seluruh ${deletedCount} salurannya dihapus tuntas`, [
-            { name: 'Kategori Dihapus', value: `${catName}`, inline: true },
-            { name: 'Saluran Dihapus', value: `${deletedCount} saluran`, inline: true },
-          ]);
+          sendLog('DELETE CATEGORY ALL', `Kategori [${catName}] beserta ${deletedCount} saluran dihapus`);
 
-          const overview = buildChannelOverviewDashboard(interaction.guild);
-          return interaction.editReply({
-            embeds: [
-              BotEmbed.success(
-                'Kategori & Saluran Dihapus',
-                `Kategori \`${catName}\` dan seluruh **${deletedCount} salurannya** telah berhasil dihapus tuntas dari Discord.`
-              ),
-              overview.embed,
-            ],
-            components: overview.components,
-          });
+          const overview = buildChannelOverviewDashboard(
+            interaction.guild,
+            `Kategori "${catName}" beserta ${deletedCount} saluran berhasil dihapus.`
+          );
+          return interaction.editReply({ embeds: [overview.embed], components: overview.components });
         } catch (err) {
-          console.error('[DEL CAT ALL ERROR]', err);
-          return interaction.followUp({ content: `❌ Gagal menghapus kategori & saluran: ${err.message}`, ephemeral: true });
+          return interaction.followUp({ content: `Gagal menghapus kategori & saluran: ${err.message}`, flags: MessageFlags.Ephemeral });
         }
       }
 
@@ -517,17 +493,15 @@ module.exports = {
     // ==========================================
     const targetChannel = interaction.guild.channels.cache.get(targetId);
     if (!targetChannel) {
-      const overview = buildChannelOverviewDashboard(interaction.guild);
+      const overview = buildChannelOverviewDashboard(interaction.guild, 'Saluran tidak ditemukan atau sudah dihapus.');
       return interaction.update({ embeds: [overview.embed], components: overview.components });
     }
 
-    // 7. Segarkan Panel Channel
-    if (action === 'chan_refresh') {
+    if (action === 'chan_del_cancel' || action === 'chan_refresh') {
       const dashboard = buildChannelDashboard(interaction.guildId, interaction.guild, targetChannel, 'main');
       return interaction.update({ embeds: [dashboard.embed], components: dashboard.components });
     }
 
-    // 8. Kunci Saluran (Lock)
     if (action === 'chan_lock') {
       try {
         const isVoice = targetChannel.isVoiceBased();
@@ -535,25 +509,18 @@ module.exports = {
           ? { Connect: false }
           : { SendMessages: false, AddReactions: false, CreatePublicThreads: false, CreatePrivateThreads: false };
 
-        await targetChannel.permissionOverwrites.edit(
-          interaction.guild.roles.everyone,
-          perms,
-          { reason: `Dikunci oleh ${interaction.user.tag} via Channel Panel` }
-        );
+        await targetChannel.permissionOverwrites.edit(interaction.guild.roles.everyone, perms, {
+          reason: `Dikunci oleh ${interaction.user.tag}`,
+        });
 
-        sendLog('CHANNEL LOCK', `Penguncian saluran ${targetChannel.name}`, [
-          { name: 'Saluran', value: `${targetChannel}`, inline: true },
-        ]);
-
-        const dashboard = buildChannelDashboard(interaction.guildId, interaction.guild, targetChannel, 'main');
+        sendLog('CHANNEL LOCK', `Saluran ${targetChannel.name} dikunci`);
+        const dashboard = buildChannelDashboard(interaction.guildId, interaction.guild, targetChannel, 'main', 'Saluran berhasil dikunci.');
         return interaction.update({ embeds: [dashboard.embed], components: dashboard.components });
       } catch (err) {
-        console.error('[CHAN LOCK ERROR]', err);
-        return interaction.reply({ content: `❌ Gagal mengunci saluran: ${err.message}`, ephemeral: true });
+        return interaction.reply({ content: `Gagal mengunci saluran: ${err.message}`, flags: MessageFlags.Ephemeral });
       }
     }
 
-    // 9. Buka Kunci Saluran (Unlock)
     if (action === 'chan_unlock') {
       try {
         const isVoice = targetChannel.isVoiceBased();
@@ -561,91 +528,92 @@ module.exports = {
           ? { Connect: null }
           : { SendMessages: null, AddReactions: null, CreatePublicThreads: null, CreatePrivateThreads: null };
 
-        await targetChannel.permissionOverwrites.edit(
-          interaction.guild.roles.everyone,
-          perms,
-          { reason: `Dibuka kuncinya oleh ${interaction.user.tag} via Channel Panel` }
-        );
+        await targetChannel.permissionOverwrites.edit(interaction.guild.roles.everyone, perms, {
+          reason: `Dibuka oleh ${interaction.user.tag}`,
+        });
 
-        sendLog('CHANNEL UNLOCK', `Membuka kunci saluran ${targetChannel.name}`, [
-          { name: 'Saluran', value: `${targetChannel}`, inline: true },
-        ]);
-
-        const dashboard = buildChannelDashboard(interaction.guildId, interaction.guild, targetChannel, 'main');
+        sendLog('CHANNEL UNLOCK', `Saluran ${targetChannel.name} dibuka kembali`);
+        const dashboard = buildChannelDashboard(interaction.guildId, interaction.guild, targetChannel, 'main', 'Kunci saluran berhasil dibuka.');
         return interaction.update({ embeds: [dashboard.embed], components: dashboard.components });
       } catch (err) {
-        console.error('[CHAN UNLOCK ERROR]', err);
-        return interaction.reply({ content: `❌ Gagal membuka kunci saluran: ${err.message}`, ephemeral: true });
+        return interaction.reply({ content: `Gagal membuka kunci saluran: ${err.message}`, flags: MessageFlags.Ephemeral });
       }
     }
 
-    // 10. Sembunyikan Saluran (Hide)
     if (action === 'chan_hide') {
       try {
         await targetChannel.permissionOverwrites.edit(
           interaction.guild.roles.everyone,
           { ViewChannel: false },
-          { reason: `Disembunyikan oleh ${interaction.user.tag} via Channel Panel` }
+          { reason: `Disembunyikan oleh ${interaction.user.tag}` }
         );
-
-        sendLog('CHANNEL HIDE', `Menyembunyikan saluran dari @everyone`, [
-          { name: 'Saluran', value: `${targetChannel}`, inline: true },
-        ]);
-
-        const dashboard = buildChannelDashboard(interaction.guildId, interaction.guild, targetChannel, 'main');
+        sendLog('CHANNEL HIDE', `Saluran ${targetChannel.name} disembunyikan`);
+        const dashboard = buildChannelDashboard(interaction.guildId, interaction.guild, targetChannel, 'main', 'Saluran disembunyikan dari @everyone.');
         return interaction.update({ embeds: [dashboard.embed], components: dashboard.components });
       } catch (err) {
-        console.error('[CHAN HIDE ERROR]', err);
-        return interaction.reply({ content: `❌ Gagal menyembunyikan saluran: ${err.message}`, ephemeral: true });
+        return interaction.reply({ content: `Gagal menyembunyikan saluran: ${err.message}`, flags: MessageFlags.Ephemeral });
       }
     }
 
-    // 11. Munculkan Saluran (Unhide)
     if (action === 'chan_unhide') {
       try {
         await targetChannel.permissionOverwrites.edit(
           interaction.guild.roles.everyone,
           { ViewChannel: null },
-          { reason: `Dimunculkan oleh ${interaction.user.tag} via Channel Panel` }
+          { reason: `Dimunculkan oleh ${interaction.user.tag}` }
         );
-
-        sendLog('CHANNEL UNHIDE', `Memunculkan kembali saluran untuk @everyone`, [
-          { name: 'Saluran', value: `${targetChannel}`, inline: true },
-        ]);
-
-        const dashboard = buildChannelDashboard(interaction.guildId, interaction.guild, targetChannel, 'main');
+        sendLog('CHANNEL UNHIDE', `Saluran ${targetChannel.name} dimunculkan kembali`);
+        const dashboard = buildChannelDashboard(interaction.guildId, interaction.guild, targetChannel, 'main', 'Saluran ditampilkan kembali untuk @everyone.');
         return interaction.update({ embeds: [dashboard.embed], components: dashboard.components });
       } catch (err) {
-        console.error('[CHAN UNHIDE ERROR]', err);
-        return interaction.reply({ content: `❌ Gagal memunculkan saluran: ${err.message}`, ephemeral: true });
+        return interaction.reply({ content: `Gagal menampilkan saluran: ${err.message}`, flags: MessageFlags.Ephemeral });
       }
     }
 
-    // 12. Toggle NSFW
     if (action === 'chan_nsfw') {
       try {
         const newNsfw = !targetChannel.nsfw;
-        await targetChannel.setNSFW(newNsfw, `Diubah oleh ${interaction.user.tag} via Channel Panel`);
-
-        sendLog('CHANNEL NSFW TOGGLE', `Status NSFW diubah menjadi ${newNsfw ? 'AKTIF (18+)' : 'NONAKTIF'}`, [
-          { name: 'Saluran', value: `${targetChannel}`, inline: true },
-        ]);
-
-        const dashboard = buildChannelDashboard(interaction.guildId, interaction.guild, targetChannel, 'main');
+        await targetChannel.setNSFW(newNsfw, `Diubah oleh ${interaction.user.tag}`);
+        sendLog('CHANNEL NSFW', `Status NSFW ${targetChannel.name}: ${newNsfw ? 'ON' : 'OFF'}`);
+        const dashboard = buildChannelDashboard(
+          interaction.guildId,
+          interaction.guild,
+          targetChannel,
+          'main',
+          `Mode NSFW diubah menjadi ${newNsfw ? 'Aktif' : 'Nonaktif'}.`
+        );
         return interaction.update({ embeds: [dashboard.embed], components: dashboard.components });
       } catch (err) {
-        console.error('[CHAN NSFW ERROR]', err);
-        return interaction.reply({ content: `❌ Gagal mengubah status NSFW: ${err.message}`, ephemeral: true });
+        return interaction.reply({ content: `Gagal mengubah status NSFW: ${err.message}`, flags: MessageFlags.Ephemeral });
       }
     }
 
-    // 13. Dialog Nuke Saluran
+    if (action === 'chan_vc_disconnect_all') {
+      if (!targetChannel.isVoiceBased()) {
+        return interaction.reply({ content: 'Tindakan ini khusus untuk saluran suara.', flags: MessageFlags.Ephemeral });
+      }
+      await interaction.deferUpdate();
+      let disconnected = 0;
+      for (const [, member] of targetChannel.members) {
+        await member.voice.disconnect(`Dikosongkan oleh ${interaction.user.tag}`).catch(() => {});
+        disconnected++;
+      }
+      sendLog('VOICE DISCONNECT ALL', `${disconnected} anggota dikeluarkan dari ${targetChannel.name}`);
+      const dashboard = buildChannelDashboard(
+        interaction.guildId,
+        interaction.guild,
+        targetChannel,
+        'main',
+        `${disconnected} anggota berhasil dikeluarkan dari saluran suara.`
+      );
+      return interaction.editReply({ embeds: [dashboard.embed], components: dashboard.components });
+    }
+
     if (action === 'chan_nuke') {
       const nukeView = buildChannelDashboard(interaction.guildId, interaction.guild, targetChannel, 'nuke_confirm');
       return interaction.update({ embeds: [nukeView.embed], components: nukeView.components });
     }
 
-    // 14. Eksekusi Nuke Saluran
     if (action === 'chan_nuke_confirm') {
       await interaction.deferUpdate();
       try {
@@ -654,45 +622,45 @@ module.exports = {
         const topic = targetChannel.topic;
         const name = targetChannel.name;
 
-        // Clone channel di posisi yang sama
         const cloned = await targetChannel.clone({
           name: targetChannel.name,
-          reason: `Nuke / Reset Bersih Saluran oleh ${interaction.user.tag}`,
+          reason: `Reset bersih saluran oleh ${interaction.user.tag}`,
         });
 
-        if (parent) await cloned.setParent(parent).catch(() => {});
+        if (parent) await cloned.setParent(parent, { lockPermissions: false }).catch(() => {});
         await cloned.setPosition(position).catch(() => {});
-        if (topic) await cloned.setTopic(topic).catch(() => {});
+        if (topic && !cloned.isVoiceBased()) await cloned.setTopic(topic).catch(() => {});
 
-        // Hapus channel lama
-        await targetChannel.delete(`Nuke Channel - Digantikan oleh ${cloned.id}`);
+        await targetChannel.delete(`Reset bersih — digantikan oleh ${cloned.id}`);
 
-        // Kirim pengumuman ledakan di channel baru
         const nukeEmbed = new EmbedBuilder()
-          .setColor('#8B5CF6')
-          .setTitle('💥 Saluran Berhasil Di-Nuke!')
+          .setColor('#2B2D31')
+          .setTitle('Saluran Berhasil Direset')
           .setDescription(
-            `Saluran ini telah dibersihkan secara tuntas oleh **${interaction.user.tag}**.\n` +
-            `Seluruh hak akses, kategori, dan pengaturan saluran tetap dipertahankan.`
+            `Riwayat pesan saluran ini telah dibersihkan oleh **${interaction.user.tag}**.\n` +
+            'Seluruh izin, posisi, dan kategori saluran tetap dipertahankan.'
           )
-          .setImage('https://media.giphy.com/media/oe33xf3B50fsc/giphy.gif')
-          .setFooter({ text: `${interaction.guild.name} • Clean Reset`, iconURL: interaction.guild.iconURL({ dynamic: true }) || undefined })
           .setTimestamp();
 
         await cloned.send({ embeds: [nukeEmbed] }).catch(() => {});
 
         sendLog('CHANNEL NUKE', `Reset bersih saluran #${name}`, [
-          { name: 'Saluran Lama', value: `#${name} (\`${targetId}\`)`, inline: true },
           { name: 'Saluran Baru', value: `${cloned} (\`${cloned.id}\`)`, inline: true },
         ]);
+
+        const dashboard = buildChannelDashboard(
+          interaction.guildId,
+          interaction.guild,
+          cloned,
+          'main',
+          `Saluran #${cloned.name} berhasil direset bersih.`
+        );
+        return interaction.editReply({ embeds: [dashboard.embed], components: dashboard.components }).catch(() => {});
       } catch (err) {
-        console.error('[NUKE EXECUTE ERROR]', err);
-        return interaction.followUp({ content: `❌ Gagal mengeksekusi Nuke saluran: ${err.message}`, ephemeral: true });
+        return interaction.followUp({ content: `Gagal mereset saluran: ${err.message}`, flags: MessageFlags.Ephemeral }).catch(() => {});
       }
-      return;
     }
 
-    // 15. Arsipkan Saluran (Archive)
     if (action === 'chan_archive') {
       try {
         await targetChannel.permissionOverwrites.edit(
@@ -700,168 +668,113 @@ module.exports = {
           { SendMessages: false, AddReactions: false },
           { reason: `Diarsipkan oleh ${interaction.user.tag}` }
         );
-
-        let newName = targetChannel.name;
-        if (!newName.startsWith('archived-')) {
-          newName = `archived-${newName}`;
-          await targetChannel.setName(newName, `Arsip saluran oleh ${interaction.user.tag}`).catch(() => {});
+        if (!targetChannel.name.startsWith('archived-')) {
+          await targetChannel.setName(`archived-${targetChannel.name}`.slice(0, 100)).catch(() => {});
         }
-
-        sendLog('CHANNEL ARCHIVED', `Saluran diubah ke mode arsip Read-Only`, [
-          { name: 'Saluran', value: `${targetChannel}`, inline: true },
-        ]);
-
-        const dashboard = buildChannelDashboard(interaction.guildId, interaction.guild, targetChannel, 'main');
+        sendLog('CHANNEL ARCHIVED', `Saluran ${targetChannel.name} diarsipkan`);
+        const dashboard = buildChannelDashboard(interaction.guildId, interaction.guild, targetChannel, 'main', 'Saluran diubah ke mode arsip (Read-Only).');
         return interaction.update({ embeds: [dashboard.embed], components: dashboard.components });
       } catch (err) {
-        console.error('[ARCHIVE ERROR]', err);
-        return interaction.reply({ content: `❌ Gagal mengarsipkan saluran: ${err.message}`, ephemeral: true });
+        return interaction.reply({ content: `Gagal mengarsipkan saluran: ${err.message}`, flags: MessageFlags.Ephemeral });
       }
     }
 
-    // 16. Edit Nama Saluran (Modal)
     if (action === 'chan_edit_name') {
       const modal = new ModalBuilder()
         .setCustomId(`chan_modal_name|${targetChannel.id}`)
-        .setTitle('✏️ Ubah Nama Saluran');
-
-      const nameInput = new TextInputBuilder()
-        .setCustomId('chan_input_name')
-        .setLabel('Nama Baru Saluran')
-        .setStyle(TextInputStyle.Short)
-        .setValue(targetChannel.name)
-        .setMaxLength(100)
-        .setRequired(true);
-
-      modal.addComponents(new ActionRowBuilder().addComponents(nameInput));
-      return interaction.showModal(modal);
-    }
-
-    // 17. Edit Topik Saluran (Modal)
-    if (action === 'chan_edit_topic') {
-      const modal = new ModalBuilder()
-        .setCustomId(`chan_modal_topic|${targetChannel.id}`)
-        .setTitle('📝 Ubah Topik Saluran');
-
-      const topicInput = new TextInputBuilder()
-        .setCustomId('chan_input_topic')
-        .setLabel('Topik / Deskripsi Saluran')
-        .setStyle(TextInputStyle.Paragraph)
-        .setValue(targetChannel.topic || '')
-        .setMaxLength(1000)
-        .setRequired(false);
-
-      modal.addComponents(new ActionRowBuilder().addComponents(topicInput));
-      return interaction.showModal(modal);
-    }
-
-    // 18. Edit Voice Saluran (Modal)
-    if (action === 'chan_edit_voice') {
-      const modal = new ModalBuilder()
-        .setCustomId(`chan_modal_voice|${targetChannel.id}`)
-        .setTitle('🎙️ Pengaturan Voice Saluran');
-
-      const bitrateKbps = targetChannel.bitrate ? Math.round(targetChannel.bitrate / 1000) : 64;
-      const bitrateInput = new TextInputBuilder()
-        .setCustomId('chan_input_bitrate')
-        .setLabel('Kualitas Bitrate (kbps, default: 64)')
-        .setStyle(TextInputStyle.Short)
-        .setValue(String(bitrateKbps))
-        .setPlaceholder('Rentang: 8 - 384')
-        .setRequired(true);
-
-      const limitInput = new TextInputBuilder()
-        .setCustomId('chan_input_userlimit')
-        .setLabel('Batas Anggota (0 = Bebas)')
-        .setStyle(TextInputStyle.Short)
-        .setValue(String(targetChannel.userLimit || 0))
-        .setPlaceholder('Ketik 0 untuk tanpa batas, atau 1 - 99')
-        .setRequired(true);
+        .setTitle('Ubah Nama Saluran');
 
       modal.addComponents(
-        new ActionRowBuilder().addComponents(bitrateInput),
-        new ActionRowBuilder().addComponents(limitInput)
+        new ActionRowBuilder().addComponents(
+          new TextInputBuilder()
+            .setCustomId('chan_input_name')
+            .setLabel('Nama Baru Saluran')
+            .setStyle(TextInputStyle.Short)
+            .setValue(targetChannel.name.slice(0, 100))
+            .setMaxLength(100)
+            .setRequired(true)
+        )
       );
       return interaction.showModal(modal);
     }
 
-    // 19. Duplikasi Saluran (Clone)
+    if (action === 'chan_edit_topic') {
+      const modal = new ModalBuilder()
+        .setCustomId(`chan_modal_topic|${targetChannel.id}`)
+        .setTitle('Ubah Topik Saluran');
+
+      modal.addComponents(
+        new ActionRowBuilder().addComponents(
+          new TextInputBuilder()
+            .setCustomId('chan_input_topic')
+            .setLabel('Topik / Deskripsi Saluran')
+            .setStyle(TextInputStyle.Paragraph)
+            .setValue((targetChannel.topic || '').slice(0, 1000))
+            .setMaxLength(1000)
+            .setRequired(false)
+        )
+      );
+      return interaction.showModal(modal);
+    }
+
+    if (action === 'chan_edit_voice') {
+      const modal = new ModalBuilder()
+        .setCustomId(`chan_modal_voice|${targetChannel.id}`)
+        .setTitle('Pengaturan Voice Saluran');
+
+      const bitrateKbps = targetChannel.bitrate ? Math.round(targetChannel.bitrate / 1000) : 64;
+      const maxKbps = Math.round((interaction.guild.maximumBitrate || 96000) / 1000);
+
+      modal.addComponents(
+        new ActionRowBuilder().addComponents(
+          new TextInputBuilder()
+            .setCustomId('chan_input_bitrate')
+            .setLabel(`Bitrate (8 - ${maxKbps} kbps)`)
+            .setStyle(TextInputStyle.Short)
+            .setValue(String(bitrateKbps))
+            .setRequired(true)
+        ),
+        new ActionRowBuilder().addComponents(
+          new TextInputBuilder()
+            .setCustomId('chan_input_userlimit')
+            .setLabel('Batas Anggota (0 = bebas, maks 99)')
+            .setStyle(TextInputStyle.Short)
+            .setValue(String(targetChannel.userLimit || 0))
+            .setRequired(true)
+        )
+      );
+      return interaction.showModal(modal);
+    }
+
     if (action === 'chan_clone') {
       try {
         const cloned = await targetChannel.clone({
-          name: `${targetChannel.name}-copy`,
-          reason: `Duplikasi saluran oleh ${interaction.user.tag} via Channel Panel`,
+          name: `${targetChannel.name}-copy`.slice(0, 100),
+          reason: `Duplikasi saluran oleh ${interaction.user.tag}`,
         });
-
-        sendLog('CLONE CHANNEL', `Menduplikasi saluran dari #${targetChannel.name}`, [
-          { name: 'Saluran Asal', value: `#${targetChannel.name} (\`${targetChannel.id}\`)`, inline: true },
-          { name: 'Saluran Baru', value: `${cloned} (\`${cloned.id}\`)`, inline: true },
-        ]);
-
-        const dashboard = buildChannelDashboard(interaction.guildId, interaction.guild, cloned, 'main');
+        sendLog('CLONE CHANNEL', `Duplikasi saluran #${targetChannel.name} -> #${cloned.name}`);
+        const dashboard = buildChannelDashboard(interaction.guildId, interaction.guild, cloned, 'main', `Saluran "${cloned.name}" berhasil diduplikasi.`);
         return interaction.update({ embeds: [dashboard.embed], components: dashboard.components });
       } catch (err) {
-        console.error('[CLONE ERROR]', err);
-        return interaction.reply({ content: `❌ Gagal menduplikasi saluran: ${err.message}`, ephemeral: true });
+        return interaction.reply({ content: `Gagal menduplikasi saluran: ${err.message}`, flags: MessageFlags.Ephemeral });
       }
     }
 
-    // 20. Sinkronkan Izin Kategori (Sync)
-    if (action === 'chan_sync') {
-      if (!targetChannel.parent) {
-        return interaction.reply({ content: '⚠️ Saluran ini tidak berada di bawah kategori apa pun.', ephemeral: true });
-      }
-
-      try {
-        await targetChannel.lockPermissions();
-
-        sendLog('SYNC CHANNEL PERMISSIONS', `Sinkronisasi izin saluran dengan kategori [${targetChannel.parent.name}]`, [
-          { name: 'Saluran', value: `${targetChannel}`, inline: true },
-        ]);
-
-        const dashboard = buildChannelDashboard(interaction.guildId, interaction.guild, targetChannel, 'main');
-        return interaction.update({ embeds: [dashboard.embed], components: dashboard.components });
-      } catch (err) {
-        console.error('[SYNC ERROR]', err);
-        return interaction.reply({ content: `❌ Gagal menyinkronkan izin: ${err.message}`, ephemeral: true });
-      }
-    }
-
-    // 21. Dialog Hapus Saluran
     if (action === 'chan_delete') {
-      const confirmView = buildChannelDashboard(interaction.guildId, interaction.guild, targetChannel, 'delete_confirm');
-      return interaction.update({ embeds: [confirmView.embed], components: confirmView.components });
+      const delView = buildChannelDashboard(interaction.guildId, interaction.guild, targetChannel, 'delete_confirm');
+      return interaction.update({ embeds: [delView.embed], components: delView.components });
     }
 
-    // 22. Batal Hapus
-    if (action === 'chan_del_cancel') {
-      const dashboard = buildChannelDashboard(interaction.guildId, interaction.guild, targetChannel, 'main');
-      return interaction.update({ embeds: [dashboard.embed], components: dashboard.components });
-    }
-
-    // 23. Eksekusi Hapus Permanen Saluran
     if (action === 'chan_del_confirm') {
       const chanName = targetChannel.name;
-      const chanId = targetChannel.id;
-
+      await interaction.deferUpdate();
       try {
-        await targetChannel.delete(`Dihapus oleh ${interaction.user.tag} via Channel Panel`);
-
-        sendLog('DELETE CHANNEL', `Penghapusan permanen saluran #${chanName}`, [
-          { name: 'Saluran Terhapus', value: `#${chanName} (\`${chanId}\`)`, inline: true },
-        ]);
-
-        const overview = buildChannelOverviewDashboard(interaction.guild);
-        return interaction.update({
-          embeds: [
-            BotEmbed.success('Saluran Dihapus', `Saluran \`#${chanName}\` (\`${chanId}\`) telah berhasil dihapus permanen.`),
-            overview.embed,
-          ],
-          components: overview.components,
-        });
+        await targetChannel.delete(`Dihapus oleh ${interaction.user.tag}`);
+        sendLog('DELETE CHANNEL', `Saluran #${chanName} dihapus permanen`);
+        const overview = buildChannelOverviewDashboard(interaction.guild, `Saluran "${chanName}" berhasil dihapus permanen.`);
+        return interaction.editReply({ embeds: [overview.embed], components: overview.components }).catch(() => {});
       } catch (err) {
-        console.error('[DELETE CHANNEL ERROR]', err);
-        return interaction.reply({ content: `❌ Gagal menghapus saluran: ${err.message}`, ephemeral: true });
+        return interaction.followUp({ content: `Gagal menghapus saluran: ${err.message}`, flags: MessageFlags.Ephemeral }).catch(() => {});
       }
     }
   },

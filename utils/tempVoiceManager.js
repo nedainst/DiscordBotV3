@@ -260,7 +260,7 @@ async function handleVoiceState(oldState, newState) {
             scheduleBannerRefresh(oldChannel, chData.ownerId, chData.bannerMessageId);
             if (chData.ownerId === member.id) {
               oldChannel.send({
-                content: `👑 Pemilik room (<@${member.id}>) telah keluar. Member yang tersisa bisa klik tombol **👑 Klaim Room** pada panel di atas untuk mengambil alih kendali!`,
+                content: `Pemilik room (<@${member.id}>) telah keluar. Anggota yang tersisa dapat menekan tombol **Klaim Room** pada panel di atas untuk mengambil alih kendali.`,
                 allowedMentions: { parse: [] },
               }).catch(() => {});
             }
@@ -316,10 +316,14 @@ async function handleVoiceState(oldState, newState) {
       }
 
       const savedPref = getUserVoicePref(guild.id, member.id);
-      const channelName = savedPref?.name || `🔊・Room ${member.displayName || member.user.username}`;
+      const displayName = member.displayName || member.user.username;
+      const defaultNameTemplate = serverConfig.voiceDefaultName || 'Room {user}';
+      const resolvedDefaultName = defaultNameTemplate.replace(/\{user\}/gi, displayName).trim().slice(0, 95) || `Room ${displayName}`;
+      const channelName = savedPref?.name || resolvedDefaultName;
       const maxGuildBitrate = guild.maximumBitrate || 96000;
-      const targetBitrate = savedPref?.bitrate ? Math.min(savedPref.bitrate, maxGuildBitrate) : 64000;
-      const targetLimit = savedPref?.userLimit || 0;
+      const desiredBitrate = savedPref?.bitrate || serverConfig.voiceDefaultBitrate || 64000;
+      const targetBitrate = Math.max(8000, Math.min(desiredBitrate, maxGuildBitrate));
+      const targetLimit = savedPref ? (savedPref.userLimit || 0) : (serverConfig.voiceDefaultLimit || 0);
       const parentCategory = serverConfig.tempVoiceCategory || newState.channel?.parentId;
 
       // Buat voice channel pribadi baru (otomatis terapkan template favorit jika ada)

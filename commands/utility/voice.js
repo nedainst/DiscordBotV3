@@ -111,6 +111,12 @@ module.exports = {
       sub
         .setName('info')
         .setDescription('Lihat status dan pengaturan voice room Anda saat ini')
+    )
+    // 10. PANEL
+    .addSubcommand((sub) =>
+      sub
+        .setName('panel')
+        .setDescription('Tampilkan panel Control Deck interaktif untuk voice room Anda')
     ),
 
   async execute(interaction) {
@@ -151,6 +157,7 @@ module.exports = {
         Connect: false,
       });
       await tempVoiceBridge.updateRoom(channelId, { isLocked: true }).catch(() => {});
+      updateVoiceControlBanner(voiceChannel, roomData?.ownerId || interaction.user.id, roomData?.bannerMessageId).catch(() => {});
 
       const rendered = await messageRenderer.render(interaction.guildId, 'VOICE_ROOM_LOCKED', {
         guild: interaction.guild,
@@ -178,6 +185,7 @@ module.exports = {
         Connect: null,
       });
       await tempVoiceBridge.updateRoom(channelId, { isLocked: false }).catch(() => {});
+      updateVoiceControlBanner(voiceChannel, roomData?.ownerId || interaction.user.id, roomData?.bannerMessageId).catch(() => {});
 
       const rendered = await messageRenderer.render(interaction.guildId, 'VOICE_ROOM_UNLOCKED', {
         guild: interaction.guild,
@@ -203,6 +211,7 @@ module.exports = {
       await interaction.deferReply({ flags: MessageFlags.Ephemeral });
       await voiceChannel.setUserLimit(limit);
       await tempVoiceBridge.updateRoom(channelId, { userLimit: limit }).catch(() => {});
+      updateVoiceControlBanner(voiceChannel, roomData?.ownerId || interaction.user.id, roomData?.bannerMessageId).catch(() => {});
 
       return interaction.editReply({
         embeds: [
@@ -226,6 +235,7 @@ module.exports = {
       const newName = interaction.options.getString('nama').trim();
       await interaction.deferReply({ flags: MessageFlags.Ephemeral });
       await voiceChannel.setName(newName);
+      updateVoiceControlBanner(voiceChannel, roomData?.ownerId || interaction.user.id, roomData?.bannerMessageId).catch(() => {});
 
       return interaction.editReply({
         embeds: [
@@ -301,14 +311,15 @@ module.exports = {
         oldOwner: currentOwnerId ? `<@${currentOwnerId}>` : 'None',
       });
 
-      // Siarkan ke chat room
+      // Siarkan ke chat room & segarkan Control Deck
+      updateVoiceControlBanner(voiceChannel, interaction.user.id, roomData?.bannerMessageId).catch(() => {});
       voiceChannel.send(renderedClaim).catch(() => {});
 
       return interaction.editReply({
         embeds: [
           BotEmbed.success(
-            'Klaim Berhasil!',
-            'Selamat! Anda sekarang resmi menjadi pemilik voice room ini. Panel kontrol telah disinkronkan ke DM Anda.'
+            'Klaim Berhasil',
+            'Anda kini menjadi pemilik voice room ini. Control Deck di chat voice sudah diperbarui.'
           ),
         ],
       });
@@ -329,6 +340,7 @@ module.exports = {
         Connect: true,
         ViewChannel: true,
       });
+      updateVoiceControlBanner(voiceChannel, roomData?.ownerId || interaction.user.id, roomData?.bannerMessageId).catch(() => {});
 
       return interaction.editReply({
         embeds: [
@@ -367,6 +379,7 @@ module.exports = {
       if (targetMember?.voice) {
         await targetMember.voice.disconnect('Dikeluarkan oleh pemilik voice room.').catch(() => {});
       }
+      updateVoiceControlBanner(voiceChannel, roomData?.ownerId || interaction.user.id, roomData?.bannerMessageId).catch(() => {});
 
       return interaction.editReply({
         embeds: [
@@ -443,6 +456,7 @@ module.exports = {
         oldOwner: interaction.user,
       });
 
+      updateVoiceControlBanner(voiceChannel, target.id, roomData?.bannerMessageId).catch(() => {});
       voiceChannel.send(renderedClaim).catch(() => {});
 
       return interaction.editReply({
@@ -485,6 +499,16 @@ module.exports = {
 
       return interaction.reply({
         embeds: [embed],
+        flags: MessageFlags.Ephemeral,
+      });
+    }
+
+    // --- 10. PANEL ---
+    if (subcommand === 'panel') {
+      const ownerId = roomData?.ownerId || interaction.user.id;
+      const payload = await renderVoiceControlPayload(voiceChannel, ownerId);
+      return interaction.reply({
+        ...payload,
         flags: MessageFlags.Ephemeral,
       });
     }

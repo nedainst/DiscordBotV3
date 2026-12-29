@@ -1,10 +1,10 @@
-const { MessageFlags, PermissionFlagsBits } = require('discord.js');
+const { MessageFlags, PermissionFlagsBits, OverwriteType } = require('discord.js');
 const BotEmbed = require('../../utils/embedBuilder.js');
 const { buildVoicePublicBanner } = require('../../utils/tempVoicePanel.js');
 const { setUserVoicePref } = require('../../utils/tempVoiceManager.js');
 
 module.exports = {
-  customId: ['vc_btn_bitrate', 'vc_btn_invite', 'vc_btn_save_pref'],
+  customId: ['vc_btn_bitrate', 'vc_btn_invite', 'vc_btn_save_pref', 'vc_btn_unblock_all'],
 
   async execute(interaction) {
     const [baseId, channelId, ownerId] = interaction.customId.split('|');
@@ -15,7 +15,7 @@ module.exports = {
         embeds: [
           BotEmbed.warning(
             'Akses Ditolak',
-            `Hanya pemilik room (<@${ownerId}>) yang dapat menggunakan kontrol ini!`
+            `Hanya pemilik room (<@${ownerId}>) yang dapat menggunakan kontrol ini.`
           ),
         ],
         flags: MessageFlags.Ephemeral,
@@ -33,7 +33,7 @@ module.exports = {
       });
     }
 
-    // 1. SIKLUS BITRATE AUDIO (64k -> 96k -> 128k/256k/384k sesuai boost tier server)
+    // 1. Siklus Bitrate Audio
     if (baseId === 'vc_btn_bitrate') {
       await interaction.deferUpdate().catch(() => {});
 
@@ -51,19 +51,19 @@ module.exports = {
 
       return interaction
         .followUp({
-          content: `🎚️ Kualitas audio diubah ke **${Math.round(nextBitrate / 1000)} kbps** *(Maksimal server: ${Math.round(maxBitrate / 1000)} kbps)*.`,
+          content: `Kualitas audio diubah ke **${Math.round(nextBitrate / 1000)} kbps** (maksimal server: ${Math.round(maxBitrate / 1000)} kbps).`,
           flags: MessageFlags.Ephemeral,
         })
         .catch(() => {});
     }
 
-    // 2. BUAT LINK UNDANGAN INSTAN KE VOICE ROOM (15 menit)
+    // 2. Buat Link Undangan Instan (15 menit)
     if (baseId === 'vc_btn_invite') {
       await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
       const invite = await channel
         .createInvite({
-          maxAge: 900, // 15 menit
+          maxAge: 900,
           maxUses: 10,
           unique: true,
           reason: `Undangan Temp Voice oleh ${interaction.user.tag}`,
@@ -72,23 +72,23 @@ module.exports = {
 
       if (!invite) {
         return interaction.editReply({
-          embeds: [BotEmbed.error('Gagal Membuat Undangan', 'Bot tidak memiliki izin **Create Instant Invite** di channel ini.')],
+          embeds: [BotEmbed.error('Gagal Membuat Undangan', 'Bot membutuhkan izin **Create Instant Invite** di saluran ini.')],
         });
       }
 
       return interaction.editReply({
         embeds: [
           BotEmbed.success(
-            '🔗 Link Undangan Voice Room Siap!',
-            `Bagikan tautan ini ke temanmu agar mereka bisa langsung masuk ke **${channel.name}**:\n\n` +
-            `👉 **${invite.url}**\n\n` +
-            `*⏳ Berlaku selama 15 menit (maksimal 10 kali pakai).*`
+            'Tautan Undangan Siap',
+            `Bagikan tautan berikut agar teman Anda langsung masuk ke **${channel.name}**:\n\n` +
+            `${invite.url}\n\n` +
+            `*Berlaku 15 menit (maksimal 10 penggunaan).*`
           ),
         ],
       });
     }
 
-    // 3. SIMPAN TEMPLATE FAVORIT USER (Nama, Limit, Bitrate)
+    // 3. Simpan Template Favorit User
     if (baseId === 'vc_btn_save_pref') {
       setUserVoicePref(interaction.guildId, interaction.user.id, {
         name: channel.name,
@@ -96,20 +96,44 @@ module.exports = {
         bitrate: channel.bitrate || 64000,
       });
 
-      const limitStr = channel.userLimit ? `${channel.userLimit} orang` : 'Bebas (Tanpa Batas)';
+      const limitStr = channel.userLimit ? `${channel.userLimit} orang` : 'Tanpa batas';
       return interaction.reply({
         embeds: [
           BotEmbed.success(
-            '💾 Template Voice Pribadi Tersimpan!',
-            `Pengaturan room saat ini telah disimpan sebagai template favoritmu:\n` +
-            `• **Nama Room:** \`${channel.name}\`\n` +
-            `• **Batas User:** \`${limitStr}\`\n` +
-            `• **Bitrate:** \`${Math.round((channel.bitrate || 64000) / 1000)} kbps\`\n\n` +
-            `_Lain kali kamu masuk ke Hub Join-To-Create, room barumu otomatis memakai pengaturan ini!_`
+            'Template Voice Tersimpan',
+            `Pengaturan berikut akan otomatis diterapkan saat Anda membuat room baru:\n` +
+            `**Nama:** \`${channel.name}\`\n` +
+            `**Batas User:** \`${limitStr}\`\n` +
+            `**Bitrate:** \`${Math.round((channel.bitrate || 64000) / 1000)} kbps\``
           ),
         ],
         flags: MessageFlags.Ephemeral,
       });
+    }
+
+    // 4. Buka Semua Blokir Anggota di Room Ini
+    if (baseId === 'vc_btn_unblock_all') {
+      await interaction.deferUpdate().catch(() => {});
+
+      let unblocked = 0;
+      for (const ow of channel.permissionOverwrites.cache.values()) {
+        if (ow.type !== OverwriteType.Member) continue;
+        if (ow.id === ownerId || ow.id === interaction.guild.members.me?.id) continue;
+        if (ow.deny.has(PermissionFlagsBits.Connect)) {
+          await channel.permissionOverwrites.delete(ow.id, `Buka blokir massal oleh ${interaction.user.tag}`).catch(() => {});
+          unblocked++;
+        }
+      }
+
+      const updated = buildVoicePublicBanner(channel, ownerId);
+      await interaction.editReply(updated).catch(() => {});
+
+      return interaction
+        .followUp({
+          content: unblocked > 0 ? `${unblocked} anggota yang diblokir telah dibuka kembali aksesnya.` : 'Tidak ada anggota yang diblokir di room ini.',
+          flags: MessageFlags.Ephemeral,
+        })
+        .catch(() => {});
     }
   },
 };

@@ -92,9 +92,8 @@ module.exports = {
         channel.send({
           embeds: [
             BotEmbed.success(
-              '👑 Kepemilikan Room Diklaim!',
-              `${interaction.member} telah resmi mengambil alih kepemilikan voice room ini karena pemilik sebelumnya telah meninggalkan room.\n` +
-              `Panel kontrol rahasia telah dikirimkan ke DM ${interaction.member}.`
+              'Kepemilikan Room Diklaim',
+              `${interaction.member} kini menjadi pemilik voice room ini. Control Deck di atas otomatis diperbarui.`
             ),
           ],
         }),
@@ -103,9 +102,8 @@ module.exports = {
       return interaction.editReply({
         embeds: [
           BotEmbed.success(
-            'Klaim Berhasil!',
-            'Selamat! Anda sekarang adalah pemilik resmi dari voice room ini.\n' +
-            'Panel kontrol telah dikirimkan ke DM Anda atau dapat dibuka melalui tombol "Buka Panel Kontrol" di chat room ini.'
+            'Klaim Berhasil',
+            'Anda kini menjadi pemilik voice room ini dan dapat langsung menggunakan tombol Control Deck di chat voice.'
           ),
         ],
       });

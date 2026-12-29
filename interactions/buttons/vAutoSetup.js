@@ -1,61 +1,64 @@
 const { ChannelType, MessageFlags } = require('discord.js');
-const { updateServerConfig } = require('../../config/database.js');
+const { getServerConfig, updateServerConfig } = require('../../config/database.js');
 const { buildVoiceDashboard } = require('../../utils/voiceDashboard.js');
-const BotEmbed = require('../../utils/embedBuilder.js');
 
 module.exports = {
   customId: 'v_cfg_auto_setup',
 
   async execute(interaction) {
+    await interaction.deferUpdate();
+    const guild = interaction.guild;
+    const cfg = getServerConfig(interaction.guildId);
+
     try {
-      // 1. Buat Kategori baru
-      const newCategory = await interaction.guild.channels.create({
-        name: '🔊 VOICE PRIBADI',
-        type: ChannelType.GuildCategory,
-      });
+      // Gunakan ulang kategori jika sudah ada agar tidak menduplikasi
+      let category = cfg.tempVoiceCategory
+        ? guild.channels.cache.get(cfg.tempVoiceCategory)
+        : guild.channels.cache.find((c) => c.type === ChannelType.GuildCategory && /voice pribadi/i.test(c.name));
 
-      // 2. Buat Channel Hub di dalam kategori tersebut
-      const newHub = await interaction.guild.channels.create({
-        name: '➕ Buat Voice Pribadi',
-        type: ChannelType.GuildVoice,
-        parent: newCategory.id,
-      });
+      if (!category) {
+        category = await guild.channels.create({
+          name: 'Voice Pribadi',
+          type: ChannelType.GuildCategory,
+          reason: 'Auto-Setup Temp Voice 1-Klik',
+        });
+      }
 
-      // 3. Simpan ke database
+      // Gunakan ulang hub jika sudah ada di bawah kategori tersebut
+      let hub = cfg.tempVoiceMasterChannel
+        ? guild.channels.cache.get(cfg.tempVoiceMasterChannel)
+        : guild.channels.cache.find(
+            (c) => c.type === ChannelType.GuildVoice && c.parentId === category.id && /buat voice/i.test(c.name)
+          );
+
+      if (!hub) {
+        hub = await guild.channels.create({
+          name: '+ Buat Voice',
+          type: ChannelType.GuildVoice,
+          parent: category.id,
+          reason: 'Auto-Setup Temp Voice 1-Klik',
+        });
+      }
+
       updateServerConfig(interaction.guildId, {
-        tempVoiceMasterChannel: newHub.id,
-        tempVoiceCategory: newCategory.id,
+        tempVoiceMasterChannel: hub.id,
+        tempVoiceCategory: category.id,
         tempVoiceEnabled: true,
       });
 
-      const dashboard = buildVoiceDashboard(interaction.guildId, interaction.guild);
+      const dashboard = buildVoiceDashboard(
+        interaction.guildId,
+        guild,
+        `Auto-Setup selesai: Hub ${hub} di kategori "${category.name}" siap digunakan.`
+      );
 
-      await interaction.update({
+      return interaction.editReply({
         embeds: [dashboard.embed],
         components: dashboard.components,
       });
-
-      await interaction.followUp({
-        embeds: [
-          BotEmbed.success(
-            'Setup Otomatis Berhasil!',
-            `Sistem Voice Chat Pribadi telah berhasil dipasang:\n\n` +
-              `• **Kategori:** ${newCategory.name}\n` +
-              `• **Channel Hub:** ${newHub}\n\n` +
-              `Member sekarang cukup mengklik channel **"${newHub.name}"** untuk otomatis dibuatkan voice room pribadi!`
-          ),
-        ],
-        flags: MessageFlags.Ephemeral,
-      });
     } catch (err) {
-      console.error('[AUTO SETUP ERROR]', err);
-      return interaction.reply({
-        embeds: [
-          BotEmbed.error(
-            'Gagal Membuat Channel',
-            'Pastikan bot memiliki izin **Manage Channels** (Kelola Saluran) di server ini!'
-          ),
-        ],
+      return interaction.followUp({
+        content: `Gagal Auto-Setup Temp Voice. Pastikan bot memiliki izin **Manage Channels**.\nDetail: \`${err.message}\``,
         flags: MessageFlags.Ephemeral,
       });
     }

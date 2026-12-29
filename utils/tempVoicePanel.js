@@ -6,24 +6,22 @@ const {
   StringSelectMenuBuilder,
   StringSelectMenuOptionBuilder,
   PermissionFlagsBits,
+  OverwriteType,
 } = require('discord.js');
 const { getServerConfig } = require('../config/database.js');
-const config = require('../config.json');
 
 const VOICE_PRESETS = [
-  { value: 'duo', label: '🎮 Duo (2 Orang)', desc: 'Atur kapasitas room maksimal 2 orang', emoji: '🎮' },
-  { value: 'trio', label: '🎯 Trio (3 Orang)', desc: 'Atur kapasitas room maksimal 3 orang', emoji: '🎯' },
-  { value: 'squad', label: '🔥 Squad (4 Orang)', desc: 'Atur kapasitas room maksimal 4 orang', emoji: '🔥' },
-  { value: 'five', label: '⚔️ 5-Stack / Mabar (5 Orang)', desc: 'Atur kapasitas room maksimal 5 orang', emoji: '⚔️' },
-  { value: 'unlimited', label: '♾️ Bebas (Tanpa Batas)', desc: 'Hapus batas user & buka kunci room', emoji: '♾️' },
-  { value: 'private', label: '🔒 Mode Privat (Kunci + Sembunyi)', desc: 'Kunci dan sembunyikan room dari publik', emoji: '🔒' },
-  { value: 'public', label: '🔓 Mode Publik (Buka + Tampilkan)', desc: 'Buka kunci dan tampilkan room ke publik', emoji: '🔓' },
+  { value: 'duo', label: 'Duo (2 Orang)', desc: 'Atur batas room maksimal 2 orang' },
+  { value: 'trio', label: 'Trio (3 Orang)', desc: 'Atur batas room maksimal 3 orang' },
+  { value: 'squad', label: 'Squad (4 Orang)', desc: 'Atur batas room maksimal 4 orang' },
+  { value: 'five', label: '5-Stack / Mabar (5 Orang)', desc: 'Atur batas room maksimal 5 orang' },
+  { value: 'unlimited', label: 'Bebas (Tanpa Batas)', desc: 'Hapus batas anggota & buka kunci room' },
+  { value: 'private', label: 'Mode Privat (Kunci + Sembunyi)', desc: 'Kunci dan sembunyikan room dari publik' },
+  { value: 'public', label: 'Mode Publik (Buka + Tampilkan)', desc: 'Buka kunci dan tampilkan room ke publik' },
 ];
 
 /**
- * Membangun Control Deck Interaktif All-in-One untuk Voice Room
- * Bisa dipakai langsung di Voice Chat Room maupun secara Ephemeral.
- * Tombol otomatis memvalidasi bahwa hanya Pemilik Room / Admin yang bisa mengoperasikan.
+ * Membangun Control Deck Interaktif Minimalis untuk Temp Voice Room
  * @param {import('discord.js').VoiceChannel} channel
  * @param {string} ownerId
  */
@@ -37,130 +35,154 @@ function buildVoicePublicBanner(channel, ownerId) {
 
   const userLimit = channel.userLimit || 0;
   const humanMembers = channel.members ? channel.members.filter((m) => !m.user.bot) : null;
-  const currentMembersCount = humanMembers ? humanMembers.size : 1;
-  const limitText = userLimit === 0 ? `${currentMembersCount} / ∞ (Bebas)` : `${currentMembersCount} / ${userLimit} Orang`;
+  const currentMembersCount = humanMembers ? humanMembers.size : 0;
+  const limitText = userLimit === 0 ? `${currentMembersCount} / ∞` : `${currentMembersCount} / ${userLimit}`;
   const bitrateKbps = Math.round((channel.bitrate || 64000) / 1000);
   const ownerInRoom = channel.members ? channel.members.has(ownerId) : true;
 
-  const memberMentions = humanMembers && humanMembers.size > 0
-    ? Array.from(humanMembers.values()).slice(0, 8).map((m) => `<@${m.id}>`).join(', ') +
-      (humanMembers.size > 8 ? ` *(+${humanMembers.size - 8} lainnya)*` : '')
-    : '_Belum ada peserta_';
+  // Hitung user yang diizinkan / diblokir khusus di room ini
+  let permittedCount = 0;
+  let blockedCount = 0;
+  if (channel.permissionOverwrites?.cache) {
+    for (const ow of channel.permissionOverwrites.cache.values()) {
+      if (ow.type !== OverwriteType.Member) continue;
+      if (ow.id === ownerId || ow.id === guild.members.me?.id) continue;
+      if (ow.deny.has(PermissionFlagsBits.Connect)) blockedCount++;
+      else if (ow.allow.has(PermissionFlagsBits.Connect)) permittedCount++;
+    }
+  }
+
+  const memberMentions =
+    humanMembers && humanMembers.size > 0
+      ? Array.from(humanMembers.values())
+          .slice(0, 10)
+          .map((m) => `<@${m.id}>`)
+          .join(', ') + (humanMembers.size > 10 ? ` *(+${humanMembers.size - 10} lainnya)*` : '')
+      : '*Belum ada peserta*';
 
   const serverConfig = getServerConfig(guild.id);
-  const normalColor = serverConfig.voicePanelColor || config.colors?.primary || '#5865F2';
-  const panelColor = isLocked ? (config.colors?.danger || '#EF4444') : normalColor;
-  const panelTitle = serverConfig.voicePanelTitle || `🎙️ Control Deck • ${channel.name}`;
+  const normalColor = serverConfig.voicePanelColor || '#2B2D31';
+  const panelColor = isLocked ? '#ED4245' : normalColor;
+  const panelTitle = serverConfig.voicePanelTitle || `Control Deck • ${channel.name}`;
+  const panelDesc =
+    serverConfig.voicePanelDesc ||
+    'Kendalikan akses, kapasitas, dan audio voice room Anda melalui tombol di bawah.';
 
   const ownerLine = ownerInRoom
     ? `<@${ownerId}>`
-    : `<@${ownerId}> *(⚠️ Keluar — klik **👑 Klaim Room**)*`;
+    : `<@${ownerId}> *(Keluar — klik **Klaim Room**)*`;
 
   const embed = new EmbedBuilder()
     .setColor(panelColor)
+    .setAuthor({
+      name: `${guild.name} • Temp Voice`,
+      iconURL: guild.iconURL({ dynamic: true }) || undefined,
+    })
     .setTitle(panelTitle)
-    .setDescription(
-      `Kendalikan voice room pribadimu langsung dari panel di bawah ini.\n` +
-      `*(Hanya pemilik room yang dapat menggunakan tombol pengaturan • Room otomatis terhapus saat kosong)*`
-    )
+    .setDescription(panelDesc)
     .addFields(
-      { name: '👑 Pemilik Room', value: ownerLine, inline: true },
-      { name: '🔒 Status Akses', value: isLocked ? '🔴 **Terkunci**' : '🟢 **Terbuka**', inline: true },
-      { name: '👁️ Visibilitas', value: isHidden ? '🕶️ **Tersembunyi**' : '👁️ **Terlihat**', inline: true },
-      { name: '👥 Kapasitas', value: `\`${limitText}\``, inline: true },
-      { name: '🎚️ Kualitas Audio', value: `\`${bitrateKbps} kbps\``, inline: true },
-      { name: '🔊 Nama Room', value: `\`${channel.name}\``, inline: true },
-      { name: `🎧 Peserta Aktif (${currentMembersCount})`, value: memberMentions, inline: false }
+      {
+        name: 'Status Room',
+        value:
+          `**Pemilik:** ${ownerLine}\n` +
+          `**Akses:** \`${isLocked ? 'Terkunci' : 'Terbuka'}\`  •  **Visibilitas:** \`${isHidden ? 'Tersembunyi' : 'Publik'}\``,
+        inline: true,
+      },
+      {
+        name: 'Kapasitas & Audio',
+        value:
+          `**Peserta:** \`${limitText}\`  •  **Bitrate:** \`${bitrateKbps} kbps\`\n` +
+          `**Izin Khusus:** \`${permittedCount} diizinkan\`  •  \`${blockedCount} diblokir\``,
+        inline: true,
+      },
+      {
+        name: `Peserta Aktif (${currentMembersCount})`,
+        value: memberMentions,
+        inline: false,
+      }
     )
-    .setFooter({ text: serverConfig.voicePanelFooter || 'Temp Voice 2.0 • Simpan Template agar pengaturanmu otomatis terpakai lain kali!' })
-    .setTimestamp();
+    .setFooter({
+      text: serverConfig.voicePanelFooter || 'Temp Voice • Room otomatis terhapus saat seluruh peserta keluar.',
+    });
 
-  // Row 1: Dropdown Preset Cepat 1-Klik
+  // Row 1: Preset Cepat 1-Klik
   const rowPreset = new ActionRowBuilder().addComponents(
     new StringSelectMenuBuilder()
       .setCustomId(`vc_sel_preset|${channel.id}|${ownerId}`)
-      .setPlaceholder('⚡ Preset Cepat 1-Klik (Duo, Trio, Squad, Privat, Publik)...')
+      .setPlaceholder('Preset cepat 1-klik (Duo, Squad, Privat, Publik)...')
       .addOptions(
         VOICE_PRESETS.map((p) =>
           new StringSelectMenuOptionBuilder()
             .setLabel(p.label)
             .setValue(p.value)
             .setDescription(p.desc)
-            .setEmoji(p.emoji)
         )
       )
   );
 
-  // Row 2: Kontrol Room Utama (5 tombol)
+  // Row 2: Kontrol Room Utama
   const row1 = new ActionRowBuilder().addComponents(
     new ButtonBuilder()
       .setCustomId(`vc_btn_lock|${channel.id}|${ownerId}`)
-      .setLabel(isLocked ? 'Buka' : 'Kunci')
-      .setStyle(isLocked ? ButtonStyle.Success : ButtonStyle.Secondary)
-      .setEmoji(isLocked ? '🔓' : '🔒'),
+      .setLabel(isLocked ? 'Buka Kunci' : 'Kunci')
+      .setStyle(isLocked ? ButtonStyle.Success : ButtonStyle.Secondary),
     new ButtonBuilder()
       .setCustomId(`vc_btn_hide|${channel.id}|${ownerId}`)
-      .setLabel(isHidden ? 'Tampilkan' : 'Sembunyi')
-      .setStyle(isHidden ? ButtonStyle.Success : ButtonStyle.Secondary)
-      .setEmoji(isHidden ? '👁️' : '🕶️'),
+      .setLabel(isHidden ? 'Tampilkan' : 'Sembunyikan')
+      .setStyle(isHidden ? ButtonStyle.Success : ButtonStyle.Secondary),
     new ButtonBuilder()
       .setCustomId(`vc_btn_limit|${channel.id}|${ownerId}`)
       .setLabel('Limit')
-      .setStyle(ButtonStyle.Secondary)
-      .setEmoji('👥'),
+      .setStyle(ButtonStyle.Secondary),
     new ButtonBuilder()
       .setCustomId(`vc_btn_rename|${channel.id}|${ownerId}`)
-      .setLabel('Rename')
-      .setStyle(ButtonStyle.Primary)
-      .setEmoji('✏️'),
+      .setLabel('Ubah Nama')
+      .setStyle(ButtonStyle.Primary),
     new ButtonBuilder()
       .setCustomId(`vc_btn_bitrate|${channel.id}|${ownerId}`)
-      .setLabel(`${bitrateKbps}kbps`)
+      .setLabel(`${bitrateKbps} kbps`)
       .setStyle(ButtonStyle.Secondary)
-      .setEmoji('🎚️')
   );
 
-  // Row 3: Manajemen Member & Utilitas (5 tombol)
+  // Row 3: Manajemen Member & Template
   const row2 = new ActionRowBuilder().addComponents(
     new ButtonBuilder()
       .setCustomId(`vc_btn_permit|${channel.id}|${ownerId}`)
       .setLabel('Izinkan')
-      .setStyle(ButtonStyle.Success)
-      .setEmoji('✅'),
+      .setStyle(ButtonStyle.Success),
     new ButtonBuilder()
       .setCustomId(`vc_btn_kick|${channel.id}|${ownerId}`)
-      .setLabel('Kick')
-      .setStyle(ButtonStyle.Secondary)
-      .setEmoji('🚫'),
+      .setLabel('Kick / Blokir')
+      .setStyle(ButtonStyle.Secondary),
     new ButtonBuilder()
       .setCustomId(`vc_btn_transfer|${channel.id}|${ownerId}`)
       .setLabel('Transfer')
-      .setStyle(ButtonStyle.Secondary)
-      .setEmoji('🔄'),
+      .setStyle(ButtonStyle.Secondary),
     new ButtonBuilder()
       .setCustomId(`vc_btn_invite|${channel.id}|${ownerId}`)
       .setLabel('Undang')
-      .setStyle(ButtonStyle.Primary)
-      .setEmoji('🔗'),
+      .setStyle(ButtonStyle.Primary),
     new ButtonBuilder()
       .setCustomId(`vc_btn_save_pref|${channel.id}|${ownerId}`)
       .setLabel('Simpan Template')
       .setStyle(ButtonStyle.Secondary)
-      .setEmoji('💾')
   );
 
-  // Row 4: Klaim & Tutup Room
+  // Row 4: Utilitas & Kontrol Akhir
   const row3 = new ActionRowBuilder().addComponents(
     new ButtonBuilder()
       .setCustomId(`vc_btn_claim|${channel.id}|${ownerId}`)
       .setLabel('Klaim Room')
-      .setStyle(ownerInRoom ? ButtonStyle.Secondary : ButtonStyle.Success)
-      .setEmoji('👑'),
+      .setStyle(ownerInRoom ? ButtonStyle.Secondary : ButtonStyle.Success),
+    new ButtonBuilder()
+      .setCustomId(`vc_btn_unblock_all|${channel.id}|${ownerId}`)
+      .setLabel(`Buka Blokir (${blockedCount})`)
+      .setStyle(ButtonStyle.Secondary)
+      .setDisabled(blockedCount === 0),
     new ButtonBuilder()
       .setCustomId(`vc_btn_delete|${channel.id}|${ownerId}`)
       .setLabel('Tutup Room')
       .setStyle(ButtonStyle.Danger)
-      .setEmoji('🗑️')
   );
 
   return {
@@ -169,9 +191,6 @@ function buildVoicePublicBanner(channel, ownerId) {
   };
 }
 
-/**
- * Alias Payload Panel Kontrol (digunakan oleh tombol-tombol lama & Ephemeral)
- */
 function buildVoiceControlPayload(channel, ownerId) {
   return buildVoicePublicBanner(channel, ownerId);
 }
@@ -185,7 +204,7 @@ async function renderVoiceControlPayload(channel, ownerId) {
 }
 
 /**
- * Memperbarui tampilan Control Deck di chat voice channel
+ * Memperbarui Control Deck di chat voice channel (mendukung custom title via deteksi customId)
  */
 async function updateVoiceControlBanner(channel, ownerId, bannerMessageId) {
   if (!channel) return;
@@ -199,13 +218,14 @@ async function updateVoiceControlBanner(channel, ownerId, bannerMessageId) {
       }
     }
 
-    const messages = await channel.messages.fetch({ limit: 10 }).catch(() => null);
+    const messages = await channel.messages.fetch({ limit: 15 }).catch(() => null);
     if (messages) {
       const bannerMsg = messages.find(
         (m) =>
           m.author.id === channel.client.user.id &&
-          m.embeds.length > 0 &&
-          (m.embeds[0].title?.includes('Control Deck') || m.embeds[0].title?.includes('Voice Room Pribadi'))
+          m.components?.some((row) =>
+            row.components?.some((c) => typeof c.customId === 'string' && c.customId.startsWith('vc_btn_'))
+          )
       );
       if (bannerMsg) {
         return await bannerMsg.edit(payload).catch(() => {});
@@ -217,8 +237,6 @@ async function updateVoiceControlBanner(channel, ownerId, bannerMessageId) {
 }
 
 async function syncOwnerDmPanel() {
-  // Dinonaktifkan pada Temp Voice 2.0 agar tidak spam DM member;
-  // seluruh kontrol kini langsung tersedia di Control Deck dalam Voice Chat.
   return null;
 }
 
@@ -227,12 +245,9 @@ async function deleteOldOwnerDmPanel(client, oldOwnerId, oldDmMessageId) {
   try {
     const oldUser = await client.users.fetch(oldOwnerId).catch(() => null);
     if (!oldUser) return;
-
     const dmChannel = await oldUser.createDM();
     const oldMsg = await dmChannel.messages.fetch(oldDmMessageId).catch(() => null);
-    if (oldMsg) {
-      await oldMsg.delete().catch(() => {});
-    }
+    if (oldMsg) await oldMsg.delete().catch(() => {});
   } catch (_) {}
 }
 
