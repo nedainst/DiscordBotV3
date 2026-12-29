@@ -1,10 +1,11 @@
-const { SlashCommandBuilder } = require('discord.js');
+const { SlashCommandBuilder, MessageFlags } = require('discord.js');
 const fun = require('../../utils/entertainment/funEngine.js');
+const world = require('../../utils/entertainment/worldEngine.js');
 
 module.exports = {
   data: new SlashCommandBuilder()
     .setName('fun')
-    .setDescription('Pusat Hiburan Sosial & Party Games (ToD, Pilih Mana, Khodam, Ship, Ramalan & Impostor)')
+    .setDescription('Pusat Hiburan, Pet, Mancing, World Boss & Party Games anti-bosan!')
     .addSubcommand((sub) =>
       sub.setName('hub').setDescription('Buka Menu Pusat Hiburan & Party Games')
     )
@@ -70,6 +71,18 @@ module.exports = {
     )
     .addSubcommand((sub) =>
       sub.setName('impostor').setDescription('Buat lobi game party Tebak Siapa Impostor? (3-8 Pemain)')
+    )
+    .addSubcommand((sub) =>
+      sub.setName('pet').setDescription('Adopsi & rawat Virtual Companion Pet (Petualangan, Evolusi & Bonus Boss Raid!)')
+    )
+    .addSubcommand((sub) =>
+      sub.setName('mancing').setDescription('Main Mancing Mania, koleksi ikan Mythic, jual koin & upgrade joran!')
+    )
+    .addSubcommand((sub) =>
+      sub.setName('boss').setDescription('Spawn Server Co-Op World Boss Raid untuk diserang bareng seluruh channel!')
+    )
+    .addSubcommand((sub) =>
+      sub.setName('quests').setDescription('Buka Papan Misi Harian & Daily Streak berhadiah koin + XP')
     ),
 
   async execute(interaction) {
@@ -113,6 +126,31 @@ module.exports = {
     if (sub === 'impostor') {
       const game = fun.createImpostorLobby(interaction.guildId, interaction.user);
       return interaction.reply(fun.buildImpostorPayload(game));
+    }
+
+    if (sub === 'pet') {
+      return interaction.reply(world.buildPetPayload(interaction.guildId, interaction.user));
+    }
+
+    if (sub === 'mancing') {
+      const res = world.castFishingRod(interaction.guildId, interaction.user);
+      if (!res.ok) return interaction.reply({ content: res.error, flags: MessageFlags.Ephemeral });
+      return interaction.reply(res.payload);
+    }
+
+    if (sub === 'boss') {
+      const boss = world.spawnBoss(interaction.guildId);
+      return interaction.reply(world.buildBossPayload(boss));
+    }
+
+    if (sub === 'quests') {
+      const { buildQuestsPanel } = require('../../utils/questDashboard.js');
+      const panel = buildQuestsPanel(interaction.guild, interaction.user, interaction.member);
+      return interaction.reply({
+        embeds: [panel.embed],
+        components: panel.components,
+        flags: MessageFlags.Ephemeral,
+      });
     }
   },
 };

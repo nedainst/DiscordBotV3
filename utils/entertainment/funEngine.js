@@ -618,29 +618,33 @@ function buildImpostorPayload(game, resolution = null) {
 function buildFunHubPayload(user) {
   const embed = new EmbedBuilder()
     .setColor('#EC4899')
-    .setTitle('🎉 Silhouette Entertainment & Party Hub')
+    .setTitle('🎉 Silhouette Entertainment, Pet & Party Hub')
     .setDescription(
-      `Halo **${user.displayName || user.username}**! Bosan di chat? Ramein server sekarang dengan **6 fitur hiburan sosial & kartu visual HD**!\n\n` +
-      '• 🎭 **Truth or Dare** — 3 level (Santai, Seru, Spicy) dengan tombol 1-klik!\n' +
-      '• ⚖️ **Pilih Mana? (WYR)** — Dilema kocak + live voting bar real-time!\n' +
-      '• 👻 **Cek Khodam** — Kartu koleksi PNG + rarity `MYTHIC` & Power Level!\n' +
-      '• 💘 **Ship Calculator** — Kartu PNG kecocokan 2 member + nama ship!\n' +
-      '• 🔮 **Ramalan Hoki & 8-Ball** — Kartu ramalan harian + Bola Ajaib!\n' +
-      '• 🕵️ **Tebak Impostor (3–8 Pemain)** — Game party Undercover / Spyfall berhadiah koin!'
+      `Halo **${user.displayName || user.username}**! Pilih aktivitas seru di bawah biar server selalu hidup & anti bosan!\n\n` +
+      '**🌟 Aktivitas Harian & Co-Op Server (Baru!):**\n' +
+      '• 🐾 **Virtual Pet (`/fun pet`)** — Adopsi, rawat, kirim petualangan cari koin & evolusi sampai Mythic!\n' +
+      '• 🎣 **Mancing Mania (`/fun mancing`)** — Koleksi 16 ikan sampai Mythic, jual koin & upgrade joran!\n' +
+      '• 🐉 **World Boss Raid (`/fun boss`)** — Lawan Boss raksasa bareng seluruh channel & rebutan MVP Bonus!\n' +
+      '• 📜 **Misi Harian (`/fun quests`)** — Selesaikan 3 misi harian untuk streak, lencana & bonus XP/koin!\n\n' +
+      '**🎭 Hiburan Sosial & Party Chat:**\n' +
+      '🎭 Truth or Dare • ⚖️ Pilih Mana (Live Vote) • 👻 Cek Khodam PNG • 💘 Ship Meter • 🔮 Ramalan Hoki • 🕵️ Tebak Impostor'
     )
-    .setFooter({ text: 'Gunakan /fun <fitur> atau klik tombol cepat di bawah!' })
+    .setFooter({ text: 'Klik tombol di bawah untuk langsung mulai bermain!' })
     .setTimestamp();
 
   const row1 = new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId('fun_tod|random|seru').setLabel('Truth or Dare').setStyle(ButtonStyle.Primary).setEmoji('🎭'),
-    new ButtonBuilder().setCustomId('fun_wyr|next|new').setLabel('Pilih Mana?').setStyle(ButtonStyle.Primary).setEmoji('⚖️'),
-    new ButtonBuilder().setCustomId(`fun_khodam_reroll|${user.id}`).setLabel('Cek Khodamku').setStyle(ButtonStyle.Success).setEmoji('👻'),
-    new ButtonBuilder().setCustomId('fun_fortune_me').setLabel('Ramalan Hoki').setStyle(ButtonStyle.Secondary).setEmoji('🔮')
+    new ButtonBuilder().setCustomId('world_pet_open').setLabel('Pet Companion').setStyle(ButtonStyle.Success).setEmoji('🐾'),
+    new ButtonBuilder().setCustomId('world_fish_open').setLabel('Mancing Mania').setStyle(ButtonStyle.Primary).setEmoji('🎣'),
+    new ButtonBuilder().setCustomId('world_boss_spawn').setLabel('World Boss Raid').setStyle(ButtonStyle.Danger).setEmoji('🐉'),
+    new ButtonBuilder().setCustomId('world_quests_open').setLabel('Misi Harian').setStyle(ButtonStyle.Secondary).setEmoji('📜')
   );
 
   const row2 = new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId('fun_tod|random|seru').setLabel('Truth or Dare').setStyle(ButtonStyle.Primary).setEmoji('🎭'),
+    new ButtonBuilder().setCustomId('fun_wyr|next|new').setLabel('Pilih Mana?').setStyle(ButtonStyle.Primary).setEmoji('⚖️'),
+    new ButtonBuilder().setCustomId(`fun_khodam_reroll|${user.id}`).setLabel('Cek Khodam').setStyle(ButtonStyle.Secondary).setEmoji('👻'),
     new ButtonBuilder().setCustomId('fun_ship_random').setLabel('Ship Acak').setStyle(ButtonStyle.Danger).setEmoji('💘'),
-    new ButtonBuilder().setCustomId('fun_imp_new').setLabel('Party: Tebak Impostor').setStyle(ButtonStyle.Success).setEmoji('🕵️')
+    new ButtonBuilder().setCustomId('fun_imp_new').setLabel('Tebak Impostor').setStyle(ButtonStyle.Success).setEmoji('🕵️')
   );
 
   return { embeds: [embed], components: [row1, row2] };

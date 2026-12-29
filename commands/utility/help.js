@@ -24,7 +24,7 @@ const HELP_CATEGORIES = {
     shortDesc: 'Arcade mini-games, sambung kata, koin, rank card & leaderboard',
     commands: [
       { emoji: '🕹️', name: 'game', usage: '/game <hub|buckshot|uno|blackjack|tictactoe|slot|rps|trivia|tebakangka|coinflip|daily|leaderboard>', desc: 'Pusat Arcade 14 mini-game visual HD (Buckshot Roulette, UNO, Hangman, dll) berhadiah koin.' },
-      { emoji: '🎉', name: 'fun', usage: '/fun <hub|tod|wyr|khodam|ship|ramalan|8ball|impostor>', desc: 'Hiburan sosial & party: Truth or Dare, Pilih Mana, Cek Khodam PNG, Ship Meter, Ramalan Hoki & Tebak Impostor!' },
+      { emoji: '🎉', name: 'fun', usage: '/fun <hub|pet|mancing|boss|quests|tod|wyr|khodam|ship|ramalan|8ball|impostor>', desc: 'Virtual Pet, Mancing Mania, Co-Op World Boss Raid, Misi Harian, ToD, Pilih Mana, Cek Khodam, Ship & Tebak Impostor!' },
       { emoji: '🔤', name: 'wordchain', usage: '/wordchain <start|stop|stats>', desc: 'Game multiplayer Sambung Kata berantai dengan combo & rekor server.' },
       { emoji: '💰', name: 'eco', usage: '/eco <menu|balance|daily|weekly|work|transfer|deposit|withdraw|shop|buy|inventory|leaderboard>', desc: 'Sistem ekonomi koin lengkap, bank, transfer, & toko server.' },
       { emoji: '🏆', name: 'level', usage: '/level <rank|leaderboard|rewards|menu>', desc: 'Kartu Rank XP, streak harian (+50% XP), Leaderboard 3 mode, & hadiah role.' },
