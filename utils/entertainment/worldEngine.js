@@ -45,6 +45,19 @@ function scheduleSave() {
   }, 400);
 }
 
+function flushWorldFunSync() {
+  if (saveTimer) {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+  }
+  try {
+    if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
+    fs.writeFileSync(WORLD_FILE, JSON.stringify(store, null, 2), 'utf-8');
+  } catch (err) {
+    console.warn('[WORLD FUN FLUSH WARN]', err.message);
+  }
+}
+
 loadStore();
 
 function checkCd(key, sec) {
@@ -152,7 +165,7 @@ function feedPet(guildId, userId) {
   const cost = 25;
   if (stats.coins < cost) return { ok: false, error: `Koin tidak cukup! Butuh ${formatCoins(cost)} untuk beli makanan pet.` };
 
-  updateCoins(guildId, userId, -cost);
+  updateCoins(guildId, userId, -cost, 'PET', `Beli makanan Pet (${pet.name})`);
   pet.hunger = Math.min(100, pet.hunger + 35);
   pet.mood = Math.min(100, pet.mood + 10);
   const leveledUp = grantPetXp(pet, 20);
@@ -200,7 +213,7 @@ function adventurePet(guildId, userId) {
 
   const coinFound = 45 + pet.level * 12 + crypto.randomInt(10, 65);
   const xpGain = 35 + crypto.randomInt(5, 20);
-  updateCoins(guildId, userId, coinFound);
+  updateCoins(guildId, userId, coinFound, 'PET', `Hasil Petualangan Pet (${pet.name})`);
   const leveledUp = grantPetXp(pet, xpGain);
   scheduleSave();
 
@@ -444,7 +457,7 @@ function sellAllFish(guildId, userId) {
   const count = fisher.bag.length;
   const total = fisher.bag.reduce((s, f) => s + f.value, 0);
   fisher.bag = [];
-  updateCoins(guildId, userId, total);
+  updateCoins(guildId, userId, total, 'FISHING', `Jual ${count} ekor ikan Mancing Mania`);
   scheduleSave();
   return { ok: true, count, total };
 }
@@ -459,7 +472,7 @@ function upgradeRod(guildId, userId) {
     return { ok: false, error: `Koin belum cukup! Butuh ${formatCoins(nextRod.cost)}, saldo kamu: ${formatCoins(stats.coins)}.` };
   }
 
-  updateCoins(guildId, userId, -nextRod.cost);
+  updateCoins(guildId, userId, -nextRod.cost, 'FISHING', `Upgrade joran ke ${nextRod.name}`);
   fisher.rodTier = nextRod.tier;
   scheduleSave();
   return { ok: true, rod: nextRod };
@@ -671,4 +684,5 @@ module.exports = {
   getBoss,
   attackBoss,
   buildBossPayload,
+  flushWorldFunSync,
 };

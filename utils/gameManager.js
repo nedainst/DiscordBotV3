@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const economyManager = require('./economyManager.js');
 
 const STATS_FILE = path.join(__dirname, '..', 'data', 'gameStats.json');
 
@@ -34,19 +35,31 @@ function scheduleSave() {
   }, 400);
 }
 
+function flushGameStatsSync() {
+  if (saveTimer) {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+  }
+  if (cachedStats === null) return;
+  try {
+    fs.writeFileSync(STATS_FILE, JSON.stringify(cachedStats, null, 2), 'utf-8');
+  } catch (err) {
+    console.error('[GAME STATS FLUSH ERROR]', err.message);
+  }
+}
+
 function getUserStats(guildId, userId) {
   const store = loadGameStats();
   if (!store[guildId]) store[guildId] = {};
   if (!store[guildId][userId]) {
     store[guildId][userId] = {
       userId,
-      coins: 1000, // Saldo awal untuk member baru
+      coins: 0,
       wins: 0,
       losses: 0,
       draws: 0,
       streak: 0,
       highestStreak: 0,
-      lastDaily: 0,
       games: {
         tictactoe: { wins: 0, played: 0 },
         blackjack: { wins: 0, played: 0 },
@@ -59,47 +72,55 @@ function getUserStats(guildId, userId) {
     };
     scheduleSave();
   }
+
+  // Always mirror live unified wallet balance from economyManager
+  const ecoUser = economyManager.getUser(guildId, userId);
+  store[guildId][userId].coins = ecoUser.balance;
   return store[guildId][userId];
 }
 
-function updateCoins(guildId, userId, delta) {
-  const user = getUserStats(guildId, userId);
-  user.coins = Math.max(0, (user.coins || 0) + delta);
-  scheduleSave();
-  return user.coins;
+function updateCoins(guildId, userId, delta, type = null, description = '') {
+  const amount = Math.trunc(Number(delta) || 0);
+  const stats = getUserStats(guildId, userId);
+  if (amount === 0) return stats.coins;
+
+  const txType = type || (amount > 0 ? 'GAME_WIN' : 'GAME_BET');
+  const desc = description || (amount > 0 ? 'Hadiah koin dari Arcade / Hiburan' : 'Penggunaan koin di Arcade / Hiburan');
+  const res = economyManager.modifyBalance({
+    guildId,
+    userId,
+    amount,
+    type: txType,
+    description: desc,
+  });
+
+  stats.coins = res.wallet;
+  return res.wallet;
 }
 
 function claimDaily(guildId, userId) {
-  const user = getUserStats(guildId, userId);
-  const now = Date.now();
-  const COOLDOWN = 24 * 60 * 60 * 1000; // 24 jam
-
-  if (now - (user.lastDaily || 0) < COOLDOWN) {
-    const nextClaimTime = (user.lastDaily || 0) + COOLDOWN;
-    return {
-      success: false,
-      nextClaimTime,
-      remainingMs: nextClaimTime - now,
-    };
+  // Unified 24h daily cooldown shared with /eco daily
+  const res = economyManager.claimDaily(guildId, userId, 500);
+  if (res.success) {
+    const stats = getUserStats(guildId, userId);
+    stats.coins = res.newBalance;
   }
-
-  const DAILY_REWARD = 500;
-  user.coins = (user.coins || 0) + DAILY_REWARD;
-  user.lastDaily = now;
-  scheduleSave();
-
-  return {
-    success: true,
-    reward: DAILY_REWARD,
-    newBalance: user.coins,
-  };
+  return res;
 }
 
 function recordGame(guildId, userId, gameName, result, coinDelta = 0) {
   const user = getUserStats(guildId, userId);
 
   if (coinDelta !== 0) {
-    user.coins = Math.max(0, (user.coins || 0) + coinDelta);
+    const type = coinDelta > 0 ? 'GAME_WIN' : 'GAME_BET';
+    const label = String(gameName || 'arcade').toUpperCase();
+    const desc =
+      result === 'win'
+        ? `Menang ${label}`
+        : result === 'loss'
+          ? `Taruhan ${label}`
+          : `Hasil seri ${label}`;
+    user.coins = updateCoins(guildId, userId, coinDelta, type, desc);
   }
 
   if (!user.games[gameName]) {
@@ -123,7 +144,6 @@ function recordGame(guildId, userId, gameName, result, coinDelta = 0) {
 
   scheduleSave();
 
-  // Catat progres minigame untuk quest & lencana prestasi
   try {
     const { recordProgress } = require('./questManager.js');
     recordProgress(guildId, userId, 'games', 1);
@@ -134,15 +154,31 @@ function recordGame(guildId, userId, gameName, result, coinDelta = 0) {
 
 function getLeaderboard(guildId, type = 'coins', limit = 10) {
   const store = loadGameStats();
-  const guildUsers = Object.values(store[guildId] || {});
+  const statsMap = store[guildId] || {};
 
   if (type === 'wins') {
+    const guildUsers = Object.values(statsMap).map((u) => ({
+      ...u,
+      coins: economyManager.getUser(guildId, u.userId).balance,
+    }));
     guildUsers.sort((a, b) => (b.wins || 0) - (a.wins || 0));
-  } else {
-    guildUsers.sort((a, b) => (b.coins || 0) - (a.coins || 0));
+    return guildUsers.slice(0, limit);
   }
 
-  return guildUsers.slice(0, limit);
+  // Unified coin leaderboard matching /eco leaderboard
+  const ecoTop = economyManager.getLeaderboard(guildId, limit, 'total');
+  return ecoTop.map((row) => {
+    const st = statsMap[row.userId] || { wins: 0, losses: 0, draws: 0 };
+    return {
+      userId: row.userId,
+      coins: row.total,
+      wallet: row.wallet,
+      bank: row.bank,
+      wins: st.wins || 0,
+      losses: st.losses || 0,
+      draws: st.draws || 0,
+    };
+  });
 }
 
 function checkGameChannelAccess(interaction) {
@@ -150,7 +186,6 @@ function checkGameChannelAccess(interaction) {
   const { getServerConfig } = require('../config/database.js');
   const serverConfig = getServerConfig(interaction.guildId);
 
-  // Jika game dinonaktifkan secara global di server
   if (serverConfig.gameEnabled === false) {
     return {
       allowed: false,
@@ -158,20 +193,17 @@ function checkGameChannelAccess(interaction) {
     };
   }
 
-  // Jika saluran khusus didaftarkan
   const gameChannels = serverConfig.gameChannels || [];
-  if (gameChannels.length > 0) {
-    if (!gameChannels.includes(interaction.channelId)) {
-      const channelMentions = gameChannels.map((id) => `<#${id}>`).join(', ');
-      return {
-        allowed: false,
-        message:
-          `⛔ **Saluran Game Khusus Diaktifkan!**\n` +
-          `Perintah game hanya diperbolehkan dijalankan di saluran khusus berikut:\n` +
-          `➔ ${channelMentions}\n\n` +
-          `*Silakan beralih ke salah satu saluran di atas untuk bermain mini-game.*`,
-      };
-    }
+  if (gameChannels.length > 0 && !gameChannels.includes(interaction.channelId)) {
+    const channelMentions = gameChannels.map((id) => `<#${id}>`).join(', ');
+    return {
+      allowed: false,
+      message:
+        '⛔ **Saluran Game Khusus Diaktifkan!**\n' +
+        'Perintah game hanya diperbolehkan dijalankan di saluran khusus berikut:\n' +
+        `➔ ${channelMentions}\n\n` +
+        '*Silakan beralih ke salah satu saluran di atas untuk bermain mini-game.*',
+    };
   }
 
   return { allowed: true };
@@ -199,4 +231,5 @@ module.exports = {
   getLeaderboard,
   formatCoins,
   checkGameChannelAccess,
+  flushGameStatsSync,
 };

@@ -14,6 +14,9 @@ const SYNC_FLUSHERS = [
   ['temp voice prefs', '../utils/tempVoiceManager.js', 'flushTempVoicePrefsSync'],
   ['confessions', '../utils/confessionManager.js', 'flushConfessionsSync'],
   ['levels', '../utils/levelManager.js', 'flushLevelsSync'],
+  ['economy', '../utils/economyManager.js', 'flushEconomySync'],
+  ['game stats', '../utils/gameManager.js', 'flushGameStatsSync'],
+  ['world fun', '../utils/entertainment/worldEngine.js', 'flushWorldFunSync'],
   ['reports', '../utils/reportManager.js', 'flushReportsSync'],
   ['embed presets', '../utils/embedPresetManager.js', 'flushPresetsSync'],
 ];
