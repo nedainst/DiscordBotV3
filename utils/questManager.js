@@ -585,7 +585,7 @@ function claimQuest(guildId, userId, questIndexOrId) {
   user.stats.totalQuestsCompleted = (user.stats.totalQuestsCompleted || 0) + 1;
 
   const newBalance = addBalance(guildId, userId, targetQuest.rewardCoins);
-  const xpResult = addXp(guildId, userId, targetQuest.rewardXp);
+  const xpResult = addXp(guildId, userId, targetQuest.rewardXp, { source: 'quests' });
 
   // Periksa badge
   const newBadges = checkAndAwardBadges(guildId, userId);
@@ -650,7 +650,7 @@ function claimAllQuests(guildId, userId) {
 
   // Berikan Koin & XP hasil akumulasi
   const newBalance = addBalance(guildId, userId, totalRewardCoins);
-  const xpResult = addXp(guildId, userId, totalRewardXp);
+  const xpResult = addXp(guildId, userId, totalRewardXp, { source: 'quests' });
 
   const newBadges = checkAndAwardBadges(guildId, userId);
 

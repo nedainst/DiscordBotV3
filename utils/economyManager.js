@@ -282,6 +282,11 @@ function claimDaily(guildId, userId, rewardAmount = 500, idempotencyKey = null) 
     idempotencyKey,
   });
 
+  try {
+    const { awardEcosystemXp } = require('./levelManager.js');
+    awardEcosystemXp({ guildId, userId, amount: 30, source: 'economy' }).catch(() => {});
+  } catch (_) {}
+
   return { success: true, newBalance: res.wallet, reward: rewardAmount };
 }
 
@@ -303,6 +308,11 @@ function claimWeekly(guildId, userId, rewardAmount = 3000, idempotencyKey = null
     description: 'Klaim bonus mingguan (Weekly)',
     idempotencyKey,
   });
+
+  try {
+    const { awardEcosystemXp } = require('./levelManager.js');
+    awardEcosystemXp({ guildId, userId, amount: 80, source: 'economy' }).catch(() => {});
+  } catch (_) {}
 
   return { success: true, newBalance: res.wallet, reward: rewardAmount };
 }
@@ -326,6 +336,11 @@ function work(guildId, userId, idempotencyKey = null) {
     description: 'Gaji kerja (/eco work)',
     idempotencyKey,
   });
+
+  try {
+    const { awardEcosystemXp } = require('./levelManager.js');
+    awardEcosystemXp({ guildId, userId, amount: 15, source: 'economy' }).catch(() => {});
+  } catch (_) {}
 
   return { success: true, earned, newBalance: res.wallet };
 }

@@ -135,13 +135,12 @@ async function grantReward(guildId, userId, dropId, coins, xp, label) {
   }
 
   try {
-    const { levelAchievementManager } = require('./levelAchievementManager.js');
-    levelAchievementManager.awardXp({
+    const { awardEcosystemXp } = require('./levelManager.js');
+    awardEcosystemXp({
       guildId,
       userId,
       amount: xp,
-      source: 'admin',
-      cooldownMs: 0,
+      source: 'drops',
     }).catch(() => {});
   } catch (_) {}
 }

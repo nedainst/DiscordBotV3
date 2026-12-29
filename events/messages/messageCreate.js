@@ -122,24 +122,11 @@ module.exports = {
       }
     }
 
-    // SISTEM LEVELING & PEROLEHAN XP CHAT (Non-blocking)
+    // SISTEM LEVELING & PEROLEHAN XP CHAT TERPADU (Non-blocking)
     if (serverConfig.levelingEnabled) {
       handleMessageXp(message, serverConfig).catch((err) =>
         console.warn('[LEVELING MESSAGE ERROR]', err.message)
       );
-      levelAchievementManager.awardXp({
-        guildId: message.guild.id,
-        userId: message.author.id,
-        amount: 15,
-        source: 'message',
-      }).then(async (res) => {
-        if (res?.roleRewardAssigned && message.member) {
-          const role = message.guild.roles.cache.get(res.roleRewardAssigned.roleId);
-          if (role && !message.member.roles.cache.has(role.id)) {
-            await message.member.roles.add(role).catch(() => {});
-          }
-        }
-      }).catch(() => {});
     }
 
     // AUTO-RESPONSE ENGINE (Non-blocking)

@@ -149,6 +149,18 @@ function recordGame(guildId, userId, gameName, result, coinDelta = 0) {
     recordProgress(guildId, userId, 'games', 1);
   } catch (_) {}
 
+  try {
+    const { awardEcosystemXp } = require('./levelManager.js');
+    const gameXp = result === 'win' ? 25 : result === 'draw' ? 12 : 8;
+    awardEcosystemXp({
+      guildId,
+      userId,
+      amount: gameXp,
+      source: 'games',
+      throttleMs: 15000,
+    }).catch(() => {});
+  } catch (_) {}
+
   return user;
 }
 

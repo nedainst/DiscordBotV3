@@ -6,17 +6,17 @@ const {
   ActionRowBuilder,
 } = require('discord.js');
 const { updateServerConfig, getServerConfig } = require('../../config/database.js');
-const { buildLevelDashboard } = require('../../utils/levelDashboard.js');
-const {
-  sendLevelUpAnnouncement,
-  resetGuild,
-} = require('../../utils/levelManager.js');
+const { buildLevelDashboard, buildLevelRewardsSubView } = require('../../utils/levelDashboard.js');
+const { sendLevelUpAnnouncement, resetGuild } = require('../../utils/levelManager.js');
 const BotEmbed = require('../../utils/embedBuilder.js');
 
 module.exports = {
   customId: [
     'btn_level_toggle',
     'btn_level_voice_toggle',
+    'btn_level_eco_xp_toggle',
+    'btn_level_coin_bonus_toggle',
+    'btn_level_stack_toggle',
     'btn_level_double_xp',
     'btn_level_msg_modal',
     'btn_level_add_reward',
@@ -29,239 +29,189 @@ module.exports = {
 
   async execute(interaction) {
     const customId = interaction.customId;
+    const cfg = getServerConfig(interaction.guildId);
 
-    // 1. Toggle Sistem Leveling On/Off
     if (customId === 'btn_level_toggle') {
-      const currentConfig = getServerConfig(interaction.guildId);
-      const newStatus = !Boolean(currentConfig.levelingEnabled);
-
-      updateServerConfig(interaction.guildId, { levelingEnabled: newStatus });
-      const dashboard = buildLevelDashboard(interaction.guildId, interaction.guild);
-
-      return interaction.update({
-        embeds: [dashboard.embed],
-        components: dashboard.components,
-      });
+      const next = !Boolean(cfg.levelingEnabled);
+      updateServerConfig(interaction.guildId, { levelingEnabled: next });
+      const dash = buildLevelDashboard(interaction.guildId, interaction.guild, `Sistem Leveling diubah menjadi ${next ? 'Aktif' : 'Nonaktif'}.`);
+      return interaction.update({ embeds: [dash.embed], components: dash.components });
     }
 
-    // 2. Toggle Voice XP On/Off
     if (customId === 'btn_level_voice_toggle') {
-      const currentConfig = getServerConfig(interaction.guildId);
-      const newStatus = !(currentConfig.levelingVoiceEnabled !== false);
-
-      updateServerConfig(interaction.guildId, { levelingVoiceEnabled: newStatus });
-      const dashboard = buildLevelDashboard(interaction.guildId, interaction.guild);
-
-      return interaction.update({
-        embeds: [dashboard.embed],
-        components: dashboard.components,
-      });
+      const next = !(cfg.levelingVoiceEnabled !== false);
+      updateServerConfig(interaction.guildId, { levelingVoiceEnabled: next });
+      const dash = buildLevelDashboard(interaction.guildId, interaction.guild, `Voice XP diubah menjadi ${next ? 'ON' : 'OFF'}.`);
+      return interaction.update({ embeds: [dash.embed], components: dash.components });
     }
 
-    // 2b. Toggle Event 2x XP Global On/Off
+    if (customId === 'btn_level_eco_xp_toggle') {
+      const next = !(cfg.levelingEcosystemXpEnabled !== false);
+      updateServerConfig(interaction.guildId, { levelingEcosystemXpEnabled: next });
+      const dash = buildLevelDashboard(
+        interaction.guildId,
+        interaction.guild,
+        `Ekosistem XP (Games/Fun/Quest/Drop/Ekonomi) diubah menjadi ${next ? 'ON' : 'OFF'}.`
+      );
+      return interaction.update({ embeds: [dash.embed], components: dash.components });
+    }
+
+    if (customId === 'btn_level_coin_bonus_toggle') {
+      const next = !(cfg.levelingCoinBonusEnabled !== false);
+      updateServerConfig(interaction.guildId, { levelingCoinBonusEnabled: next });
+      const dash = buildLevelDashboard(
+        interaction.guildId,
+        interaction.guild,
+        `Bonus Koin otomatis saat naik level diubah menjadi ${next ? 'ON' : 'OFF'}.`
+      );
+      return interaction.update({ embeds: [dash.embed], components: dash.components });
+    }
+
+    if (customId === 'btn_level_stack_toggle') {
+      const next = !(cfg.levelingStackRoles !== false);
+      updateServerConfig(interaction.guildId, { levelingStackRoles: next });
+      const dash = buildLevelDashboard(
+        interaction.guildId,
+        interaction.guild,
+        `Mode Hadiah Role diubah menjadi ${next ? 'Stack (Tumpuk)' : 'Replace (Ganti Role Lama)'}.`
+      );
+      return interaction.update({ embeds: [dash.embed], components: dash.components });
+    }
+
     if (customId === 'btn_level_double_xp') {
-      const currentConfig = getServerConfig(interaction.guildId);
-      const isCurrentlyDouble = (parseFloat(currentConfig.levelingGlobalMultiplier) || 1) >= 2;
-      updateServerConfig(interaction.guildId, {
-        levelingGlobalMultiplier: isCurrentlyDouble ? 1 : 2,
-      });
-      const dashboard = buildLevelDashboard(interaction.guildId, interaction.guild);
-      return interaction.update({
-        embeds: [dashboard.embed],
-        components: dashboard.components,
-      });
+      const isDouble = (parseFloat(cfg.levelingGlobalMultiplier) || 1) >= 2;
+      updateServerConfig(interaction.guildId, { levelingGlobalMultiplier: isDouble ? 1 : 2 });
+      const dash = buildLevelDashboard(
+        interaction.guildId,
+        interaction.guild,
+        isDouble ? 'Event 2x XP dimatikan (kembali ke 1x).' : 'Event 2x XP Global diaktifkan untuk seluruh ekosistem.'
+      );
+      return interaction.update({ embeds: [dash.embed], components: dash.components });
     }
 
-    // 3. Modal Kustomisasi Pesan & Embed Level Up
     if (customId === 'btn_level_msg_modal') {
-      const currentConfig = getServerConfig(interaction.guildId);
       const modal = new ModalBuilder()
         .setCustomId('level_msg_modal')
-        .setTitle('Kustomisasi Embed & Pesan Level');
+        .setTitle('Kustomisasi Pesan Level-Up');
 
-      const titleInput = new TextInputBuilder()
-        .setCustomId('level_title_input')
-        .setLabel('Judul Embed Level Up')
-        .setStyle(TextInputStyle.Short)
-        .setValue(currentConfig.levelingTitle || '🎉 LEVEL UP! {tier_emoji} Level {level}')
-        .setPlaceholder('Variabel: {user}, {level}, {tier_emoji}, {tier_name}, {guild}')
-        .setMaxLength(100)
-        .setRequired(false);
-
-      const msgInput = new TextInputBuilder()
-        .setCustomId('level_msg_input')
-        .setLabel('Pesan / Deskripsi Level Up')
-        .setStyle(TextInputStyle.Paragraph)
-        .setValue(
-          currentConfig.levelingMessage ||
-            'Selamat {user}! Kamu berhasil naik ke **Level {level}**! 🎉'
+      modal.addComponents(
+        new ActionRowBuilder().addComponents(
+          new TextInputBuilder()
+            .setCustomId('level_title_input')
+            .setLabel('Judul Embed Level-Up')
+            .setStyle(TextInputStyle.Short)
+            .setValue((cfg.levelingTitle || 'Naik Level • Level {level}').slice(0, 100))
+            .setPlaceholder('Variabel: {user}, {level}, {tier_name}, {guild}')
+            .setMaxLength(100)
+            .setRequired(false)
+        ),
+        new ActionRowBuilder().addComponents(
+          new TextInputBuilder()
+            .setCustomId('level_msg_input')
+            .setLabel('Pesan / Deskripsi Level-Up')
+            .setStyle(TextInputStyle.Paragraph)
+            .setValue((cfg.levelingMessage || 'Selamat {user}, Anda naik ke **Level {level}** ({tier_name}).').slice(0, 500))
+            .setPlaceholder('Variabel: {user}, {username}, {level}, {xp}, {tier_name}, {role}')
+            .setMaxLength(500)
+            .setRequired(true)
+        ),
+        new ActionRowBuilder().addComponents(
+          new TextInputBuilder()
+            .setCustomId('level_footer_input')
+            .setLabel('Footer Embed')
+            .setStyle(TextInputStyle.Short)
+            .setValue((cfg.levelingFooter || '{guild} • Sistem Leveling').slice(0, 100))
+            .setMaxLength(100)
+            .setRequired(false)
+        ),
+        new ActionRowBuilder().addComponents(
+          new TextInputBuilder()
+            .setCustomId('level_color_input')
+            .setLabel('Warna Hex (contoh: #2B2D31)')
+            .setStyle(TextInputStyle.Short)
+            .setValue(cfg.levelingColor || '#2B2D31')
+            .setMaxLength(7)
+            .setRequired(false)
         )
-        .setPlaceholder('Variabel: {user}, {username}, {level}, {xp}, {role}, {server}')
-        .setMaxLength(500)
-        .setRequired(true);
-
-      const footerInput = new TextInputBuilder()
-        .setCustomId('level_footer_input')
-        .setLabel('Footer Embed Level Up')
-        .setStyle(TextInputStyle.Short)
-        .setValue(currentConfig.levelingFooter || '{guild} • Tingkatkan terus aktivitasmu!')
-        .setPlaceholder('Contoh: {guild} • Leveling System')
-        .setMaxLength(100)
-        .setRequired(false);
-
-      const colorInput = new TextInputBuilder()
-        .setCustomId('level_color_input')
-        .setLabel('Warna Aksen Embed (Hex Code)')
-        .setStyle(TextInputStyle.Short)
-        .setValue(currentConfig.levelingColor || '#10B981')
-        .setPlaceholder('#10B981 (kosongkan untuk warna rank tier)')
-        .setMaxLength(7)
-        .setRequired(false);
-
-      modal.addComponents(
-        new ActionRowBuilder().addComponents(titleInput),
-        new ActionRowBuilder().addComponents(msgInput),
-        new ActionRowBuilder().addComponents(footerInput),
-        new ActionRowBuilder().addComponents(colorInput)
       );
       return interaction.showModal(modal);
     }
 
-    // 4. Modal Tambah Role Reward
+    // Perbaikan bug: langsung buka sub-view RoleSelectMenu in-place agar tidak perlu mengetik Role ID manual
     if (customId === 'btn_level_add_reward') {
-      const modal = new ModalBuilder()
-        .setCustomId('level_reward_modal')
-        .setTitle('Tambah Hadiah Role (Level Reward)');
-
-      const levelInput = new TextInputBuilder()
-        .setCustomId('level_reward_target')
-        .setLabel('Target Level (Angka)')
-        .setStyle(TextInputStyle.Short)
-        .setPlaceholder('Contoh: 5, 10, 20')
-        .setMaxLength(3)
-        .setRequired(true);
-
-      const roleInput = new TextInputBuilder()
-        .setCustomId('level_reward_role')
-        .setLabel('ID Role Discord Hadiah')
-        .setStyle(TextInputStyle.Short)
-        .setPlaceholder('Masukkan ID role (Contoh: 123456789012345678)')
-        .setMaxLength(22)
-        .setRequired(true);
-
-      modal.addComponents(
-        new ActionRowBuilder().addComponents(levelInput),
-        new ActionRowBuilder().addComponents(roleInput)
-      );
-      return interaction.showModal(modal);
+      const view = buildLevelRewardsSubView(interaction.guildId, interaction.guild);
+      return interaction.update({ embeds: [view.embed], components: view.components });
     }
 
-    // 4b. Modal Tambah Role Multiplier
     if (customId === 'btn_level_add_mult') {
       const modal = new ModalBuilder()
         .setCustomId('level_mult_modal')
-        .setTitle('Tambah Role Booster Multiplier');
-
-      const roleInput = new TextInputBuilder()
-        .setCustomId('level_mult_role')
-        .setLabel('ID Role Discord')
-        .setStyle(TextInputStyle.Short)
-        .setPlaceholder('Contoh: 123456789012345678')
-        .setMaxLength(22)
-        .setRequired(true);
-
-      const valInput = new TextInputBuilder()
-        .setCustomId('level_mult_val')
-        .setLabel('Nilai Multiplier (Contoh: 1.5 atau 2.0)')
-        .setStyle(TextInputStyle.Short)
-        .setPlaceholder('1.5')
-        .setMaxLength(4)
-        .setRequired(true);
+        .setTitle('Tambah Role Multiplier');
 
       modal.addComponents(
-        new ActionRowBuilder().addComponents(roleInput),
-        new ActionRowBuilder().addComponents(valInput)
+        new ActionRowBuilder().addComponents(
+          new TextInputBuilder()
+            .setCustomId('level_mult_role')
+            .setLabel('ID Role Discord')
+            .setStyle(TextInputStyle.Short)
+            .setMaxLength(22)
+            .setRequired(true)
+        ),
+        new ActionRowBuilder().addComponents(
+          new TextInputBuilder()
+            .setCustomId('level_mult_val')
+            .setLabel('Nilai Multiplier (contoh: 1.5 atau 2.0)')
+            .setStyle(TextInputStyle.Short)
+            .setPlaceholder('1.5')
+            .setMaxLength(4)
+            .setRequired(true)
+        )
       );
       return interaction.showModal(modal);
     }
 
-    // 4c. Kembali ke Dashboard Utama
-    if (customId === 'btn_level_back_dash') {
-      const dashboard = buildLevelDashboard(interaction.guildId, interaction.guild);
-      return interaction.update({
-        embeds: [dashboard.embed],
-        components: dashboard.components,
-      });
+    if (customId === 'btn_level_back_dash' || customId === 'btn_level_reset_cancel') {
+      const dash = buildLevelDashboard(interaction.guildId, interaction.guild);
+      return interaction.update({ embeds: [dash.embed], components: dash.components });
     }
 
-    // 5. Uji Coba Simulasi Level Up
     if (customId === 'btn_level_test') {
       await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-
-      const currentConfig = getServerConfig(interaction.guildId);
-      const testMember = interaction.member;
-
       try {
+        const bonusPreview = cfg.levelingCoinBonusEnabled !== false ? (cfg.levelingCoinBonusBase || 100) * 5 : 0;
         await sendLevelUpAnnouncement(
           { channel: interaction.channel },
-          testMember,
+          interaction.member,
           5,
           1250,
           null,
-          currentConfig
+          cfg,
+          bonusPreview
         );
-
         return interaction.editReply({
           embeds: [
             BotEmbed.success(
-              'Simulasi Uji Coba Berhasil Dikirim!',
-              `Pesan simulasi pengumuman level up telah berhasil dikirimkan sesuai mode **${currentConfig.levelingChannelMode || 'current'}**.`
+              'Uji Coba Terkirim',
+              `Simulasi pengumuman naik level dikirim menggunakan mode \`${cfg.levelingChannelMode || 'current'}\` (${cfg.levelingCardMode === 'text' ? 'Teks' : 'Embed'}).`
             ),
           ],
         });
       } catch (err) {
         return interaction.editReply({
-          embeds: [
-            BotEmbed.error(
-              'Gagal Mengirim Simulasi',
-              `Terjadi kendala saat mengirimkan pesan uji coba: ${err.message}`
-            ),
-          ],
+          embeds: [BotEmbed.error('Gagal Mengirim Uji Coba', err.message)],
         });
       }
     }
 
-    // 6. Konfirmasi Reset Seluruh Data Leveling Server
     if (customId === 'btn_level_reset_confirm') {
       await interaction.deferUpdate();
-
       resetGuild(interaction.guildId);
-
-      const dashboard = buildLevelDashboard(interaction.guildId, interaction.guild);
-
-      await interaction.editReply({
-        embeds: [dashboard.embed],
-        components: dashboard.components,
-      });
-
-      return interaction.followUp({
-        embeds: [
-          BotEmbed.success(
-            'Reset Berhasil Dilakukan',
-            'Seluruh data perolehan XP dan level member di server ini telah berhasil dihapus bersih.'
-          ),
-        ],
-        flags: MessageFlags.Ephemeral,
-      });
-    }
-
-    // 7. Batalkan Reset
-    if (customId === 'btn_level_reset_cancel') {
-      const dashboard = buildLevelDashboard(interaction.guildId, interaction.guild);
-      return interaction.update({
-        embeds: [dashboard.embed],
-        components: dashboard.components,
-      });
+      const dash = buildLevelDashboard(
+        interaction.guildId,
+        interaction.guild,
+        'Seluruh data XP dan level member di server berhasil direset.'
+      );
+      return interaction.editReply({ embeds: [dash.embed], components: dash.components });
     }
   },
 };
