@@ -2,11 +2,18 @@ const { sendWelcomeGreeting } = require('../../utils/greetingManager.js');
 const { LogManager } = require('../../utils/logManager.js');
 const analyticsService = require('../../utils/analyticsService.js');
 const { handleMemberJoin: handleAntiRaidJoin } = require('../../utils/security/antiRaidGuard.js');
+const { handleBotAdd } = require('../../utils/antinukeManager.js');
 
 module.exports = {
   name: 'guildMemberAdd',
   async execute(member) {
     if (!member?.guild) return;
+
+    // Anti-Nuke: Blokir penambahan bot ilegal sebelum lanjut ke alur lain
+    if (member.user?.bot) {
+      const blocked = await handleBotAdd(member).catch(() => false);
+      if (blocked) return;
+    }
 
     // Catat metrik bergabung ke analitik server
     analyticsService.recordMetric(member.guild.id, 'JOIN').catch(() => {});

@@ -5,16 +5,30 @@ const {
   ActionRowBuilder,
   ButtonBuilder,
   ButtonStyle,
+  UserSelectMenuBuilder,
+  RoleSelectMenuBuilder,
   ChannelType,
 } = require('discord.js');
 const { getServerConfig, updateServerConfig } = require('../config/database.js');
-const BotEmbed = require('./embedBuilder.js');
-const config = require('../config.json');
 
-// In-Memory Tracker: key -> array of timestamps
+// Sliding window tracker: `${guildId}:${userId}:${actionType}` -> number[]
 const actionTracker = new Map();
+// Anti-double-trigger neutralization lock: `${guildId}:${userId}` -> expiry timestamp
+const neutralizingLock = new Map();
 
-// Set Izin Berbahaya yang Wajib Dicopot Saat Karantina
+// Pembersihan berkala agar bebas memory leak
+setInterval(() => {
+  const now = Date.now();
+  for (const [key, list] of actionTracker.entries()) {
+    if (!list.length || now - list[list.length - 1] > 120_000) {
+      actionTracker.delete(key);
+    }
+  }
+  for (const [key, exp] of neutralizingLock.entries()) {
+    if (now > exp) neutralizingLock.delete(key);
+  }
+}, 5 * 60 * 1000).unref();
+
 const DANGEROUS_PERMISSIONS = [
   PermissionFlagsBits.Administrator,
   PermissionFlagsBits.ManageGuild,
@@ -28,438 +42,505 @@ const DANGEROUS_PERMISSIONS = [
   PermissionFlagsBits.ManageWebhooks,
 ];
 
-/**
- * Mencatat tindakan ke sliding window dan mengembalikan jumlah tindakan dalam jendela waktu
- */
+const CRITICAL_ESCALATION_PERMS = [
+  PermissionFlagsBits.Administrator,
+  PermissionFlagsBits.ManageGuild,
+  PermissionFlagsBits.ManageRoles,
+  PermissionFlagsBits.BanMembers,
+];
+
+const PUNISHMENT_META = {
+  quarantine: { label: 'Karantina (Copot Role + Timeout 24j)', short: 'Karantina', next: 'kick' },
+  kick: { label: 'Copot Role + Kick', short: 'Kick', next: 'ban' },
+  ban: { label: 'Copot Role + Ban Permanen', short: 'Ban', next: 'quarantine' },
+};
+
+function getPunishmentMeta(key) {
+  return PUNISHMENT_META[key] || PUNISHMENT_META.quarantine;
+}
+
 function recordAction(guildId, userId, actionType, windowSec = 15) {
   const key = `${guildId}:${userId}:${actionType}`;
   const now = Date.now();
-  const windowMs = windowSec * 1000;
+  const windowMs = Math.max(5, windowSec) * 1000;
 
-  if (!actionTracker.has(key)) {
-    actionTracker.set(key, []);
-  }
-
-  const timestamps = actionTracker.get(key);
-  const recent = timestamps.filter((t) => now - t < windowMs);
+  const recent = (actionTracker.get(key) || []).filter((t) => now - t < windowMs);
   recent.push(now);
   actionTracker.set(key, recent);
-
   return recent.length;
 }
 
-/**
- * Mengambil eksekutor terbaru dari Audit Log Discord dengan validasi waktu ketat
- */
-async function fetchRecentAuditExecutor(guild, auditType, maxAgeMs = 8000) {
+async function fetchRecentAuditExecutor(guild, auditType, maxAgeMs = 8000, targetId = null) {
   try {
-    const auditLogs = await guild.fetchAuditLogs({
-      limit: 1,
-      type: auditType,
+    const auditLogs = await guild.fetchAuditLogs({ limit: 4, type: auditType });
+    const now = Date.now();
+    const entry = auditLogs.entries.find((e) => {
+      if (!e || !e.executor) return false;
+      if (now - e.createdTimestamp > maxAgeMs) return false;
+      if (targetId && e.target?.id && e.target.id !== targetId) return false;
+      return true;
     });
-    const entry = auditLogs.entries.first();
-    if (!entry || !entry.executor) return null;
-
-    // Pastikan log adalah aksi terkini (bukan log lama yang tersisa)
-    const age = Date.now() - entry.createdTimestamp;
-    if (age > maxAgeMs) return null;
-
-    return entry.executor;
-  } catch (err) {
-    // Audit log mungkin dibatasi izin bot
+    return entry?.executor || null;
+  } catch (_) {
     return null;
   }
 }
 
 /**
- * Memeriksa apakah suatu user kebal dari proteksi Anti-Nuke (Whitelist / Owner / Bot)
+ * Cek kekebalan Anti-Nuke: Owner, Bot, User Whitelist, atau Role Whitelist
  */
-function isImmune(guild, userId, serverConfig) {
+async function isImmune(guild, userId, serverConfig) {
+  if (!userId) return true;
   if (guild.ownerId === userId) return true;
-  if (guild.client.user.id === userId) return true;
+  if (guild.client?.user?.id === userId) return true;
 
-  const whitelist = serverConfig.antiNukeWhitelist || [];
-  return whitelist.includes(userId);
+  const userWhitelist = Array.isArray(serverConfig.antiNukeWhitelist) ? serverConfig.antiNukeWhitelist : [];
+  if (userWhitelist.includes(userId)) return true;
+
+  const roleWhitelist = Array.isArray(serverConfig.antiNukeWhitelistRoles) ? serverConfig.antiNukeWhitelistRoles : [];
+  if (roleWhitelist.length > 0) {
+    const member =
+      guild.members.cache.get(userId) ||
+      (await guild.members.fetch(userId).catch(() => null));
+    if (member?.roles?.cache?.some((r) => roleWhitelist.includes(r.id))) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+function recordAntiNukeIncident(guildId, incident) {
+  const cfg = getServerConfig(guildId);
+  const stats = cfg.antiNukeStats || { blockedCount: 0, recent: [] };
+  const recent = Array.isArray(stats.recent) ? [...stats.recent] : [];
+  recent.unshift({
+    executorId: incident.executorId,
+    executorTag: incident.executorTag,
+    action: incident.action,
+    punishment: incident.punishment,
+    strippedCount: incident.strippedCount || 0,
+    panicTriggered: Boolean(incident.panicTriggered),
+    at: Date.now(),
+  });
+  updateServerConfig(guildId, {
+    antiNukeStats: {
+      blockedCount: (stats.blockedCount || 0) + 1,
+      recent: recent.slice(0, 15),
+    },
+  });
 }
 
 /**
- * Mesin Netralisasi Ancaman (Karantina Role, Hukuman, DM Owner, Audit Log)
+ * Mesin Netralisasi Ancaman Anti-Nuke (dengan anti-double-trigger lock 30 detik)
  */
 async function neutralizeAttacker(guild, executor, actionType, count, limit, serverConfig) {
-  console.warn(`[ANTI-NUKE TRIGGERED] Guild ${guild.name} | Executor ${executor.tag} (${executor.id}) | Action: ${actionType} (${count}/${limit})`);
+  const lockKey = `${guild.id}:${executor.id}`;
+  if (neutralizingLock.has(lockKey) && Date.now() < neutralizingLock.get(lockKey)) {
+    return;
+  }
+  neutralizingLock.set(lockKey, Date.now() + 30_000);
 
-  let member = null;
-  try {
-    member = await guild.members.fetch(executor.id).catch(() => null);
-  } catch (_) {}
+  console.warn(
+    `[ANTI-NUKE TRIGGERED] Guild ${guild.name} | Executor ${executor.tag} (${executor.id}) | Action: ${actionType} (${count}/${limit})`
+  );
+
+  const member =
+    guild.members.cache.get(executor.id) ||
+    (await guild.members.fetch(executor.id).catch(() => null));
 
   const strippedRoleNames = [];
+  const punishment = serverConfig.antiNukePunishment || 'quarantine';
 
-  // 1. Karantina Instan: Cabut seluruh role berbahaya dari akun pelaku
   if (member && member.manageable) {
-    const botHighest = guild.members.me.roles.highest.position;
-    const dangerousRolesToRemove = member.roles.cache.filter((role) => {
-      if (role.id === guild.id) return false; // Abaikan @everyone
-      if (role.position >= botHighest) return false; // Tidak bisa copot role di atas bot
+    const botHighest = guild.members.me?.roles?.highest?.position ?? 0;
+    const dangerousRoles = member.roles.cache.filter((role) => {
+      if (role.id === guild.id) return false;
+      if (role.position >= botHighest) return false;
       return DANGEROUS_PERMISSIONS.some((perm) => role.permissions.has(perm));
     });
 
-    if (dangerousRolesToRemove.size > 0) {
+    if (dangerousRoles.size > 0) {
       try {
-        await member.roles.remove(dangerousRolesToRemove, '[ANTI-NUKE] Karantina otomatis aksi destruktif terdeteksi');
-        dangerousRolesToRemove.forEach((r) => strippedRoleNames.push(r.name));
+        await member.roles.remove(dangerousRoles, '[ANTI-NUKE] Karantina otomatis aktivitas destruktif');
+        dangerousRoles.forEach((r) => strippedRoleNames.push(r.name));
       } catch (err) {
-        console.error('[ANTI-NUKE ROLE STRIP ERROR]', err);
+        console.error('[ANTI-NUKE ROLE STRIP ERROR]', err.message);
       }
     }
 
-    // 2. Terapkan Hukuman
-    const punishment = serverConfig.antiNukePunishment || 'quarantine';
     try {
       if (punishment === 'ban' && member.bannable) {
         await guild.members.ban(executor.id, {
           deleteMessageSeconds: 86400,
-          reason: `[ANTI-NUKE SHIELD] Terdeteksi nuking: ${actionType} (${count}/${limit})`,
+          reason: `[ANTI-NUKE] ${actionType} (${count}/${limit})`,
         });
       } else if (punishment === 'kick' && member.kickable) {
-        await member.kick(`[ANTI-NUKE SHIELD] Terdeteksi nuking: ${actionType} (${count}/${limit})`);
+        await member.kick(`[ANTI-NUKE] ${actionType} (${count}/${limit})`);
       } else if (member.moderatable) {
-        // Default quarantine: Timeout 24 Jam
-        await member.timeout(24 * 60 * 60 * 1000, `[ANTI-NUKE SHIELD] Karantina 24 jam: ${actionType} (${count}/${limit})`);
+        await member.timeout(24 * 60 * 60 * 1000, `[ANTI-NUKE] Karantina 24 jam: ${actionType} (${count}/${limit})`);
       }
-    } catch (punishErr) {
-      console.error('[ANTI-NUKE PUNISH ERROR]', punishErr);
+    } catch (err) {
+      console.error('[ANTI-NUKE PUNISH ERROR]', err.message);
     }
   }
 
-  // 3. Picu Emergency Panic Lockdown jika diaktifkan
   let panicTriggered = false;
   if (serverConfig.antiNukeAutoPanic !== false && !serverConfig.antiNukePanicActive) {
     try {
       await triggerEmergencyPanicLockdown(guild, executor, `Auto-Trigger Anti-Nuke: ${actionType}`);
       panicTriggered = true;
-    } catch (panicErr) {
-      console.error('[AUTO PANIC ERROR]', panicErr);
+    } catch (err) {
+      console.error('[AUTO PANIC ERROR]', err.message);
     }
   }
 
-  // 4. Kirim Pesan Darurat ke DM Server Owner
+  recordAntiNukeIncident(guild.id, {
+    executorId: executor.id,
+    executorTag: executor.tag || executor.username,
+    action: `${actionType} (${count}/${limit})`,
+    punishment,
+    strippedCount: strippedRoleNames.length,
+    panicTriggered,
+  });
+
   if (serverConfig.antiNukeDmOwner !== false) {
-    sendEmergencyOwnerAlert(guild, executor, actionType, count, limit, strippedRoleNames, panicTriggered);
+    sendEmergencyOwnerAlert(guild, executor, actionType, count, limit, strippedRoleNames, panicTriggered, punishment);
   }
 
-  // 5. Kirim Red Alert ke Saluran Log Keamanan
   sendSecurityChannelAlert(guild, executor, actionType, count, limit, strippedRoleNames, panicTriggered, serverConfig);
 }
 
-/**
- * Mengirimkan pesan darurat bersirene langsung ke DM Server Owner
- */
-async function sendEmergencyOwnerAlert(guild, executor, actionType, count, limit, strippedRoles, panicTriggered) {
+async function sendEmergencyOwnerAlert(guild, executor, actionType, count, limit, strippedRoles, panicTriggered, punishment) {
   try {
     const owner = await guild.fetchOwner().catch(() => null);
     if (!owner) return;
 
     const alertEmbed = new EmbedBuilder()
-      .setColor('#DC2626') // Dark Crimson
-      .setTitle('🚨 PERINGATAN DARURAT: SERANGAN ANTI-NUKE TERDETEKSI!')
+      .setColor('#DC2626')
+      .setAuthor({ name: `${guild.name} • Peringatan Anti-Nuke`, iconURL: guild.iconURL({ dynamic: true }) || undefined })
+      .setTitle('Ancaman Destruktif Terdeteksi & Dinetralisir')
       .setDescription(
-        `Halo **${owner.user.username}**, sistem **Anti-Nuke & Emergency Panic Shield** bot baru saja mendeteksi dan menggagalkan aktivitas mencurigakan berskala besar di server Anda **${guild.name}**!\n\n` +
-        `Akun pelaku telah dinetralisir dan izin berbahaya miliknya telah dicabut untuk mencegah kehancuran server.`
+        `Sistem Anti-Nuke mendeteksi aktivitas mencurigakan berskala tinggi di **${guild.name}** dan langsung menindak pelakunya.`
       )
       .addFields(
+        { name: 'Pelaku', value: `<@${executor.id}> (\`${executor.tag}\`)\nID: \`${executor.id}\``, inline: true },
+        { name: 'Aktivitas', value: `**${actionType}**\n\`${count}x / batas ${limit}x\``, inline: true },
+        { name: 'Tindakan', value: `\`${getPunishmentMeta(punishment).short}\`\n<t:${Math.floor(Date.now() / 1000)}:R>`, inline: true },
         {
-          name: '👤 Pelaku Terdeteksi',
-          value: `${executor} (\`${executor.tag}\`)\nID: \`${executor.id}\``,
-          inline: true,
-        },
-        {
-          name: '⚡ Jenis Aktivitas Destruktif',
-          value: `**${actionType}**\nFrekuensi: **${count}x** (Batas Ambang: ${limit}x)`,
-          inline: true,
-        },
-        {
-          name: '⏱️ Waktu Kejadian',
-          value: `<t:${Math.floor(Date.now() / 1000)}:T> (<t:${Math.floor(Date.now() / 1000)}:R>)`,
-          inline: true,
-        },
-        {
-          name: '🛡️ Role Berbahaya yang Dicabut',
-          value: strippedRoles.length > 0 ? strippedRoles.map((r) => `• \`${r}\``).join('\n') : '_Tidak ada role yang dapat dicabut oleh bot_',
+          name: 'Role Berbahaya Dicabut',
+          value: strippedRoles.length > 0 ? strippedRoles.map((r) => `\`${r}\``).join(', ') : '*Tidak ada role di bawah posisi bot yang dicabut*',
           inline: false,
         },
         {
-          name: '🚨 Status Emergency Panic Lockdown',
+          name: 'Status Panic Lockdown',
           value: panicTriggered
-            ? '🔴 **AKTIF (Server Dibekukan):** Akses kirim pesan & connect voice `@everyone` dikunci sementara.'
-            : '⚪ Mode panik tidak dipicu secara otomatis.',
-          inline: false,
-        },
-        {
-          name: '🛠️ Tindakan yang Disarankan untuk Anda',
-          value:
-            '1. Segera periksa apakah akun moderator tersebut mengalami peretasan (*token compromised*).\n' +
-            '2. Gunakan perintah `/setup-permissions` untuk memeriksa celah izin lainnya.\n' +
-            '3. Jika server sedang dalam mode panik, buka channel chat dan gunakan `/antinuke panic off` saat situasi sudah aman.',
+            ? '**Aktif** — Saluran publik dikunci sementara. Buka kembali melalui `/setup modul:security` saat situasi aman.'
+            : 'Tidak dipicu otomatis.',
           inline: false,
         }
       )
-      .setThumbnail('https://cdn-icons-png.flaticon.com/512/6711/6711656.png')
-      .setFooter({ text: `${guild.name} • Silhouette Defense Network` })
+      .setFooter({ text: 'Periksa akun staf terkait untuk memastikan tidak terjadi peretasan.' })
       .setTimestamp();
 
     await owner.send({ embeds: [alertEmbed] }).catch(() => {});
-  } catch (err) {
-    console.error('[OWNER DM ALERT ERROR]', err);
-  }
+  } catch (_) {}
 }
 
-/**
- * Mengirimkan Red Alert ke Saluran Log Audit Server
- */
 async function sendSecurityChannelAlert(guild, executor, actionType, count, limit, strippedRoles, panicTriggered, serverConfig) {
   try {
-    const logChanId = serverConfig.logModChannel || serverConfig.logChannel || serverConfig.logServerChannel;
+    const logChanId = serverConfig.logSecurityChannel || serverConfig.logModChannel || serverConfig.logChannel;
     if (!logChanId) return;
-
     const logChan = guild.channels.cache.get(logChanId);
     if (!logChan) return;
 
     const embed = new EmbedBuilder()
       .setColor('#EF4444')
-      .setTitle('🚨 [ANTI-NUKE ACTIVATED] Ancaman Keamanan Server Dinetralisir')
-      .setDescription(
-        `Sistem pertahanan otonom bot mendeteksi anomali aksi massal yang melampaui batas wajar. Tindakan pencegahan darurat telah dieksekusi secara instan.`
-      )
+      .setTitle('Anti-Nuke — Ancaman Dinetralisir')
+      .setDescription('Anomali aktivitas destruktif melampaui ambang batas dan langsung ditindak otomatis.')
       .addFields(
-        { name: 'Pelaku', value: `${executor} (\`${executor.tag}\`)`, inline: true },
-        { name: 'ID Pelaku', value: `\`${executor.id}\``, inline: true },
-        { name: 'Aktivitas', value: `**${actionType}** (${count}/${limit})`, inline: true },
+        { name: 'Pelaku', value: `<@${executor.id}> (\`${executor.tag}\`)`, inline: true },
+        { name: 'Aktivitas', value: `${actionType} (\`${count}/${limit}\`)`, inline: true },
+        { name: 'Hukuman', value: `\`${getPunishmentMeta(serverConfig.antiNukePunishment).short}\``, inline: true },
         {
-          name: 'Tindakan Karantina',
-          value: `Role dicabut: ${strippedRoles.length > 0 ? strippedRoles.join(', ') : 'None'}\nHukuman: \`${serverConfig.antiNukePunishment || 'quarantine'}\``,
-          inline: false,
+          name: 'Role Dicabut',
+          value: strippedRoles.length > 0 ? strippedRoles.map((r) => `\`${r}\``).join(', ') : '`Tidak ada`',
+          inline: true,
         },
         {
-          name: 'Status Panic Lockdown',
-          value: panicTriggered ? '🔴 Server Dikunci Darurat (Emergency Lockdown)' : '⚪ Normal',
-          inline: false,
+          name: 'Panic Lockdown',
+          value: panicTriggered ? '`Aktif`' : '`Normal`',
+          inline: true,
         }
       )
-      .setThumbnail(executor.displayAvatarURL({ dynamic: true }))
-      .setFooter({ text: `${guild.name} • Audit Log Anti-Nuke` })
       .setTimestamp();
 
-    let renderedAlert = null;
-    try {
-      const { messageRenderer } = require('./messages/messageRenderer.js');
-      renderedAlert = await messageRenderer.render(guild.id, 'AUTOMOD_ALERT', {
-        user: executor,
-        username: executor.tag || executor.username,
-        userId: executor.id,
-        reason: `${actionType} (${count}/${limit})`,
-        channel: logChan,
-        guild,
-      });
-    } catch (_) {}
-
-    if (renderedAlert && (renderedAlert.embeds?.length > 0 || renderedAlert.content)) {
-      await logChan.send(renderedAlert).catch(() => {});
-    } else {
-      await logChan.send({ content: '@everyone ⚠️ **PERINGATAN DARURAT KEAMANAN SERVER**', embeds: [embed] }).catch(() => {});
-    }
-  } catch (err) {
-    console.error('[SECURITY LOG ALERT ERROR]', err);
-  }
+    await logChan.send({ embeds: [embed] }).catch(() => {});
+  } catch (_) {}
 }
 
 /**
- * Mengaktifkan Emergency Panic Lockdown (Membekukan Server)
+ * Emergency Panic Lockdown berbasis Snapshot:
+ * Hanya mencatat & mengunci saluran yang sebelumnya TERBUKA, agar saluran read-only (#rules, #info)
+ * tidak ikut terbuka secara tidak sengaja saat Panic Mode dimatikan.
  */
 async function triggerEmergencyPanicLockdown(guild, initiator, reason) {
   const everyoneRole = guild.roles.everyone;
-  const lockedChannels = [];
+  const lockedSnapshot = [];
 
-  // 1. Kunci Pengiriman Pesan & Voice untuk @everyone di Seluruh Saluran Teks & Voice
-  const channels = guild.channels.cache.filter((c) => 
-    c.type === ChannelType.GuildText || 
-    c.type === ChannelType.GuildVoice ||
-    c.type === ChannelType.GuildAnnouncement
+  const channels = guild.channels.cache.filter(
+    (c) =>
+      c.type === ChannelType.GuildText ||
+      c.type === ChannelType.GuildVoice ||
+      c.type === ChannelType.GuildAnnouncement
   );
 
   for (const [, channel] of channels) {
     try {
+      const existing = channel.permissionOverwrites.cache.get(everyoneRole.id);
       if (channel.type === ChannelType.GuildVoice) {
-        await channel.permissionOverwrites.edit(everyoneRole, {
-          Connect: false,
-          Speak: false,
-        }, { reason: `[PANIC LOCKDOWN] ${reason}` });
+        if (existing?.deny.has(PermissionFlagsBits.Connect)) continue;
+        await channel.permissionOverwrites.edit(
+          everyoneRole,
+          { Connect: false, Speak: false },
+          { reason: `[PANIC LOCKDOWN] ${reason}` }
+        );
+        lockedSnapshot.push({ id: channel.id, kind: 'voice' });
       } else {
-        await channel.permissionOverwrites.edit(everyoneRole, {
-          SendMessages: false,
-          SendMessagesInThreads: false,
-          CreatePublicThreads: false,
-          CreatePrivateThreads: false,
-          AddReactions: false,
-        }, { reason: `[PANIC LOCKDOWN] ${reason}` });
+        if (existing?.deny.has(PermissionFlagsBits.SendMessages)) continue;
+        await channel.permissionOverwrites.edit(
+          everyoneRole,
+          {
+            SendMessages: false,
+            SendMessagesInThreads: false,
+            CreatePublicThreads: false,
+            CreatePrivateThreads: false,
+            AddReactions: false,
+          },
+          { reason: `[PANIC LOCKDOWN] ${reason}` }
+        );
+        lockedSnapshot.push({ id: channel.id, kind: 'text' });
       }
-      lockedChannels.push(channel.id);
     } catch (_) {}
   }
 
-  // 2. Simpan Status ke Database
   updateServerConfig(guild.id, {
     antiNukePanicActive: true,
+    antiNukePanicSnapshot: lockedSnapshot,
   });
 
-  return { lockedCount: lockedChannels.length };
+  return { lockedCount: lockedSnapshot.length };
 }
 
 /**
- * Menonaktifkan Emergency Panic Lockdown (Memulihkan Izin Server)
+ * Menonaktifkan Emergency Panic Lockdown hanya pada saluran yang tercatat di Snapshot
  */
 async function disableEmergencyPanicLockdown(guild, executor) {
   const everyoneRole = guild.roles.everyone;
+  const cfg = getServerConfig(guild.id);
+  const snapshot = Array.isArray(cfg.antiNukePanicSnapshot) ? cfg.antiNukePanicSnapshot : [];
   let restoredCount = 0;
 
-  const channels = guild.channels.cache.filter((c) => 
-    c.type === ChannelType.GuildText || 
-    c.type === ChannelType.GuildVoice ||
-    c.type === ChannelType.GuildAnnouncement
-  );
-
-  for (const [, channel] of channels) {
-    try {
-      if (channel.type === ChannelType.GuildVoice) {
-        await channel.permissionOverwrites.edit(everyoneRole, {
-          Connect: null,
-          Speak: null,
-        }, { reason: `[PANIC UNLOCK] Dinormalkan oleh ${executor?.tag || 'Admin'}` });
-      } else {
-        await channel.permissionOverwrites.edit(everyoneRole, {
-          SendMessages: null,
-          SendMessagesInThreads: null,
-          CreatePublicThreads: null,
-          CreatePrivateThreads: null,
-          AddReactions: null,
-        }, { reason: `[PANIC UNLOCK] Dinormalkan oleh ${executor?.tag || 'Admin'}` });
-      }
-      restoredCount++;
-    } catch (_) {}
+  if (snapshot.length > 0) {
+    for (const item of snapshot) {
+      const channel = guild.channels.cache.get(item.id);
+      if (!channel) continue;
+      try {
+        if (item.kind === 'voice') {
+          await channel.permissionOverwrites.edit(
+            everyoneRole,
+            { Connect: null, Speak: null },
+            { reason: `[PANIC UNLOCK] Dipulihkan oleh ${executor?.tag || 'Admin'}` }
+          );
+        } else {
+          await channel.permissionOverwrites.edit(
+            everyoneRole,
+            {
+              SendMessages: null,
+              SendMessagesInThreads: null,
+              CreatePublicThreads: null,
+              CreatePrivateThreads: null,
+              AddReactions: null,
+            },
+            { reason: `[PANIC UNLOCK] Dipulihkan oleh ${executor?.tag || 'Admin'}` }
+          );
+        }
+        restoredCount++;
+      } catch (_) {}
+    }
+  } else {
+    // Fallback jika Panic diaktifkan dari versi lama tanpa snapshot
+    const channels = guild.channels.cache.filter(
+      (c) =>
+        c.type === ChannelType.GuildText ||
+        c.type === ChannelType.GuildVoice ||
+        c.type === ChannelType.GuildAnnouncement
+    );
+    for (const [, channel] of channels) {
+      try {
+        if (channel.type === ChannelType.GuildVoice) {
+          await channel.permissionOverwrites.edit(everyoneRole, { Connect: null, Speak: null });
+        } else {
+          await channel.permissionOverwrites.edit(everyoneRole, {
+            SendMessages: null,
+            SendMessagesInThreads: null,
+            CreatePublicThreads: null,
+            CreatePrivateThreads: null,
+            AddReactions: null,
+          });
+        }
+        restoredCount++;
+      } catch (_) {}
+    }
   }
 
   updateServerConfig(guild.id, {
     antiNukePanicActive: false,
+    antiNukePanicSnapshot: [],
   });
 
   return { restoredCount };
 }
 
 /**
- * Membangun Dashboard Kontrol Cyber Defense Anti-Nuke
+ * Dashboard Anti-Nuke 2.0 Minimalis (4 Row agar muat dengan navigasi /setup)
  */
-function buildAntiNukeDashboard(guildId, guild) {
-  const serverConfig = getServerConfig(guildId);
-  const limits = serverConfig.antiNukeLimits;
-  const isEnabled = serverConfig.antiNukeEnabled !== false;
-  const isPanicActive = Boolean(serverConfig.antiNukePanicActive);
-  const whitelist = serverConfig.antiNukeWhitelist || [];
+function buildAntiNukeDashboard(guildId, guild, notice = null) {
+  const cfg = getServerConfig(guildId);
+  const limits = cfg.antiNukeLimits || {};
+  const isEnabled = cfg.antiNukeEnabled !== false;
+  const isPanicActive = Boolean(cfg.antiNukePanicActive);
+  const punishmentMeta = getPunishmentMeta(cfg.antiNukePunishment);
+  const userWL = Array.isArray(cfg.antiNukeWhitelist) ? cfg.antiNukeWhitelist : [];
+  const roleWL = Array.isArray(cfg.antiNukeWhitelistRoles) ? cfg.antiNukeWhitelistRoles : [];
+  const stats = cfg.antiNukeStats || { blockedCount: 0, recent: [] };
+
+  const lastIncident = stats.recent?.[0];
+  const lastIncidentText = lastIncident
+    ? `**${lastIncident.executorTag}** — ${lastIncident.action} (<t:${Math.floor(lastIncident.at / 1000)}:R>)`
+    : '`Belum ada insiden`';
 
   const embed = new EmbedBuilder()
-    .setColor(isPanicActive ? '#DC2626' : (isEnabled ? '#10B981' : '#6B7280'))
-    .setTitle('🚨 Pusat Pertahanan Anti-Nuke & Emergency Panic Shield')
+    .setColor(isPanicActive ? '#DC2626' : isEnabled ? '#2B2D31' : '#64748B')
+    .setAuthor({
+      name: `${guild.name} • Anti-Nuke Shield`,
+      iconURL: guild.iconURL({ dynamic: true }) || undefined,
+    })
+    .setTitle(isPanicActive ? 'Anti-Nuke Shield — PANIC LOCKDOWN AKTIF' : 'Anti-Nuke & Emergency Panic Shield')
     .setDescription(
-      `Sistem pertahanan real-time untuk memproteksi server **${guild.name}** dari serangan *Rogue Admin*, akun moderator yang diretas (*compromised token*), dan serangan *Nuking Bot*.\n\n` +
-      `Sistem ini memantau frekuensi penghapusan saluran, peran, ban massal, dan secara otomatis mencopot hak akses pelaku dalam hitungan detik.`
+      (notice ? `> ${notice}\n\n` : '') +
+      'Proteksi real-time terhadap serangan *rogue admin*, akun staf yang diretas, bot ilegal, spam webhook, dan eskalasi izin berbahaya.'
     )
     .addFields(
       {
-        name: '🛡️ Status Pertahanan',
-        value: isEnabled ? '🟢 **AKTIF (Siaga Penuh)**' : '🔴 **NONAKTIF**',
+        name: 'Status & Respon',
+        value:
+          `**Proteksi:** \`${isEnabled ? 'Aktif' : 'Nonaktif'}\`\n` +
+          `**Panic Mode:** \`${isPanicActive ? `AKTIF (${cfg.antiNukePanicSnapshot?.length || 0} saluran)` : 'Normal'}\`\n` +
+          `**Sanksi:** \`${punishmentMeta.short}\` (otomatis copot role berbahaya)`,
         inline: true,
       },
       {
-        name: '🚨 Status Emergency Panic Mode',
-        value: isPanicActive ? '🔴 **SEDANG BERLANGSUNG (SERVER BEKU)**' : '🟢 **NORMAL (Tidak Terkunci)**',
+        name: 'Modul Perlindungan',
+        value:
+          `**Blokir Bot Ilegal:** \`${cfg.antiNukeBlockBots !== false ? 'ON' : 'OFF'}\`\n` +
+          `**Anti-Webhook:** \`${cfg.antiNukeAntiWebhook !== false ? 'ON' : 'OFF'}\`\n` +
+          `**Anti-Eskalasi Role:** \`${cfg.antiNukeAntiRoleEscalate !== false ? 'ON' : 'OFF'}\`\n` +
+          `**Auto-Panic:** \`${cfg.antiNukeAutoPanic !== false ? 'ON' : 'OFF'}\`  •  **DM Owner:** \`${cfg.antiNukeDmOwner !== false ? 'ON' : 'OFF'}\``,
         inline: true,
       },
       {
-        name: '⚡ Tindakan Hukuman Pelaku',
-        value: `\`${(serverConfig.antiNukePunishment || 'quarantine').toUpperCase()}\`\n_(Copot Role Berbahaya + Karantina)_`,
+        name: `Ambang Batas (Jendela ${limits.windowSec || 15} detik)`,
+        value:
+          `Hapus Saluran: \`${limits.channelDelete || 3}x\`  •  Hapus Role: \`${limits.roleDelete || 3}x\`  •  Mass Ban: \`${limits.banAdd || 3}x\`\n` +
+          `Mass Kick: \`${limits.kickMember || 3}x\`  •  Buat Saluran/Role: \`${limits.channelCreate || 4}x\`  •  Webhook: \`${limits.webhookCreate || 2}x\``,
+        inline: false,
+      },
+      {
+        name: 'Whitelist Kebal (Selain Owner & Bot)',
+        value:
+          `**Akun:** ${userWL.length > 0 ? userWL.map((id) => `<@${id}>`).join(', ') : '`Tidak ada`'}\n` +
+          `**Role:** ${roleWL.length > 0 ? roleWL.map((id) => `<@&${id}>`).join(', ') : '`Tidak ada`'}`,
         inline: true,
       },
       {
-        name: '📊 Batas Ambang Keamanan (Rate-Limit Thresholds)',
+        name: 'Telemetri',
         value:
-          `• **Hapus Saluran (Channel Delete):** Maksimal \`${limits.channelDelete}x\` per \`${limits.windowSec}s\`\n` +
-          `• **Hapus Peran (Role Delete):** Maksimal \`${limits.roleDelete}x\` per \`${limits.windowSec}s\`\n` +
-          `• **Ban Massal (Mass Ban):** Maksimal \`${limits.banAdd}x\` per \`${limits.windowSec}s\`\n` +
-          `• **Kick Massal (Mass Kick):** Maksimal \`${limits.kickMember}x\` per \`${limits.windowSec}s\`\n` +
-          `• **Buat Saluran/Peran Berlebih:** Maksimal \`${limits.channelCreate}x\` per \`${limits.windowSec}s\``,
-        inline: false,
-      },
-      {
-        name: '👑 Kebijakan Whitelist Kebal',
-        value:
-          `• **Server Owner:** Kebal Mutlak (${guild.ownerId ? `<@${guild.ownerId}>` : 'Owner'})\n` +
-          `• **Silhouette Bot:** Kebal Mutlak\n` +
-          `• **Daftar Akun Tepercaya:** ${whitelist.length > 0 ? whitelist.map((id) => `<@${id}>`).join(', ') : '_Belum ada akun tambahan_'}`,
-        inline: false,
-      },
-      {
-        name: '🚨 Tindakan Otomatis Saat Terpicu',
-        value:
-          `• **Copot Role Berbahaya:** 🟢 Aktif (Admin, ManageGuild, ManageRoles, Ban, Kick, dll)\n` +
-          `• **Auto-Panic Lockdown:** ${serverConfig.antiNukeAutoPanic !== false ? '🟢 Aktif (Bekukan Server)' : '🔴 Nonaktif'}\n` +
-          `• **Pemberitahuan Darurat DM Owner:** ${serverConfig.antiNukeDmOwner !== false ? '🟢 Aktif' : '🔴 Nonaktif'}`,
-        inline: false,
+          `**Total Diblokir:** \`${stats.blockedCount || 0} insiden\`\n` +
+          `**Terakhir:** ${lastIncidentText}`,
+        inline: true,
       }
     )
-    .setThumbnail(isPanicActive ? 'https://cdn-icons-png.flaticon.com/512/595/595067.png' : 'https://cdn-icons-png.flaticon.com/512/6711/6711656.png')
-    .setFooter({
-      text: `${guild.name} • Silhouette Defense Network Security System`,
-      iconURL: guild.iconURL({ dynamic: true }) || undefined,
-    })
-    .setTimestamp();
+    .setFooter({ text: 'Pastikan role Silhouette Bot berada di posisi tertinggi agar dapat mencopot role berbahaya.' });
 
-  // Komponen Tombol Kontrol
-  const row1 = new ActionRowBuilder();
-
-  if (isPanicActive) {
-    row1.addComponents(
-      new ButtonBuilder()
-        .setCustomId('antinuke_panic_disable')
-        .setLabel('🟢 Matikan Mode Panik (Buka Server)')
-        .setStyle(ButtonStyle.Success)
-    );
-  } else {
-    row1.addComponents(
-      new ButtonBuilder()
-        .setCustomId('antinuke_panic_trigger')
-        .setLabel('🚨 TOMBOL PANIK DARURAT (Kunci Server)')
-        .setStyle(ButtonStyle.Danger)
-    );
-  }
-
-  row1.addComponents(
-    new ButtonBuilder()
-      .setCustomId('antinuke_config_threshold')
-      .setLabel('Atur Batas Ambang')
-      .setStyle(ButtonStyle.Primary)
-      .setEmoji('⚙️'),
-    new ButtonBuilder()
-      .setCustomId('antinuke_toggle_status')
-      .setLabel(isEnabled ? 'Nonaktifkan Proteksi' : 'Aktifkan Proteksi')
-      .setStyle(isEnabled ? ButtonStyle.Danger : ButtonStyle.Success)
-      .setEmoji(isEnabled ? '⏹️' : '▶️'),
-    new ButtonBuilder()
-      .setCustomId('antinuke_refresh')
-      .setLabel('Segarkan')
-      .setStyle(ButtonStyle.Secondary)
-      .setEmoji('🔄')
+  const rowUserWL = new ActionRowBuilder().addComponents(
+    new UserSelectMenuBuilder()
+      .setCustomId('antinuke_select_whitelist_users')
+      .setPlaceholder('Pilih akun tepercaya (Whitelist Anti-Nuke, 0–10)...')
+      .setMinValues(0)
+      .setMaxValues(10)
   );
 
-  return { embed, components: [row1] };
+  const rowRoleWL = new ActionRowBuilder().addComponents(
+    new RoleSelectMenuBuilder()
+      .setCustomId('antinuke_select_whitelist_roles')
+      .setPlaceholder('Pilih role tepercaya (Whitelist Anti-Nuke, 0–5)...')
+      .setMinValues(0)
+      .setMaxValues(5)
+  );
+
+  const rowControls1 = new ActionRowBuilder().addComponents(
+    new ButtonBuilder()
+      .setCustomId('antinuke_toggle_status')
+      .setLabel(isEnabled ? 'Matikan' : 'Aktifkan')
+      .setStyle(isEnabled ? ButtonStyle.Danger : ButtonStyle.Success),
+    new ButtonBuilder()
+      .setCustomId('antinuke_cycle_punishment')
+      .setLabel(`Sanksi: ${punishmentMeta.short}`)
+      .setStyle(ButtonStyle.Primary),
+    new ButtonBuilder()
+      .setCustomId('antinuke_toggle_autopanic')
+      .setLabel(`Auto-Panic: ${cfg.antiNukeAutoPanic !== false ? 'ON' : 'OFF'}`)
+      .setStyle(cfg.antiNukeAutoPanic !== false ? ButtonStyle.Primary : ButtonStyle.Secondary),
+    new ButtonBuilder()
+      .setCustomId('antinuke_toggle_bots')
+      .setLabel(`Anti-Bot: ${cfg.antiNukeBlockBots !== false ? 'ON' : 'OFF'}`)
+      .setStyle(cfg.antiNukeBlockBots !== false ? ButtonStyle.Primary : ButtonStyle.Secondary),
+    new ButtonBuilder()
+      .setCustomId('antinuke_toggle_webhook')
+      .setLabel(`Webhook: ${cfg.antiNukeAntiWebhook !== false ? 'ON' : 'OFF'}`)
+      .setStyle(cfg.antiNukeAntiWebhook !== false ? ButtonStyle.Primary : ButtonStyle.Secondary)
+  );
+
+  const rowControls2 = new ActionRowBuilder().addComponents(
+    isPanicActive
+      ? new ButtonBuilder()
+          .setCustomId('antinuke_panic_disable')
+          .setLabel('Matikan Panic Mode')
+          .setStyle(ButtonStyle.Success)
+      : new ButtonBuilder()
+          .setCustomId('antinuke_panic_trigger')
+          .setLabel('Panic Lockdown')
+          .setStyle(ButtonStyle.Danger),
+    new ButtonBuilder()
+      .setCustomId('antinuke_config_threshold')
+      .setLabel('Atur Ambang Batas')
+      .setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder()
+      .setCustomId('antinuke_toggle_dm')
+      .setLabel(`DM Owner: ${cfg.antiNukeDmOwner !== false ? 'ON' : 'OFF'}`)
+      .setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder()
+      .setCustomId('antinuke_history')
+      .setLabel('Riwayat')
+      .setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder()
+      .setCustomId('sec_btn_back_to_sec')
+      .setLabel('Kembali')
+      .setStyle(ButtonStyle.Secondary)
+  );
+
+  return { embed, components: [rowUserWL, rowRoleWL, rowControls1, rowControls2] };
 }
 
 // === HANDLER EVENT DISCORD REAL-TIME ===
@@ -467,123 +548,177 @@ function buildAntiNukeDashboard(guildId, guild) {
 async function handleChannelDelete(channel) {
   const guild = channel.guild;
   if (!guild) return;
+  const cfg = getServerConfig(guild.id);
+  if (cfg.antiNukeEnabled === false) return;
 
-  const serverConfig = getServerConfig(guild.id);
-  if (serverConfig.antiNukeEnabled === false) return;
+  const executor = await fetchRecentAuditExecutor(guild, AuditLogEvent.ChannelDelete, 8000, channel.id);
+  if (!executor || (await isImmune(guild, executor.id, cfg))) return;
 
-  const executor = await fetchRecentAuditExecutor(guild, AuditLogEvent.ChannelDelete);
-  if (!executor || isImmune(guild, executor.id, serverConfig)) return;
-
-  const limits = serverConfig.antiNukeLimits || {};
-  const limit = limits.channelDelete || 3;
-  const windowSec = limits.windowSec || 15;
-
-  const count = recordAction(guild.id, executor.id, 'Hapus Saluran (Channel Delete)', windowSec);
+  const limit = cfg.antiNukeLimits?.channelDelete || 3;
+  const count = recordAction(guild.id, executor.id, 'channel_delete', cfg.antiNukeLimits?.windowSec || 15);
   if (count >= limit) {
-    await neutralizeAttacker(guild, executor, 'Hapus Saluran Massal (Mass Channel Delete)', count, limit, serverConfig);
+    await neutralizeAttacker(guild, executor, 'Hapus Saluran Massal', count, limit, cfg);
   }
 }
 
 async function handleChannelCreate(channel) {
   const guild = channel.guild;
   if (!guild) return;
+  const cfg = getServerConfig(guild.id);
+  if (cfg.antiNukeEnabled === false) return;
 
-  const serverConfig = getServerConfig(guild.id);
-  if (serverConfig.antiNukeEnabled === false) return;
+  const executor = await fetchRecentAuditExecutor(guild, AuditLogEvent.ChannelCreate, 8000, channel.id);
+  if (!executor || (await isImmune(guild, executor.id, cfg))) return;
 
-  const executor = await fetchRecentAuditExecutor(guild, AuditLogEvent.ChannelCreate);
-  if (!executor || isImmune(guild, executor.id, serverConfig)) return;
-
-  const limits = serverConfig.antiNukeLimits || {};
-  const limit = limits.channelCreate || 4;
-  const windowSec = limits.windowSec || 15;
-
-  const count = recordAction(guild.id, executor.id, 'Buat Saluran (Channel Create)', windowSec);
+  const limit = cfg.antiNukeLimits?.channelCreate || 4;
+  const count = recordAction(guild.id, executor.id, 'channel_create', cfg.antiNukeLimits?.windowSec || 15);
   if (count >= limit) {
-    await neutralizeAttacker(guild, executor, 'Spam Pembuatan Saluran (Spam Channel Create)', count, limit, serverConfig);
+    await neutralizeAttacker(guild, executor, 'Spam Buat Saluran', count, limit, cfg);
   }
 }
 
 async function handleRoleDelete(role) {
   const guild = role.guild;
   if (!guild) return;
+  const cfg = getServerConfig(guild.id);
+  if (cfg.antiNukeEnabled === false) return;
 
-  const serverConfig = getServerConfig(guild.id);
-  if (serverConfig.antiNukeEnabled === false) return;
+  const executor = await fetchRecentAuditExecutor(guild, AuditLogEvent.RoleDelete, 8000, role.id);
+  if (!executor || (await isImmune(guild, executor.id, cfg))) return;
 
-  const executor = await fetchRecentAuditExecutor(guild, AuditLogEvent.RoleDelete);
-  if (!executor || isImmune(guild, executor.id, serverConfig)) return;
-
-  const limits = serverConfig.antiNukeLimits || {};
-  const limit = limits.roleDelete || 3;
-  const windowSec = limits.windowSec || 15;
-
-  const count = recordAction(guild.id, executor.id, 'Hapus Peran (Role Delete)', windowSec);
+  const limit = cfg.antiNukeLimits?.roleDelete || 3;
+  const count = recordAction(guild.id, executor.id, 'role_delete', cfg.antiNukeLimits?.windowSec || 15);
   if (count >= limit) {
-    await neutralizeAttacker(guild, executor, 'Hapus Role Massal (Mass Role Delete)', count, limit, serverConfig);
+    await neutralizeAttacker(guild, executor, 'Hapus Role Massal', count, limit, cfg);
   }
 }
 
 async function handleRoleCreate(role) {
   const guild = role.guild;
   if (!guild) return;
+  const cfg = getServerConfig(guild.id);
+  if (cfg.antiNukeEnabled === false) return;
 
-  const serverConfig = getServerConfig(guild.id);
-  if (serverConfig.antiNukeEnabled === false) return;
+  const executor = await fetchRecentAuditExecutor(guild, AuditLogEvent.RoleCreate, 8000, role.id);
+  if (!executor || (await isImmune(guild, executor.id, cfg))) return;
 
-  const executor = await fetchRecentAuditExecutor(guild, AuditLogEvent.RoleCreate);
-  if (!executor || isImmune(guild, executor.id, serverConfig)) return;
-
-  const limits = serverConfig.antiNukeLimits || {};
-  const limit = limits.roleCreate || 4;
-  const windowSec = limits.windowSec || 15;
-
-  const count = recordAction(guild.id, executor.id, 'Buat Peran (Role Create)', windowSec);
+  const limit = cfg.antiNukeLimits?.roleCreate || 4;
+  const count = recordAction(guild.id, executor.id, 'role_create', cfg.antiNukeLimits?.windowSec || 15);
   if (count >= limit) {
-    await neutralizeAttacker(guild, executor, 'Spam Pembuatan Role (Spam Role Create)', count, limit, serverConfig);
+    await neutralizeAttacker(guild, executor, 'Spam Buat Role', count, limit, cfg);
   }
+}
+
+async function handleRoleUpdate(oldRole, newRole) {
+  const guild = newRole?.guild;
+  if (!guild) return;
+  const cfg = getServerConfig(guild.id);
+  if (cfg.antiNukeEnabled === false || cfg.antiNukeAntiRoleEscalate === false) return;
+
+  const newlyGranted = CRITICAL_ESCALATION_PERMS.filter(
+    (perm) => !oldRole.permissions.has(perm) && newRole.permissions.has(perm)
+  );
+  if (newlyGranted.length === 0) return;
+
+  const executor = await fetchRecentAuditExecutor(guild, AuditLogEvent.RoleUpdate, 8000, newRole.id);
+  if (!executor || (await isImmune(guild, executor.id, cfg))) return;
+
+  // Kembalikan izin role ke semula jika posisi bot memungkinkan
+  if (newRole.editable) {
+    await newRole.setPermissions(oldRole.permissions, '[ANTI-NUKE] Membatalkan eskalasi izin berbahaya').catch(() => {});
+  }
+
+  await neutralizeAttacker(guild, executor, `Eskalasi Izin Role (${newRole.name})`, 1, 1, cfg);
 }
 
 async function handleBanAdd(guild, ban) {
   if (!guild) return;
+  const cfg = getServerConfig(guild.id);
+  if (cfg.antiNukeEnabled === false) return;
 
-  const serverConfig = getServerConfig(guild.id);
-  if (serverConfig.antiNukeEnabled === false) return;
+  const executor = await fetchRecentAuditExecutor(guild, AuditLogEvent.MemberBanAdd, 8000, ban?.user?.id || null);
+  if (!executor || (await isImmune(guild, executor.id, cfg))) return;
 
-  const executor = await fetchRecentAuditExecutor(guild, AuditLogEvent.MemberBanAdd);
-  if (!executor || isImmune(guild, executor.id, serverConfig)) return;
-
-  const limits = serverConfig.antiNukeLimits || {};
-  const limit = limits.banAdd || 3;
-  const windowSec = limits.windowSec || 20;
-
-  const count = recordAction(guild.id, executor.id, 'Ban Anggota (Ban Member)', windowSec);
+  const limit = cfg.antiNukeLimits?.banAdd || 3;
+  const count = recordAction(guild.id, executor.id, 'ban_add', cfg.antiNukeLimits?.windowSec || 15);
   if (count >= limit) {
-    await neutralizeAttacker(guild, executor, 'Ban Massal Member (Mass Ban Attack)', count, limit, serverConfig);
+    await neutralizeAttacker(guild, executor, 'Ban Massal Member', count, limit, cfg);
   }
 }
 
 async function handleMemberKick(member) {
   const guild = member.guild;
   if (!guild) return;
+  const cfg = getServerConfig(guild.id);
+  if (cfg.antiNukeEnabled === false) return;
 
-  const serverConfig = getServerConfig(guild.id);
-  if (serverConfig.antiNukeEnabled === false) return;
+  const executor = await fetchRecentAuditExecutor(guild, AuditLogEvent.MemberKick, 8000, member.id);
+  if (!executor || (await isImmune(guild, executor.id, cfg))) return;
 
-  const executor = await fetchRecentAuditExecutor(guild, AuditLogEvent.MemberKick);
-  if (!executor || isImmune(guild, executor.id, serverConfig)) return;
-
-  const limits = serverConfig.antiNukeLimits || {};
-  const limit = limits.kickMember || 3;
-  const windowSec = limits.windowSec || 20;
-
-  const count = recordAction(guild.id, executor.id, 'Kick Anggota (Kick Member)', windowSec);
+  const limit = cfg.antiNukeLimits?.kickMember || 3;
+  const count = recordAction(guild.id, executor.id, 'member_kick', cfg.antiNukeLimits?.windowSec || 15);
   if (count >= limit) {
-    await neutralizeAttacker(guild, executor, 'Kick Massal Member (Mass Kick Attack)', count, limit, serverConfig);
+    await neutralizeAttacker(guild, executor, 'Kick Massal Member', count, limit, cfg);
+  }
+}
+
+/**
+ * Blokir penambahan bot tidak sah oleh user non-whitelist
+ */
+async function handleBotAdd(member) {
+  if (!member?.user?.bot || !member.guild) return false;
+  const guild = member.guild;
+  const cfg = getServerConfig(guild.id);
+  if (cfg.antiNukeEnabled === false || cfg.antiNukeBlockBots === false) return false;
+
+  const executor = await fetchRecentAuditExecutor(guild, AuditLogEvent.BotAdd, 10_000, member.id);
+  if (!executor || (await isImmune(guild, executor.id, cfg))) return false;
+
+  // Keluarkan bot tidak sah terlebih dahulu
+  if (member.kickable) {
+    await member.kick(`[ANTI-NUKE] Bot tidak sah ditambahkan oleh ${executor.tag}`).catch(() => {});
+  }
+
+  await neutralizeAttacker(guild, executor, `Menambahkan Bot Ilegal (${member.user.tag})`, 1, 1, cfg);
+  return true;
+}
+
+/**
+ * Deteksi pembuatan webhook massal / tidak sah + hapus webhook pelaku
+ */
+async function handleWebhookUpdate(channel) {
+  const guild = channel?.guild;
+  if (!guild) return;
+  const cfg = getServerConfig(guild.id);
+  if (cfg.antiNukeEnabled === false || cfg.antiNukeAntiWebhook === false) return;
+
+  const executor = await fetchRecentAuditExecutor(guild, AuditLogEvent.WebhookCreate, 8000);
+  if (!executor || (await isImmune(guild, executor.id, cfg))) return;
+
+  const limit = cfg.antiNukeLimits?.webhookCreate || 2;
+  const count = recordAction(guild.id, executor.id, 'webhook_create', cfg.antiNukeLimits?.windowSec || 15);
+
+  if (count >= limit) {
+    // Hapus seluruh webhook yang dibuat oleh pelaku di saluran tersebut
+    try {
+      const hooks = await channel.fetchWebhooks().catch(() => null);
+      if (hooks) {
+        for (const [, hook] of hooks) {
+          if (hook.owner?.id === executor.id) {
+            await hook.delete('[ANTI-NUKE] Menghapus webhook mencurigakan').catch(() => {});
+          }
+        }
+      }
+    } catch (_) {}
+
+    await neutralizeAttacker(guild, executor, 'Pembuatan Webhook Ilegal', count, limit, cfg);
   }
 }
 
 module.exports = {
+  PUNISHMENT_META,
+  getPunishmentMeta,
+  isImmune,
   recordAction,
   neutralizeAttacker,
   triggerEmergencyPanicLockdown,
@@ -593,6 +728,9 @@ module.exports = {
   handleChannelCreate,
   handleRoleDelete,
   handleRoleCreate,
+  handleRoleUpdate,
   handleBanAdd,
   handleMemberKick,
+  handleBotAdd,
+  handleWebhookUpdate,
 };

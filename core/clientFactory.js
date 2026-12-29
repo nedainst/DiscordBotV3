@@ -44,6 +44,7 @@ function createDiscordClient() {
       GatewayIntentBits.GuildMessageReactions,
       GatewayIntentBits.GuildExpressions,
       GatewayIntentBits.GuildModeration,
+      GatewayIntentBits.GuildWebhooks,
     ],
     partials: [
       Partials.Message,

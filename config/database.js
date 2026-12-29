@@ -367,10 +367,14 @@ function getServerConfig(guildId) {
     logRestrictedAttempts: server.logRestrictedAttempts !== undefined ? server.logRestrictedAttempts : true,
     allowRestrictedRequests: server.allowRestrictedRequests !== undefined ? server.allowRestrictedRequests : true,
     antiNukeEnabled: server.antiNukeEnabled !== undefined ? server.antiNukeEnabled : true,
-    antiNukePunishment: server.antiNukePunishment || 'quarantine', // 'quarantine', 'ban', 'kick'
+    antiNukePunishment: ['quarantine', 'kick', 'ban'].includes(server.antiNukePunishment) ? server.antiNukePunishment : 'quarantine',
     antiNukeAutoPanic: server.antiNukeAutoPanic !== undefined ? server.antiNukeAutoPanic : true,
     antiNukeDmOwner: server.antiNukeDmOwner !== undefined ? server.antiNukeDmOwner : true,
+    antiNukeBlockBots: server.antiNukeBlockBots !== undefined ? Boolean(server.antiNukeBlockBots) : true,
+    antiNukeAntiWebhook: server.antiNukeAntiWebhook !== undefined ? Boolean(server.antiNukeAntiWebhook) : true,
+    antiNukeAntiRoleEscalate: server.antiNukeAntiRoleEscalate !== undefined ? Boolean(server.antiNukeAntiRoleEscalate) : true,
     antiNukeWhitelist: Array.isArray(server.antiNukeWhitelist) ? server.antiNukeWhitelist : [],
+    antiNukeWhitelistRoles: Array.isArray(server.antiNukeWhitelistRoles) ? server.antiNukeWhitelistRoles : [],
     antiNukeLimits: {
       channelDelete: server.antiNukeLimits?.channelDelete !== undefined ? Number(server.antiNukeLimits.channelDelete) : 3,
       roleDelete: server.antiNukeLimits?.roleDelete !== undefined ? Number(server.antiNukeLimits.roleDelete) : 3,
@@ -378,10 +382,18 @@ function getServerConfig(guildId) {
       kickMember: server.antiNukeLimits?.kickMember !== undefined ? Number(server.antiNukeLimits.kickMember) : 3,
       channelCreate: server.antiNukeLimits?.channelCreate !== undefined ? Number(server.antiNukeLimits.channelCreate) : 4,
       roleCreate: server.antiNukeLimits?.roleCreate !== undefined ? Number(server.antiNukeLimits.roleCreate) : 4,
+      webhookCreate: server.antiNukeLimits?.webhookCreate !== undefined ? Number(server.antiNukeLimits.webhookCreate) : 2,
       windowSec: server.antiNukeLimits?.windowSec !== undefined ? Number(server.antiNukeLimits.windowSec) : 15,
       ...(server.antiNukeLimits || {}),
     },
     antiNukePanicActive: Boolean(server.antiNukePanicActive),
+    antiNukePanicSnapshot: Array.isArray(server.antiNukePanicSnapshot) ? server.antiNukePanicSnapshot : [],
+    antiNukeStats: server.antiNukeStats && typeof server.antiNukeStats === 'object'
+      ? {
+          blockedCount: Number(server.antiNukeStats.blockedCount) || 0,
+          recent: Array.isArray(server.antiNukeStats.recent) ? server.antiNukeStats.recent : [],
+        }
+      : { blockedCount: 0, recent: [] },
     ...server,
   };
 

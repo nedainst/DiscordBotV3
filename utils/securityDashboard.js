@@ -9,166 +9,370 @@ const {
 } = require('discord.js');
 const { getServerConfig } = require('../config/database.js');
 const { getTrapActionMeta } = require('./spamTrapManager.js');
-const config = require('../config.json');
+const { getPunishmentMeta } = require('./antinukeManager.js');
 
-/**
- * Membuat Dashboard Pengaturan Keamanan & Log Server untuk Admin
- */
-function buildSecurityDashboard(guildId, guild) {
-  const serverConfig = getServerConfig(guildId);
-
-  const logChanText = serverConfig.logChannel ? `<#${serverConfig.logChannel}>` : '`Belum ditentukan`';
-  const trapChanText = serverConfig.trapChannel ? `<#${serverConfig.trapChannel}>` : '`Belum ditentukan`';
-
-  const embed = new EmbedBuilder()
-    .setColor(config.colors.primary)
-    .setTitle('🛡️ Panel Kontrol Keamanan & Log Server')
-    .setDescription(
-      `Pusat kendali sistem keamanan otomatis dan pencatatan audit log untuk **${guild.name}**.\n` +
-      `Gunakan menu pilihan dan tombol interaktif di bawah untuk mengaktifkan proteksi atau mengubah pengaturan log.`
-    )
-    .addFields(
-      {
-        name: '📋 Saluran Log Server (Atur via `/setup-logs`)',
-        value:
-          `• **Moderasi:** ${serverConfig.logModChannel ? `<#${serverConfig.logModChannel}>` : (serverConfig.logChannel ? `<#${serverConfig.logChannel}>` : '`Belum`')}\n` +
-          `• **Pesan:** ${serverConfig.logMsgChannel ? `<#${serverConfig.logMsgChannel}>` : (serverConfig.logChannel ? `<#${serverConfig.logChannel}>` : '`Belum`')}\n` +
-          `• **Masuk:** ${serverConfig.logJoinChannel ? `<#${serverConfig.logJoinChannel}>` : (serverConfig.logChannel ? `<#${serverConfig.logChannel}>` : '`Belum`')}\n` +
-          `• **Keluar:** ${serverConfig.logLeaveChannel ? `<#${serverConfig.logLeaveChannel}>` : (serverConfig.logChannel ? `<#${serverConfig.logChannel}>` : '`Belum`')}\n` +
-          `• **Umum:** ${logChanText}`,
-        inline: true,
-      },
-      {
-        name: 'Spam Trap (Honeypot)',
-        value:
-          `**Status:** ${serverConfig.trapChannelEnabled ? `Aktif (${getTrapActionMeta(serverConfig.trapAction).label})` : 'Nonaktif'}\n` +
-          `**Channel:** ${trapChanText}\n` +
-          `**Tertangkap:** \`${serverConfig.trapStats?.caughtCount || 0}\``,
-        inline: true,
-      },
-      {
-        name: '🛡️ Proteksi Keamanan Otomatis',
-        value:
-          `• **Anti-Phishing & Scam Link:** ${serverConfig.antiPhishing ? '🟢 Aktif' : '🔴 Nonaktif'}\n` +
-          `• **Anti-Link Invite:** ${serverConfig.antiInvite ? '🟢 Aktif' : '🔴 Nonaktif'}\n` +
-          `• **Anti-Spam & Duplicate:** ${serverConfig.antiSpam ? '🟢 Aktif' : '🔴 Nonaktif'}\n` +
-          `• **Anti-Badwords (Filter Kata):** ${serverConfig.antiBadwords ? '🟢 Aktif' : '🔴 Nonaktif'}\n` +
-          `• **Anti-Raid (Akun <${serverConfig.antiRaidMinAccountAgeDays || 3} Hari & Spike):** ${serverConfig.antiRaid ? '🟢 Aktif' : '🔴 Nonaktif'}\n` +
-          `• **Anti-Mass Mention (>5 User/Role):** ${serverConfig.antiMassMention ? '🟢 Aktif' : '🔴 Nonaktif'}\n` +
-          `• **Strike Escalation (Auto-Warn → Timeout → Kick):** ${serverConfig.autoModStrikeEscalation !== false ? '🟢 Aktif' : '🔴 Nonaktif'}`,
-        inline: false,
-      },
-      {
-        name: '📑 Filter Kategori Log Audit',
-        value:
-          `• **Log Pesan (Hapus/Edit):** ${serverConfig.logCategories?.messages !== false ? '🟢 Aktif' : '🔴 Nonaktif'}\n` +
-          `• **Log Member (Join/Leave):** ${serverConfig.logCategories?.members !== false ? '🟢 Aktif' : '🔴 Nonaktif'}\n` +
-          `• **Log Voice (Join/Pindah):** ${serverConfig.logCategories?.voice ? '🟢 Aktif' : '🔴 Nonaktif'}\n` +
-          `• **Log Saluran & Peran:** ${serverConfig.logCategories?.server !== false ? '🟢 Aktif' : '🔴 Nonaktif'}\n` +
-          `• **Log Moderasi & Keamanan:** 🟢 Aktif (Permanen)`,
-        inline: false,
-      }
-    )
-    .setFooter({ text: 'Klik tombol untuk mengaktifkan/menonaktifkan fitur secara instan.' })
-    .setTimestamp();
-
-  // Baris 1: Dropdown Pilih Channel Log
-  const logSelect = new ChannelSelectMenuBuilder()
-    .setCustomId('sec_cfg_select_log_channel')
-    .setPlaceholder('📋 Pilih channel untuk pencatatan log audit server...')
-    .setChannelTypes(ChannelType.GuildText)
-    .setMaxValues(1);
-
-  const rowChannel = new ActionRowBuilder().addComponents(logSelect);
-
-  // Baris 2: Tombol Proteksi Keamanan Otomatis
-  const rowSecBtns = new ActionRowBuilder().addComponents(
-    new ButtonBuilder()
-      .setCustomId('sec_btn_toggle_invite')
-      .setLabel(`Anti-Invite: ${serverConfig.antiInvite ? 'ON' : 'OFF'}`)
-      .setStyle(serverConfig.antiInvite ? ButtonStyle.Success : ButtonStyle.Secondary)
-      .setEmoji('🔗'),
-    new ButtonBuilder()
-      .setCustomId('sec_btn_toggle_spam')
-      .setLabel(`Anti-Spam: ${serverConfig.antiSpam ? 'ON' : 'OFF'}`)
-      .setStyle(serverConfig.antiSpam ? ButtonStyle.Success : ButtonStyle.Secondary)
-      .setEmoji('🚫'),
-    new ButtonBuilder()
-      .setCustomId('sec_btn_toggle_raid')
-      .setLabel(`Anti-Raid: ${serverConfig.antiRaid ? 'ON' : 'OFF'}`)
-      .setStyle(serverConfig.antiRaid ? ButtonStyle.Success : ButtonStyle.Secondary)
-      .setEmoji('🚨'),
-    new ButtonBuilder()
-      .setCustomId('sec_btn_toggle_mention')
-      .setLabel(`Anti-Mention: ${serverConfig.antiMassMention ? 'ON' : 'OFF'}`)
-      .setStyle(serverConfig.antiMassMention ? ButtonStyle.Success : ButtonStyle.Secondary)
-      .setEmoji('📢'),
-    new ButtonBuilder()
-      .setCustomId('sec_btn_toggle_phishing')
-      .setLabel(`Anti-Phishing: ${serverConfig.antiPhishing ? 'ON' : 'OFF'}`)
-      .setStyle(serverConfig.antiPhishing ? ButtonStyle.Success : ButtonStyle.Secondary)
-      .setEmoji('🎣')
-  );
-
-  // Baris 3: Tombol Filter Kategori Log
-  const isMsgOn = serverConfig.logCategories?.messages !== false;
-  const isMemOn = serverConfig.logCategories?.members !== false;
-  const isVoiceOn = Boolean(serverConfig.logCategories?.voice);
-  const isServerOn = serverConfig.logCategories?.server !== false;
-
-  const rowLogBtns = new ActionRowBuilder().addComponents(
-    new ButtonBuilder()
-      .setCustomId('sec_btn_toggle_log_msg')
-      .setLabel(`Pesan: ${isMsgOn ? 'ON' : 'OFF'}`)
-      .setStyle(isMsgOn ? ButtonStyle.Primary : ButtonStyle.Secondary)
-      .setEmoji('💬'),
-    new ButtonBuilder()
-      .setCustomId('sec_btn_toggle_log_member')
-      .setLabel(`Member: ${isMemOn ? 'ON' : 'OFF'}`)
-      .setStyle(isMemOn ? ButtonStyle.Primary : ButtonStyle.Secondary)
-      .setEmoji('👥'),
-    new ButtonBuilder()
-      .setCustomId('sec_btn_toggle_log_voice')
-      .setLabel(`Voice: ${isVoiceOn ? 'ON' : 'OFF'}`)
-      .setStyle(isVoiceOn ? ButtonStyle.Primary : ButtonStyle.Secondary)
-      .setEmoji('🔊'),
-    new ButtonBuilder()
-      .setCustomId('sec_btn_toggle_log_server')
-      .setLabel(`Server: ${isServerOn ? 'ON' : 'OFF'}`)
-      .setStyle(isServerOn ? ButtonStyle.Primary : ButtonStyle.Secondary)
-      .setEmoji('⚙️')
-  );
-
-  // Baris 4: Trap Channel, Pengujian, & Refresh
-  const rowActionBtns = new ActionRowBuilder().addComponents(
-    new ButtonBuilder()
-      .setCustomId('sec_btn_trap_menu')
-      .setLabel('Atur Trap Auto-Kick')
-      .setStyle(serverConfig.trapChannelEnabled ? ButtonStyle.Danger : ButtonStyle.Primary)
-      .setEmoji('🪤'),
-    new ButtonBuilder()
-      .setCustomId('sec_btn_toggle_badwords')
-      .setLabel(`Badwords: ${serverConfig.antiBadwords ? 'ON' : 'OFF'}`)
-      .setStyle(serverConfig.antiBadwords ? ButtonStyle.Success : ButtonStyle.Secondary)
-      .setEmoji('🤬'),
-    new ButtonBuilder()
-      .setCustomId('sec_btn_test_log')
-      .setLabel('Kirim Tes Log')
-      .setStyle(ButtonStyle.Success)
-      .setEmoji('🧪')
-      .setDisabled(!serverConfig.logChannel),
-    new ButtonBuilder()
-      .setCustomId('sec_btn_refresh')
-      .setLabel('Refresh Status')
-      .setStyle(ButtonStyle.Secondary)
-      .setEmoji('🔄')
-  );
-
-  return { embed, components: [rowChannel, rowSecBtns, rowLogBtns, rowActionBtns] };
+function calculateSecurityScore(cfg) {
+  const checks = [
+    cfg.antiNukeEnabled !== false,
+    cfg.antiNukeBlockBots !== false && cfg.antiNukeAntiWebhook !== false,
+    Boolean(cfg.antiPhishing),
+    Boolean(cfg.antiInvite),
+    Boolean(cfg.antiSpam),
+    Boolean(cfg.antiMassMention),
+    Boolean(cfg.antiRaid),
+    Boolean(cfg.trapChannelEnabled && cfg.trapChannel),
+    Boolean(cfg.verifyRole && cfg.verifyChannel),
+    Boolean(cfg.logSecurityChannel || cfg.logModChannel || cfg.logChannel),
+  ];
+  const passed = checks.filter(Boolean).length;
+  const pct = Math.round((passed / checks.length) * 100);
+  const label =
+    pct >= 80 ? 'Sangat Kuat' : pct >= 60 ? 'Kuat' : pct >= 40 ? 'Standar' : 'Perlu Ditingkatkan';
+  return { passed, total: checks.length, pct, label };
 }
 
 /**
- * Membuat Dialog Peringatan & Pengaturan Khusus Trap Channel (Auto-Kick)
+ * Panel Keamanan Server Terpadu (Admin Command Center)
+ */
+function buildSecurityDashboard(guildId, guild, notice = null) {
+  const cfg = getServerConfig(guildId);
+  const score = calculateSecurityScore(cfg);
+  const isPanic = Boolean(cfg.antiNukePanicActive);
+  const logChanId = cfg.logSecurityChannel || cfg.logModChannel || cfg.logChannel;
+  const logChanText = logChanId ? `<#${logChanId}>` : '`Belum diatur`';
+  const trapChanText = cfg.trapChannel ? `<#${cfg.trapChannel}>` : '`Belum dipilih`';
+
+  const autoModActive = [
+    cfg.antiPhishing && 'Phishing',
+    cfg.antiInvite && 'Invite',
+    cfg.antiSpam && 'Spam',
+    cfg.antiDuplicateSpam && 'Duplicate',
+    cfg.antiMassMention && 'Mention',
+    cfg.antiBadwords && 'Badwords',
+  ].filter(Boolean);
+
+  const raidActionLabel =
+    cfg.antiRaidAction === 'kick' ? 'Kick' : cfg.antiRaidAction === 'alert' ? 'Alert Saja' : 'Timeout';
+
+  const embed = new EmbedBuilder()
+    .setColor(isPanic ? '#DC2626' : '#2B2D31')
+    .setAuthor({
+      name: `${guild.name} • Pusat Keamanan Server`,
+      iconURL: guild.iconURL({ dynamic: true }) || undefined,
+    })
+    .setTitle(isPanic ? 'Panel Keamanan Server — PANIC LOCKDOWN AKTIF' : 'Panel Keamanan Server')
+    .setDescription(
+      (notice ? `> ${notice}\n\n` : '') +
+      `Skor Proteksi: **${score.pct}%** (\`${score.passed}/${score.total}\` lapisan aktif — **${score.label}**)\n` +
+      `Status Server: \`${isPanic ? `LOCKDOWN DARURAT (${cfg.antiNukePanicSnapshot?.length || 0} saluran terkunci)` : 'Normal'}\`  •  Log Audit: ${logChanText}`
+    )
+    .addFields(
+      {
+        name: '1. Anti-Nuke & Panic Shield',
+        value:
+          `**Status:** \`${cfg.antiNukeEnabled !== false ? 'Aktif' : 'Nonaktif'}\`  •  **Sanksi:** \`${getPunishmentMeta(cfg.antiNukePunishment).short}\`\n` +
+          `**Anti-Bot:** \`${cfg.antiNukeBlockBots !== false ? 'ON' : 'OFF'}\`  •  **Anti-Webhook:** \`${cfg.antiNukeAntiWebhook !== false ? 'ON' : 'OFF'}\`\n` +
+          `**Insiden Diblokir:** \`${cfg.antiNukeStats?.blockedCount || 0}\``,
+        inline: true,
+      },
+      {
+        name: '2. AutoMod & Filter Pesan',
+        value:
+          `**Aktif (${autoModActive.length}/6):** ${autoModActive.length > 0 ? autoModActive.map((a) => `\`${a}\``).join(', ') : '`Tidak ada`'}\n` +
+          `**Strike Escalation:** \`${cfg.autoModStrikeEscalation !== false ? 'ON' : 'OFF'}\``,
+        inline: true,
+      },
+      {
+        name: '3. Anti-Raid Shield',
+        value:
+          `**Status:** \`${cfg.antiRaid ? 'Aktif' : 'Nonaktif'}\`  •  **Tindakan:** \`${raidActionLabel}\`\n` +
+          `**Usia Min:** \`${cfg.antiRaidMinAccountAgeDays || 3} hari\`  •  **Lonjakan:** \`${cfg.antiRaidJoinThreshold || 8}/${cfg.antiRaidWindowSec || 15}s\``,
+        inline: true,
+      },
+      {
+        name: '4. Spam Trap (Honeypot)',
+        value:
+          `**Status:** \`${cfg.trapChannelEnabled ? `Aktif (${getTrapActionMeta(cfg.trapAction).label})` : 'Nonaktif'}\`\n` +
+          `**Channel:** ${trapChanText}  •  **Tertangkap:** \`${cfg.trapStats?.caughtCount || 0}\``,
+        inline: true,
+      }
+    )
+    .setFooter({ text: 'Pilih modul pertahanan di bawah untuk konfigurasi mendalam atau terapkan preset 1-klik.' });
+
+  const rowLog = new ActionRowBuilder().addComponents(
+    new ChannelSelectMenuBuilder()
+      .setCustomId('sec_cfg_select_log_channel')
+      .setPlaceholder('Pilih saluran log audit & peringatan keamanan...')
+      .setChannelTypes(ChannelType.GuildText)
+      .setMaxValues(1)
+  );
+
+  const rowModules = new ActionRowBuilder().addComponents(
+    new ButtonBuilder()
+      .setCustomId('sec_open_antinuke')
+      .setLabel('Anti-Nuke')
+      .setStyle(cfg.antiNukeEnabled !== false ? ButtonStyle.Primary : ButtonStyle.Secondary),
+    new ButtonBuilder()
+      .setCustomId('sec_open_automod')
+      .setLabel('AutoMod & Filter')
+      .setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder()
+      .setCustomId('sec_open_antiraid')
+      .setLabel('Anti-Raid')
+      .setStyle(cfg.antiRaid ? ButtonStyle.Primary : ButtonStyle.Secondary),
+    new ButtonBuilder()
+      .setCustomId('sec_btn_trap_menu')
+      .setLabel('Spam Trap')
+      .setStyle(cfg.trapChannelEnabled ? ButtonStyle.Danger : ButtonStyle.Secondary),
+    new ButtonBuilder()
+      .setCustomId('sec_btn_test_log')
+      .setLabel('Tes Log')
+      .setStyle(ButtonStyle.Secondary)
+      .setDisabled(!cfg.logChannel)
+  );
+
+  const rowQuick = new ActionRowBuilder().addComponents(
+    isPanic
+      ? new ButtonBuilder()
+          .setCustomId('sec_panic_toggle')
+          .setLabel('Matikan Panic Mode')
+          .setStyle(ButtonStyle.Success)
+      : new ButtonBuilder()
+          .setCustomId('sec_panic_toggle')
+          .setLabel('Panic Lockdown')
+          .setStyle(ButtonStyle.Danger),
+    new ButtonBuilder()
+      .setCustomId('sec_preset|standard')
+      .setLabel('Preset Standar')
+      .setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder()
+      .setCustomId('sec_preset|strict')
+      .setLabel('Preset Ketat')
+      .setStyle(ButtonStyle.Primary),
+    new ButtonBuilder()
+      .setCustomId('sec_deploy_public_panel')
+      .setLabel('Kirim Panel Publik')
+      .setStyle(ButtonStyle.Success),
+    new ButtonBuilder()
+      .setCustomId('sec_btn_refresh')
+      .setLabel('Segarkan')
+      .setStyle(ButtonStyle.Secondary)
+  );
+
+  return { embed, components: [rowLog, rowModules, rowQuick] };
+}
+
+/**
+ * Sub-Panel In-Place: AutoMod & Filter Pesan
+ */
+function buildAutoModDashboard(guildId, guild, notice = null) {
+  const cfg = getServerConfig(guildId);
+
+  const embed = new EmbedBuilder()
+    .setColor('#2B2D31')
+    .setAuthor({ name: `${guild.name} • Keamanan Server`, iconURL: guild.iconURL({ dynamic: true }) || undefined })
+    .setTitle('AutoMod & Filter Pesan')
+    .setDescription(
+      (notice ? `> ${notice}\n\n` : '') +
+      'Aktifkan atau matikan lapisan penyaringan pesan otomatis. Staf dengan izin Administrator/ManageMessages selalu kebal.'
+    )
+    .addFields(
+      {
+        name: 'Proteksi Tautan & Spam',
+        value:
+          `**Anti-Phishing & Scam:** \`${cfg.antiPhishing ? 'ON' : 'OFF'}\`\n` +
+          `**Anti-Invite Discord:** \`${cfg.antiInvite ? 'ON' : 'OFF'}\`\n` +
+          `**Anti-Spam Flood:** \`${cfg.antiSpam ? 'ON' : 'OFF'}\`\n` +
+          `**Anti-Duplicate Spam:** \`${cfg.antiDuplicateSpam ? 'ON' : 'OFF'}\``,
+        inline: true,
+      },
+      {
+        name: 'Konten & Eskalasi',
+        value:
+          `**Anti-Mass Mention (>5):** \`${cfg.antiMassMention ? 'ON' : 'OFF'}\`\n` +
+          `**Anti-Badwords:** \`${cfg.antiBadwords ? 'ON' : 'OFF'}\`\n` +
+          `**Strike Escalation:** \`${cfg.autoModStrikeEscalation !== false ? 'ON' : 'OFF'}\` (Warn → Timeout → Kick)`,
+        inline: true,
+      }
+    )
+    .setFooter({ text: 'Klik tombol di bawah untuk mengaktifkan atau menonaktifkan filter secara instan.' });
+
+  const row1 = new ActionRowBuilder().addComponents(
+    new ButtonBuilder()
+      .setCustomId('sec_am_toggle|antiPhishing')
+      .setLabel(`Phishing: ${cfg.antiPhishing ? 'ON' : 'OFF'}`)
+      .setStyle(cfg.antiPhishing ? ButtonStyle.Success : ButtonStyle.Secondary),
+    new ButtonBuilder()
+      .setCustomId('sec_am_toggle|antiInvite')
+      .setLabel(`Invite: ${cfg.antiInvite ? 'ON' : 'OFF'}`)
+      .setStyle(cfg.antiInvite ? ButtonStyle.Success : ButtonStyle.Secondary),
+    new ButtonBuilder()
+      .setCustomId('sec_am_toggle|antiSpam')
+      .setLabel(`Spam: ${cfg.antiSpam ? 'ON' : 'OFF'}`)
+      .setStyle(cfg.antiSpam ? ButtonStyle.Success : ButtonStyle.Secondary),
+    new ButtonBuilder()
+      .setCustomId('sec_am_toggle|antiDuplicateSpam')
+      .setLabel(`Duplicate: ${cfg.antiDuplicateSpam ? 'ON' : 'OFF'}`)
+      .setStyle(cfg.antiDuplicateSpam ? ButtonStyle.Success : ButtonStyle.Secondary)
+  );
+
+  const row2 = new ActionRowBuilder().addComponents(
+    new ButtonBuilder()
+      .setCustomId('sec_am_toggle|antiMassMention')
+      .setLabel(`Mass Mention: ${cfg.antiMassMention ? 'ON' : 'OFF'}`)
+      .setStyle(cfg.antiMassMention ? ButtonStyle.Success : ButtonStyle.Secondary),
+    new ButtonBuilder()
+      .setCustomId('sec_am_toggle|antiBadwords')
+      .setLabel(`Badwords: ${cfg.antiBadwords ? 'ON' : 'OFF'}`)
+      .setStyle(cfg.antiBadwords ? ButtonStyle.Success : ButtonStyle.Secondary),
+    new ButtonBuilder()
+      .setCustomId('sec_am_toggle|autoModStrikeEscalation')
+      .setLabel(`Escalation: ${cfg.autoModStrikeEscalation !== false ? 'ON' : 'OFF'}`)
+      .setStyle(cfg.autoModStrikeEscalation !== false ? ButtonStyle.Primary : ButtonStyle.Secondary),
+    new ButtonBuilder()
+      .setCustomId('sec_btn_back_to_sec')
+      .setLabel('Kembali')
+      .setStyle(ButtonStyle.Secondary)
+  );
+
+  return { embed, components: [row1, row2] };
+}
+
+/**
+ * Sub-Panel In-Place: Anti-Raid Shield
+ */
+function buildAntiRaidDashboard(guildId, guild, notice = null) {
+  const cfg = getServerConfig(guildId);
+  const actionMap = {
+    timeout: 'Timeout (Karantina)',
+    kick: 'Kick Otomatis',
+    alert: 'Peringatan Log Saja',
+  };
+  const actionLabel = actionMap[cfg.antiRaidAction] || actionMap.timeout;
+
+  const embed = new EmbedBuilder()
+    .setColor(cfg.antiRaid ? '#2B2D31' : '#64748B')
+    .setAuthor({ name: `${guild.name} • Keamanan Server`, iconURL: guild.iconURL({ dynamic: true }) || undefined })
+    .setTitle('Anti-Raid Shield')
+    .setDescription(
+      (notice ? `> ${notice}\n\n` : '') +
+      'Mendeteksi lonjakan bergabung mendadak (join spike) dan akun baru mencurigakan secara otomatis saat member masuk server.'
+    )
+    .addFields(
+      {
+        name: 'Status & Tindakan',
+        value:
+          `**Anti-Raid:** \`${cfg.antiRaid ? 'Aktif' : 'Nonaktif'}\`\n` +
+          `**Tindakan:** \`${actionLabel}\`\n` +
+          `**Auto-Lockdown Saat Spike:** \`${cfg.antiRaidAutoLockdown ? 'ON' : 'OFF'}\``,
+        inline: true,
+      },
+      {
+        name: 'Parameter Deteksi',
+        value:
+          `**Usia Akun Minimal:** \`${cfg.antiRaidMinAccountAgeDays || 3} hari\`\n` +
+          `**Batas Lonjakan:** \`${cfg.antiRaidJoinThreshold || 8} akun / ${cfg.antiRaidWindowSec || 15} detik\`\n` +
+          `**Skor Kepercayaan Min:** \`${cfg.antiRaidMinTrustScore || 30}%\``,
+        inline: true,
+      }
+    )
+    .setFooter({ text: 'Sesuaikan parameter deteksi agar tidak menghalangi member baru yang sah.' });
+
+  const row = new ActionRowBuilder().addComponents(
+    new ButtonBuilder()
+      .setCustomId('sec_ar_toggle')
+      .setLabel(cfg.antiRaid ? 'Matikan Anti-Raid' : 'Aktifkan Anti-Raid')
+      .setStyle(cfg.antiRaid ? ButtonStyle.Danger : ButtonStyle.Success),
+    new ButtonBuilder()
+      .setCustomId('sec_ar_cycle_action')
+      .setLabel(`Aksi: ${cfg.antiRaidAction === 'kick' ? 'Kick' : cfg.antiRaidAction === 'alert' ? 'Alert' : 'Timeout'}`)
+      .setStyle(ButtonStyle.Primary),
+    new ButtonBuilder()
+      .setCustomId('sec_ar_toggle_lockdown')
+      .setLabel(`Auto-Lockdown: ${cfg.antiRaidAutoLockdown ? 'ON' : 'OFF'}`)
+      .setStyle(cfg.antiRaidAutoLockdown ? ButtonStyle.Primary : ButtonStyle.Secondary),
+    new ButtonBuilder()
+      .setCustomId('sec_ar_config_modal')
+      .setLabel('Atur Parameter')
+      .setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder()
+      .setCustomId('sec_btn_back_to_sec')
+      .setLabel('Kembali')
+      .setStyle(ButtonStyle.Secondary)
+  );
+
+  return { embed, components: [row] };
+}
+
+/**
+ * Panel Informasi Keamanan Server (Publik — dapat dipasang di #info / #rules)
+ */
+function buildPublicSecurityPanel(guildId, guild) {
+  const cfg = getServerConfig(guildId);
+  const score = calculateSecurityScore(cfg);
+  const isPanic = Boolean(cfg.antiNukePanicActive);
+
+  const activeProtections = [
+    cfg.antiNukeEnabled !== false ? '- **Anti-Nuke & Panic Shield** — Perlindungan struktur server, role, bot ilegal, dan webhook.' : null,
+    cfg.antiPhishing || cfg.antiInvite || cfg.antiSpam
+      ? '- **AutoMod Real-Time** — Penyaringan otomatis tautan phishing, invite ilegal, dan spam.'
+      : null,
+    cfg.antiRaid ? '- **Anti-Raid Shield** — Deteksi lonjakan akun baru dan pencegahan serangan raid.' : null,
+    cfg.trapChannelEnabled && cfg.trapChannel
+      ? '- **Spam Trap (Honeypot)** — Penindakan otomatis akun spammer.'
+      : null,
+    cfg.verifyRole && cfg.verifyChannel
+      ? `- **Verifikasi Member** — Gerbang keamanan sebelum mengakses seluruh saluran (<#${cfg.verifyChannel}>).`
+      : null,
+  ].filter(Boolean);
+
+  const embed = new EmbedBuilder()
+    .setColor(isPanic ? '#DC2626' : '#2B2D31')
+    .setAuthor({ name: guild.name, iconURL: guild.iconURL({ dynamic: true }) || undefined })
+    .setTitle('Pusat Keamanan & Perlindungan Server')
+    .setDescription(
+      `Server **${guild.name}** dilindungi sistem keamanan otomatis 24/7 untuk menjaga kenyamanan seluruh anggota.`
+    )
+    .addFields(
+      {
+        name: 'Status Perlindungan',
+        value:
+          `**Kondisi Server:** \`${isPanic ? 'Mode Siaga Lockdown' : 'Aman & Terpantau'}\`\n` +
+          `**Tingkat Proteksi:** \`${score.pct}% (${score.label})\``,
+        inline: false,
+      },
+      {
+        name: 'Lapisan Keamanan Aktif',
+        value: activeProtections.length > 0 ? activeProtections.join('\n') : '- Pemantauan moderasi standar aktif.',
+        inline: false,
+      },
+      {
+        name: 'Tips Keamanan Anggota',
+        value:
+          '- Jangan pernah mengeklik tautan hadiah gratis (Nitro/Steam) yang mencurigakan.\n' +
+          '- Staf resmi tidak pernah meminta kata sandi, kode OTP, atau QR login akun Discord Anda.\n' +
+          '- Temukan pelanggaran atau akun scam? Gunakan tombol **Laporkan Ancaman** di bawah.',
+        inline: false,
+      }
+    )
+    .setFooter({ text: `${guild.name} • Sistem Keamanan Otomatis` });
+
+  const row = new ActionRowBuilder().addComponents(
+    new ButtonBuilder()
+      .setCustomId('report_open_flow')
+      .setLabel('Laporkan Ancaman')
+      .setStyle(ButtonStyle.Danger),
+    new ButtonBuilder()
+      .setCustomId('sec_public_status_check')
+      .setLabel('Cek Status Keamanan')
+      .setStyle(ButtonStyle.Secondary)
+  );
+
+  return { embed, components: [row] };
+}
+
+/**
+ * Dashboard Pengaturan Khusus Spam Trap (Honeypot) 2.0
  */
 function buildTrapChannelDashboard(guildId, guild) {
   const serverConfig = getServerConfig(guildId);
@@ -278,6 +482,10 @@ function buildTrapChannelDashboard(guildId, guild) {
 }
 
 module.exports = {
+  calculateSecurityScore,
   buildSecurityDashboard,
+  buildAutoModDashboard,
+  buildAntiRaidDashboard,
+  buildPublicSecurityPanel,
   buildTrapChannelDashboard,
 };
