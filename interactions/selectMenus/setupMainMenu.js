@@ -75,6 +75,11 @@ module.exports = {
         dashboard = buildLevelDashboard(interaction.guildId, interaction.guild);
         break;
       }
+      case 'embed': {
+        const { getOrCreateDraft, buildStudioView } = require('../../utils/embedBuilderStudio.js');
+        const draft = getOrCreateDraft(interaction.guildId, interaction.user.id, interaction.channelId);
+        return interaction.update(buildStudioView(draft));
+      }
       default:
         return interaction.reply({
           content: 'Modul pengaturan tidak valid.',

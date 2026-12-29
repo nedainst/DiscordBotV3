@@ -1,6 +1,5 @@
 const {
   EmbedBuilder,
-  AttachmentBuilder,
   ActionRowBuilder,
   ButtonBuilder,
   ButtonStyle,
@@ -11,11 +10,17 @@ const {
 } = require('discord.js');
 const config = require('../config.json');
 const { resolveDirectMediaUrl } = require('./mediaResolver.js');
+const { getGuildPresets } = require('./embedPresetManager.js');
+const {
+  isValidHttpUrl,
+  sanitizeButtonEmoji,
+  validateEmbedPayload,
+} = require('./embedValidator.js');
 
-// Penyimpanan draft embed aktif per user & guild
 const embedDrafts = new Map();
+const MAX_HISTORY = 10;
 
-// Bersihkan draft lama (> 3 jam) secara berkala
+// Bersihkan draft idle (> 3 jam) secara berkala
 setInterval(() => {
   const now = Date.now();
   for (const [key, draft] of embedDrafts.entries()) {
@@ -25,7 +30,6 @@ setInterval(() => {
   }
 }, 10 * 60 * 1000).unref();
 
-// Kamus Warna Populer & Presets
 const COLOR_PRESETS = {
   blurple: '#5865F2',
   indigo: '#4752C4',
@@ -52,12 +56,26 @@ const COLOR_PRESETS = {
   orange: '#E67E22',
   oranye: '#E67E22',
   coral: '#FF6B6B',
+  slate: '#475569',
   dark: '#2B2D31',
   hitam: '#2B2D31',
-  black: '#000000',
-  white: '#FFFFFF',
-  putih: '#FFFFFF',
+  black: '#111827',
+  white: '#F8FAFC',
+  putih: '#F8FAFC',
 };
+
+const QUICK_COLOR_PALETTE = [
+  { value: '#2B2D31', label: 'Dark Minimal', desc: '#2B2D31 • Netral & bersih (menyatu dengan tema gelap)' },
+  { value: '#5865F2', label: 'Discord Blurple', desc: '#5865F2 • Pengumuman & informasi utama' },
+  { value: '#57F287', label: 'Emerald Green', desc: '#57F287 • Sukses, sambutan, & status aktif' },
+  { value: '#ED4245', label: 'Crimson Red', desc: '#ED4245 • Peraturan, peringatan, & keamanan' },
+  { value: '#FEE75C', label: 'Amber Gold', desc: '#FEE75C • Event, giveaway, & sorotan penting' },
+  { value: '#00B0F4', label: 'Sky Cyan', desc: '#00B0F4 • Changelog, panduan, & pembaruan' },
+  { value: '#8B5CF6', label: 'Electric Violet', desc: '#8B5CF6 • Acara komunitas & stage voice' },
+  { value: '#EB459E', label: 'Booster Pink', desc: '#EB459E • Server booster & apresiasi' },
+  { value: '#F97316', label: 'Warm Orange', desc: '#F97316 • Jadwal maintenance & pengingat' },
+  { value: '#475569', label: 'Cool Slate', desc: '#475569 • Dokumentasi & FAQ formal' },
+];
 
 function resolveColor(input) {
   if (!input) return config.colors.primary || '#5865F2';
@@ -67,7 +85,7 @@ function resolveColor(input) {
   const clean = String(input).toLowerCase().trim();
   if (COLOR_PRESETS[clean]) return COLOR_PRESETS[clean];
 
-  let hex = clean.startsWith('#') ? clean : `#${clean}`;
+  const hex = clean.startsWith('#') ? clean : `#${clean}`;
   if (/^#[0-9A-Fa-f]{6}$/.test(hex)) {
     return hex.toUpperCase();
   }
@@ -80,113 +98,83 @@ function hexToInt(hex) {
 }
 
 /**
- * 13 Template Presets Mutakhir yang Siap Pakai
+ * 10 Template Minimalis & Modern Siap Pakai (tanpa gambar eksternal rawan rusak)
  */
 const TEMPLATES = {
   template_announcement: {
-    label: 'Pengumuman Resmi Server',
-    emoji: '📢',
-    desc: 'Pengumuman penting dengan format terstruktur rapi',
+    label: 'Pengumuman Resmi',
+    desc: 'Format pengumuman server yang rapi dan terstruktur',
     data: {
-      title: '📢 PENGUMUMAN PENTING SERVER',
+      title: 'Pengumuman Server',
       titleUrl: null,
       description:
-        'Halo semuanya! Kami memiliki beberapa informasi penting yang ingin disampaikan kepada seluruh anggota komunitas.\n\n' +
-        'Silakan perhatikan rincian pembaruan di bawah ini agar tetap mendapatkan kabar terkini!',
+        'Halo seluruh anggota komunitas. Berikut pembaruan penting yang perlu diketahui bersama.\n\n' +
+        'Silakan baca detail singkat di bawah agar tidak ketinggalan informasi terbaru.',
       color: '#5865F2',
       authorName: 'Manajemen Server',
       authorIcon: null,
       authorUrl: null,
-      thumbnail: 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=400',
-      image: 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=1000',
-      footerText: 'Tim Manajemen Server • Harap selalu mematuhi peraturan',
+      thumbnail: null,
+      image: null,
+      footerText: 'Tim Manajemen Server',
       footerIcon: null,
       timestamp: true,
       fields: [
-        { name: '📌 Poin Utama', value: 'Pembaruan tata tertib dan aktivitas komunitas server.', inline: true },
-        { name: '⏰ Jadwal Efektif', value: 'Mulai berlaku sejak pengumuman ini diterbitkan.', inline: true },
+        { name: 'Ringkasan', value: 'Pembaruan sistem, jadwal kegiatan, dan penyempurnaan saluran server.', inline: false },
+        { name: 'Mulai Berlaku', value: 'Segera setelah pengumuman ini diterbitkan.', inline: true },
+        { name: 'Kontak', value: 'Hubungi staf melalui saluran bantuan jika ada pertanyaan.', inline: true },
       ],
       content: '',
       buttons: [],
     },
   },
   template_rules: {
-    label: 'Peraturan & Tata Tertib (Rules)',
-    emoji: '📜',
-    desc: 'Format aturan server yang tegas, jelas, dan profesional',
+    label: 'Peraturan & Tata Tertib',
+    desc: 'Panduan aturan komunitas yang tegas dan mudah dibaca',
     data: {
-      title: '📜 PERATURAN & TATA TERTIB SERVER',
+      title: 'Peraturan & Tata Tertib Server',
       titleUrl: null,
       description:
-        'Selamat datang di server kami! Demi kenyamanan dan keamanan seluruh anggota, mohon patuhi panduan berikut:\n\n' +
-        'Pelanggaran terhadap tata tertib dapat berujung pada peringatan (*warn*), pembungkaman (*timeout*), atau sanksi lebih berat.',
+        'Demi menjaga lingkungan yang nyaman dan aman bagi seluruh anggota, mohon patuhi ketentuan berikut.\n' +
+        'Pelanggaran dapat dikenai peringatan, timeout, hingga sanksi permanen.',
       color: '#ED4245',
-      authorName: 'Peraturan Komunitas Resmi',
+      authorName: 'Panduan Komunitas',
       authorIcon: null,
       authorUrl: null,
       thumbnail: null,
       image: null,
-      footerText: 'Server Security Guard • Patuhi peraturan demi kenyamanan bersama',
+      footerText: 'Patuhi aturan demi kenyamanan bersama',
       footerIcon: null,
       timestamp: true,
       fields: [
-        { name: '1️⃣ Saling Menghormati & Beretika', value: 'Dilarang berkata kasar, toxic, atau melecehkan sesama anggota server.', inline: false },
-        { name: '2️⃣ Bebas Spam & DM Promotion', value: 'Dilarang spam chat, promosi link tanpa izin, atau DM iklan massal.', inline: false },
-        { name: '3️⃣ Tidak Ada Konten SARA & NSFW', value: 'Jaga topik obrolan tetap ramah, inklusif, dan bebas unsur ilegal.', inline: false },
+        { name: '01. Etika & Saling Menghormati', value: 'Dilarang melakukan pelecehan, ujaran kebencian, provokasi, atau tindakan toxic.', inline: false },
+        { name: '02. Bebas Spam & Promosi Ilegal', value: 'Dilarang spam pesan, mengirim tautan berbahaya, atau promosi via DM tanpa izin.', inline: false },
+        { name: '03. Konten Aman & Sesuai Topik', value: 'Dilarang konten NSFW/SARA dan gunakan setiap saluran sesuai fungsinya.', inline: false },
       ],
       content: '',
       buttons: [],
     },
   },
   template_welcome: {
-    label: 'Sambutan Member Baru (Welcome)',
-    emoji: '🎉',
-    desc: 'Sambutan hangat dan ramah untuk anggota baru',
+    label: 'Panduan Member Baru',
+    desc: 'Sambutan bersih berisi arah saluran untuk anggota baru',
     data: {
-      title: '🎉 SELAMAT DATANG DI KOMUNITAS KAMI!',
+      title: 'Selamat Datang di Komunitas',
       titleUrl: null,
       description:
-        'Halo kawan baru! Kami sangat bahagia menyambut kehadiran Anda di server ini.\n\n' +
-        'Di sini Anda bisa mengobrol santai, berbagi hobi, mendengarkan musik, dan berteman akrab bersama anggota lainnya!',
+        'Terima kasih telah bergabung. Luangkan waktu sebentar untuk mengenal struktur saluran utama di server ini.',
       color: '#57F287',
-      authorName: 'Selamat Datang!',
+      authorName: 'Informasi Member Baru',
       authorIcon: null,
       authorUrl: null,
-      thumbnail: 'https://media.tenor.com/aNKgtdT5ymEAAAAC/cat-dance-cat.gif',
-      image: 'https://media.tenor.com/aNKgtdT5ymEAAAAC/cat-dance-cat.gif',
-      footerText: 'Komunitas Discord • Jangan ragu menyapa di chat umum!',
+      thumbnail: null,
+      image: null,
+      footerText: 'Selamat berinteraksi di server',
       footerIcon: null,
       timestamp: true,
       fields: [
-        { name: '💬 Saluran Obrolan', value: 'Mampir ke saluran obrolan santai untuk mulai berkenalan.', inline: true },
-        { name: '📜 Tata Tertib', value: 'Baca peraturan server agar aktivitas tetap kondusif.', inline: true },
-      ],
-      content: '',
-      buttons: [],
-    },
-  },
-  template_giveaway: {
-    label: 'Giveaway & Event Spesial',
-    emoji: '🎁',
-    desc: 'Pengumuman event berhadiah atau giveaway seru',
-    data: {
-      title: '🎁 SPECIAL EVENT & GIVEAWAY!',
-      titleUrl: null,
-      description:
-        'Kabar gembira untuk seluruh anggota setia server!\n\n' +
-        'Kami sedang menggelar event / giveaway spesial sebagai bentuk apresiasi kepada kalian semua. Ikuti instruksi di bawah ini untuk berpartisipasi!',
-      color: '#FEE75C',
-      authorName: 'Official Event Team',
-      authorIcon: null,
-      authorUrl: null,
-      thumbnail: 'https://images.unsplash.com/photo-1513151233558-d860c5398176?w=400',
-      image: 'https://images.unsplash.com/photo-1513151233558-d860c5398176?w=1000',
-      footerText: 'Event Team • Semoga beruntung!',
-      footerIcon: null,
-      timestamp: true,
-      fields: [
-        { name: '🏆 Hadiah Utama', value: 'Discord Nitro / Role Eksklusif / Saldo E-Wallet', inline: true },
-        { name: '📝 Cara Partisipasi', value: 'Klik tombol di bawah atau ikuti syarat yang ditentukan.', inline: true },
+        { name: 'Langkah Pertama', value: 'Baca aturan server dan ambil role pilihan Anda.', inline: true },
+        { name: 'Mulai Mengobrol', value: 'Sapa anggota lain di saluran obrolan umum.', inline: true },
       ],
       content: '',
       buttons: [],
@@ -194,24 +182,49 @@ const TEMPLATES = {
   },
   template_changelog: {
     label: 'Catatan Pembaruan (Changelog)',
-    emoji: '🚀',
-    desc: 'Laporan perbaikan, pembaruan fitur, dan log sistem',
+    desc: 'Laporan rilis fitur baru dan perbaikan teknis',
     data: {
-      title: '🚀 PEMBARUAN & LOG SISTEM TERBARU',
+      title: 'Catatan Pembaruan Sistem',
       titleUrl: null,
-      description: 'Berikut adalah ringkasan peningkatan, fitur anyar, dan optimalisasi yang baru saja dirilis:',
+      description: 'Ringkasan pembaruan dan peningkatan stabilitas yang baru saja diterapkan:',
       color: '#00B0F4',
       authorName: 'System Update',
       authorIcon: null,
       authorUrl: null,
       thumbnail: null,
       image: null,
-      footerText: 'Development Team • Pembaruan Versi Terbaru',
+      footerText: 'Versi Terbaru',
       footerIcon: null,
       timestamp: true,
       fields: [
-        { name: '✨ Fitur Baru', value: '• Integrasi modul pelaporan pengaduan mutakhir.\n• Panel Live Embed Builder Studio 2.0.', inline: false },
-        { name: '🔧 Perbaikan & Optimasi', value: '• Peningkatan kestabilan performa dan penanganan interaksi instan.', inline: false },
+        { name: 'Fitur Baru', value: '- Penambahan modul baru dan alur interaksi yang lebih ringkas.\n- Penyempurnaan tampilan panel kontrol.', inline: false },
+        { name: 'Perbaikan', value: '- Peningkatan stabilitas respon dan penanganan error otomatis.', inline: false },
+      ],
+      content: '',
+      buttons: [],
+    },
+  },
+  template_event: {
+    label: 'Jadwal Acara & Giveaway',
+    desc: 'Pengumuman event komunitas, nobar, atau giveaway',
+    data: {
+      title: 'Acara & Event Komunitas',
+      titleUrl: null,
+      description:
+        'Kami mengundang seluruh anggota untuk ikut meramaikan acara komunitas pekan ini. Pastikan hadir tepat waktu.',
+      color: '#FEE75C',
+      authorName: 'Event Team',
+      authorIcon: null,
+      authorUrl: null,
+      thumbnail: null,
+      image: null,
+      footerText: 'Sampai jumpa di acara!',
+      footerIcon: null,
+      timestamp: true,
+      fields: [
+        { name: 'Waktu', value: 'Sabtu, 20:00 WIB', inline: true },
+        { name: 'Lokasi', value: 'Main Stage / Voice Lounge', inline: true },
+        { name: 'Hadiah / Benefit', value: 'Role Eksklusif & Koin Ekonomi Server', inline: false },
       ],
       content: '',
       buttons: [],
@@ -219,204 +232,109 @@ const TEMPLATES = {
   },
   template_booster: {
     label: 'Keuntungan Server Booster',
-    emoji: '💎',
-    desc: 'Daftar hadiah dan keuntungan bagi server booster',
+    desc: 'Daftar benefit eksklusif untuk pendukung Server Boost',
     data: {
-      title: '💎 KEUNTUNGAN & HADIAH SERVER BOOSTER',
+      title: 'Keuntungan Server Booster',
       titleUrl: null,
       description:
-        'Terima kasih sebesar-besarnya kepada para anggota yang telah membantu server ini berkembang dengan memberikan Boost!\n\n' +
-        'Sebagai bentuk terima kasih, setiap Server Booster mendapatkan berbagai keuntungan eksklusif berikut:',
+        'Terima kasih atas dukungan Boost yang membantu server terus berkembang. Berikut fasilitas khusus bagi para Booster:',
       color: '#EB459E',
-      authorName: 'Server Booster Rewards',
-      authorIcon: null,
-      authorUrl: null,
-      thumbnail: 'https://images.unsplash.com/photo-1518770660439-4636190af475?w=400',
-      image: null,
-      footerText: 'Boost server kami dan nikmati semua fasilitas premium!',
-      footerIcon: null,
-      timestamp: true,
-      fields: [
-        { name: '👑 Role Booster Eksklusif', value: 'Posisi role tinggi dengan warna nama khusus dan lencana badge.', inline: true },
-        { name: '🎨 Custom Role Pribadi', value: 'Bisa meminta role pribadi dengan nama & warna sesuai keinginan.', inline: true },
-        { name: '💬 Akses VIP Lounge', value: 'Saluran obrolan & voice khusus member booster dan staf.', inline: true },
-        { name: '🖼️ Izin Kirim Media & File Besar', value: 'Kapasitas unggah file lebih besar dan prioritas suara audio 128kbps.', inline: false },
-      ],
-      content: '',
-      buttons: [],
-    },
-  },
-  template_verify: {
-    label: 'Panduan Verifikasi & Keamanan',
-    emoji: '🛡️',
-    desc: 'Instruksi bagi member baru untuk mendapatkan role terverifikasi',
-    data: {
-      title: '🛡️ PUSAT VERIFIKASI ANGGOTA SERVER',
-      titleUrl: null,
-      description:
-        'Selamat datang! Untuk mencegah akun bot otomatis dan menjaga keamanan komunitas, seluruh anggota diwajibkan menyelesaikan verifikasi identitas.\n\n' +
-        'Ikuti langkah-langkah mudah di bawah ini untuk membuka akses ke seluruh saluran server:',
-      color: '#5865F2',
-      authorName: 'Sistem Keamanan Server',
+      authorName: 'Booster Perks',
       authorIcon: null,
       authorUrl: null,
       thumbnail: null,
       image: null,
-      footerText: 'Silhouette Security Guard • Akses aman dan terpercaya',
+      footerText: 'Terima kasih telah mendukung server ini',
       footerIcon: null,
       timestamp: true,
       fields: [
-        { name: '1️⃣ Klik Tombol Verifikasi', value: 'Tekan tombol verifikasi yang tersedia di saluran ini.', inline: true },
-        { name: '2️⃣ Masukkan Kode / Jawaban', value: 'Selesaikan verifikasi captcha atau konfirmasi yang muncul.', inline: true },
-        { name: '3️⃣ Buka Saluran Obrolan', value: 'Setelah berhasil, role member akan otomatis diberikan seketika!', inline: false },
+        { name: 'Role & Identitas', value: 'Badge eksklusif dan opsi custom role pribadi.', inline: true },
+        { name: 'Akses & Bonus', value: 'Bonus XP leveling, izin media, dan saluran khusus Booster.', inline: true },
       ],
       content: '',
       buttons: [],
     },
   },
   template_partner: {
-    label: 'Pengajuan Kerjasama & Partner',
-    emoji: '🤝',
-    desc: 'Informasi dan syarat partnership antar komunitas Discord',
+    label: 'Kerjasama & Partnership',
+    desc: 'Syarat dan informasi pengajuan partner antar server',
     data: {
-      title: '🤝 INFORMASI KERJASAMA & PARTNERSHIP',
+      title: 'Informasi Partnership',
       titleUrl: null,
-      description:
-        'Komunitas kami selalu terbuka untuk menjalin kemitraan dan kolaborasi sehat dengan server Discord lain!\n\n' +
-        'Silakan pelajari kriteria dan persyaratan kerjasama di bawah ini sebelum menghubungi tim kami:',
-      color: '#9B59B6',
-      authorName: 'Divisi Hubungan Komunitas',
+      description: 'Kami terbuka untuk kolaborasi dengan komunitas aktif yang sejalan dengan aturan Discord.',
+      color: '#8B5CF6',
+      authorName: 'Community Relations',
       authorIcon: null,
       authorUrl: null,
       thumbnail: null,
       image: null,
-      footerText: 'Partnership Team • Tumbuh dan berkembang bersama',
+      footerText: 'Hubungi tim melalui pusat tiket untuk mengajukan kerjasama',
       footerIcon: null,
       timestamp: true,
       fields: [
-        { name: '📋 Kriteria Server', value: '• Minimal 100+ anggota aktif\n• Server mematuhi ToS Discord\n• Tidak mengandung konten berbahaya/SARA', inline: true },
-        { name: '🎁 Keuntungan Kerjasama', value: '• Promosi silang di saluran partner\n• Peran perwakilan partner\n• Kolaborasi event bersama', inline: true },
-      ],
-      content: '',
-      buttons: [],
-    },
-  },
-  template_store: {
-    label: 'Donasi & Dukungan Komunitas',
-    emoji: '💳',
-    desc: 'Informasi dukungan dana, donasi, atau item komunitas',
-    data: {
-      title: '☕ DUKUNGAN & DONASI SERVER',
-      titleUrl: null,
-      description:
-        'Server ini dikelola secara sukarela untuk menyediakan tempat berkumpul yang asyik bagi semua orang.\n\n' +
-        'Jika Anda ingin mendukung operasional bot, sewa VPS server, atau pendanaan event, Anda dapat berdonasi melalui tautan resmi di bawah:',
-      color: '#F59E0B',
-      authorName: 'Dukungan Komunitas',
-      authorIcon: null,
-      authorUrl: null,
-      thumbnail: null,
-      image: null,
-      footerText: 'Terima kasih sebesar-besarnya atas setiap dukungan Anda! ❤️',
-      footerIcon: null,
-      timestamp: true,
-      fields: [
-        { name: '💳 Platform Donasi', value: 'Saweria / Trakteer / QRIS / Bank Transfer', inline: true },
-        { name: '🎁 Hadiah Donatur', value: 'Role Donatur Spesial + Badge Profil + Akses VIP', inline: true },
+        { name: 'Persyaratan', value: '- Server aktif dan terkelola dengan baik\n- Mematuhi Discord ToS & Guidelines', inline: true },
+        { name: 'Keuntungan', value: '- Promosi silang di saluran partner\n- Peran perwakilan partner', inline: true },
       ],
       content: '',
       buttons: [],
     },
   },
   template_faq: {
-    label: 'Tanya Jawab Komunitas (FAQ)',
-    emoji: '❓',
-    desc: 'Pertanyaan yang sering diajukan seputar server dan bot',
+    label: 'Tanya Jawab (FAQ)',
+    desc: 'Daftar jawaban cepat atas pertanyaan umum member',
     data: {
-      title: '❓ FREQUENTLY ASKED QUESTIONS (FAQ)',
+      title: 'Pertanyaan Umum (FAQ)',
       titleUrl: null,
-      description: 'Punya pertanyaan seputar cara kerja server atau bot? Temukan jawabannya di sini:',
-      color: '#10B981',
-      authorName: 'Pusat Bantuan & Tanya Jawab',
+      description: 'Temukan jawaban cepat seputar penggunaan fitur dan aturan server di bawah ini.',
+      color: '#475569',
+      authorName: 'Pusat Informasi',
       authorIcon: null,
       authorUrl: null,
       thumbnail: null,
       image: null,
-      footerText: 'Masih punya pertanyaan? Buat tiket di saluran bantuan!',
+      footerText: 'Masih perlu bantuan? Buka tiket di saluran bantuan.',
       footerIcon: null,
       timestamp: true,
       fields: [
-        { name: 'Q: Bagaimana cara mendapatkan role khusus?', value: 'A: Kunjungi saluran reaction roles atau aktif mengobrol di obrolan umum.', inline: false },
-        { name: 'Q: Siapa yang harus dihubungi jika ada kendala?', value: 'A: Gunakan perintah `/report` atau buka tiket di pusat bantuan.', inline: false },
-        { name: 'Q: Bagaimana cara memutar lagu di voice?', value: 'A: Masuk ke room voice dan gunakan perintah `/play <judul lagu>`.', inline: false },
+        { name: 'Bagaimana cara mengambil role?', value: 'Gunakan panel Reaction Roles pada saluran pengambilan role.', inline: false },
+        { name: 'Bagaimana cara melaporkan pelanggaran?', value: 'Gunakan perintah `/report` atau buka tiket bantuan.', inline: false },
       ],
       content: '',
       buttons: [],
     },
   },
   template_maintenance: {
-    label: 'Pemberitahuan Pemeliharaan (Maintenance)',
-    emoji: '🚨',
-    desc: 'Pemberitahuan jadwal perbaikan atau downtime server',
+    label: 'Pemberitahuan Maintenance',
+    desc: 'Info jadwal pemeliharaan sistem atau downtime',
     data: {
-      title: '⚠️ PEMBERITAHUAN JADWAL PEMELIHARAAN SISTEM',
+      title: 'Jadwal Pemeliharaan Sistem',
       titleUrl: null,
-      description:
-        'Mohon perhatian seluruh anggota komunitas. Akan dilakukan pemeliharaan sistem rutin (*Scheduled Maintenance*) pada server & bot kami.',
+      description: 'Akan dilakukan pemeliharaan rutin untuk meningkatkan performa dan stabilitas layanan.',
       color: '#F97316',
-      authorName: 'Tim Operasional Teknis',
+      authorName: 'Operasional Teknis',
       authorIcon: null,
       authorUrl: null,
       thumbnail: null,
       image: null,
-      footerText: 'Mohon maaf atas ketidaknyamanan yang ditimbulkan.',
+      footerText: 'Mohon maaf atas ketidaknyamanan sementara',
       footerIcon: null,
       timestamp: true,
       fields: [
-        { name: '⏰ Jadwal Pemeliharaan', value: 'Hari ini pukul 23:00 - 01:00 WIB (Estimasi: 2 Jam)', inline: true },
-        { name: '🔧 Dampak Layanan', value: 'Bot akan offline sementara dan fitur voice otomatis dinonaktifkan.', inline: true },
-      ],
-      content: '',
-      buttons: [],
-    },
-  },
-  template_event: {
-    label: 'Jadwal Acara & Stage Voice',
-    emoji: '🎙️',
-    desc: 'Jadwal podcast, nobar, atau acara komunitas mingguan',
-    data: {
-      title: '🎙️ JADWAL ACARA & PODCAST KOMUNITAS',
-      titleUrl: null,
-      description:
-        'Jangan lewatkan acara seru bersama akhir pekan ini! Kami akan berbincang santai, bermain kuis berhadiah, dan bernyanyi bersama di Stage Room.\n\n' +
-        'Pasang pengingat Anda sekarang dan ajak teman-teman kalian!',
-      color: '#8B5CF6',
-      authorName: 'Community Events',
-      authorIcon: null,
-      authorUrl: null,
-      thumbnail: null,
-      image: null,
-      footerText: 'Sampai jumpa di room suara! 🎧',
-      footerIcon: null,
-      timestamp: true,
-      fields: [
-        { name: '📅 Tanggal & Hari', value: 'Sabtu Malam Minggu', inline: true },
-        { name: '⏰ Waktu Acara', value: 'Mulai Pukul 20:00 WIB', inline: true },
-        { name: '📍 Lokasi Room', value: 'Saluran Stage / Main Lounge', inline: true },
+        { name: 'Estimasi Waktu', value: '23:00 – 01:00 WIB (± 2 jam)', inline: true },
+        { name: 'Dampak', value: 'Beberapa fitur otomatis mungkin tidak merespons sementara.', inline: true },
       ],
       content: '',
       buttons: [],
     },
   },
   template_blank: {
-    label: 'Embed Bersih (Blank Canvas)',
-    emoji: '📄',
-    desc: 'Mulai dari kanvas kosong dan bangun sesuka Anda',
+    label: 'Kanvas Kosong (Minimal)',
+    desc: 'Mulai dari nol dengan desain bersih',
     data: {
-      title: 'Judul Embed Baru',
+      title: 'Judul Embed',
       titleUrl: null,
-      description: 'Ini adalah preview embed Anda. Gunakan tombol dan menu di bawah untuk menyesuaikan judul, deskripsi, warna, foto/GIF, kolom informasi (field), serta tombol tautan!',
-      color: '#5865F2',
+      description: 'Tulis isi embed Anda di sini menggunakan tombol **Judul & Deskripsi**.',
+      color: '#2B2D31',
       authorName: '',
       authorIcon: null,
       authorUrl: null,
@@ -424,7 +342,7 @@ const TEMPLATES = {
       image: null,
       footerText: '',
       footerIcon: null,
-      timestamp: true,
+      timestamp: false,
       fields: [],
       content: '',
       buttons: [],
@@ -432,47 +350,89 @@ const TEMPLATES = {
   },
 };
 
-/**
- * Mengambil atau membuat draf embed untuk pengguna tertentu di guild
- */
-function getOrCreateDraft(guildId, userId) {
+function createDefaultDraft(guildId, userId, targetChannelId = null) {
+  return {
+    guildId,
+    userId,
+    targetChannelId,
+    editMessageId: null,
+    editChannelId: null,
+    activeTab: 'content', // 'content' | 'style' | 'structure' | 'tools'
+    view: 'studio', // 'studio' | 'fields' | 'presets'
+    selectedFieldIdx: 0,
+    selectedPresetName: null,
+    content: '',
+    title: 'Judul Embed',
+    titleUrl: null,
+    description:
+      'Ini adalah pratinjau langsung (live preview) embed Anda.\n' +
+      'Gunakan tab di bawah untuk menyunting teks, warna, media, field, tombol tautan, atau memuat template siap pakai.',
+    color: '#2B2D31',
+    authorName: '',
+    authorIcon: null,
+    authorUrl: null,
+    thumbnail: null,
+    image: null,
+    footerText: '',
+    footerIcon: null,
+    timestamp: true,
+    fields: [],
+    buttons: [],
+    history: [],
+    notice: null,
+    isPublishing: false,
+    updatedAt: Date.now(),
+  };
+}
+
+function snapshotDraftState(draft) {
+  return {
+    content: draft.content || '',
+    title: draft.title || '',
+    titleUrl: draft.titleUrl || null,
+    description: draft.description || '',
+    color: draft.color || '#2B2D31',
+    authorName: draft.authorName || '',
+    authorIcon: draft.authorIcon || null,
+    authorUrl: draft.authorUrl || null,
+    thumbnail: draft.thumbnail || null,
+    image: draft.image || null,
+    footerText: draft.footerText || '',
+    footerIcon: draft.footerIcon || null,
+    timestamp: Boolean(draft.timestamp),
+    fields: JSON.parse(JSON.stringify(draft.fields || [])),
+    buttons: JSON.parse(JSON.stringify(draft.buttons || [])),
+  };
+}
+
+function pushHistory(draft) {
+  if (!Array.isArray(draft.history)) draft.history = [];
+  draft.history.push(snapshotDraftState(draft));
+  if (draft.history.length > MAX_HISTORY) {
+    draft.history.shift();
+  }
+}
+
+function undoDraft(draft) {
+  if (!Array.isArray(draft.history) || draft.history.length === 0) {
+    return false;
+  }
+  const prev = draft.history.pop();
+  Object.assign(draft, prev);
+  draft.notice = 'Perubahan terakhir berhasil dikembalikan (Undo).';
+  saveDraft(draft);
+  return true;
+}
+
+function getOrCreateDraft(guildId, userId, defaultChannelId = null) {
   const key = `${guildId}_${userId}`;
   let draft = embedDrafts.get(key);
 
   if (!draft) {
-    draft = {
-      guildId,
-      userId,
-      targetChannelId: null,
-      editMessageId: null,
-      editChannelId: null,
-      content: '',
-      title: 'Judul Embed Baru',
-      titleUrl: null,
-      description:
-        'Ini adalah preview live dari embed yang sedang Anda rancang.\n\n' +
-        '✨ **Pusat Kontrol Visual:**\n' +
-        '• Klik **📝 Teks & Judul** untuk mengatur teks judul, markdown deskripsi, dan pesan luar.\n' +
-        '• Klik **🎨 Warna** untuk mengatur warna tepi embed (hex atau preset).\n' +
-        '• Klik **🖼️ Banner** & **📷 Thumbnail** untuk memasang foto atau animasi Tenor GIF.\n' +
-        '• Klik **🔘 Tombol Link** untuk menyematkan tombol website/partner di bawah embed.\n' +
-        '• Klik **➕ Tambah Field** & **📋 Kelola Field** untuk kolom data terstruktur.\n' +
-        '• Pilih **📋 Template** untuk langsung menerapkan desain profesional siap pakai.\n' +
-        '• Klik **🚀 Kirim Sekarang** (atau Simpan) setelah selesai merancang!',
-      color: '#5865F2',
-      authorName: '',
-      authorIcon: null,
-      authorUrl: null,
-      thumbnail: null,
-      image: null,
-      footerText: '',
-      footerIcon: null,
-      timestamp: true,
-      fields: [],
-      buttons: [], // [{ label: 'Website', url: 'https://...', emoji: '🌐' }]
-      updatedAt: Date.now(),
-    };
+    draft = createDefaultDraft(guildId, userId, defaultChannelId);
     embedDrafts.set(key, draft);
+  } else if (!draft.targetChannelId && defaultChannelId) {
+    draft.targetChannelId = defaultChannelId;
   }
 
   return draft;
@@ -488,21 +448,42 @@ function deleteDraft(guildId, userId) {
   embedDrafts.delete(`${guildId}_${userId}`);
 }
 
-/**
- * Memuat pesan Discord yang sudah ada ke dalam draft untuk diedit (Edit Mode)
- */
+function applyDataToDraft(draft, data, recordHistory = true) {
+  if (recordHistory) pushHistory(draft);
+  draft.title = data.title ?? '';
+  draft.titleUrl = data.titleUrl || null;
+  draft.description = data.description ?? '';
+  draft.color = resolveColor(data.color || '#2B2D31');
+  draft.authorName = data.authorName || '';
+  draft.authorIcon = data.authorIcon || null;
+  draft.authorUrl = data.authorUrl || null;
+  draft.thumbnail = data.thumbnail || null;
+  draft.image = data.image || null;
+  draft.footerText = data.footerText || '';
+  draft.footerIcon = data.footerIcon || null;
+  draft.timestamp = Boolean(data.timestamp);
+  draft.fields = JSON.parse(JSON.stringify(Array.isArray(data.fields) ? data.fields.slice(0, 25) : []));
+  draft.content = data.content || '';
+  draft.buttons = JSON.parse(JSON.stringify(Array.isArray(data.buttons) ? data.buttons.slice(0, 5) : []));
+  saveDraft(draft);
+  return draft;
+}
+
 function loadMessageIntoDraft(message, draft) {
+  pushHistory(draft);
   draft.editMessageId = message.id;
   draft.editChannelId = message.channelId;
   draft.targetChannelId = message.channelId;
+  draft.view = 'studio';
+  draft.activeTab = 'content';
   draft.content = message.content || '';
 
-  const firstEmbed = message.embeds[0];
+  const firstEmbed = message.embeds?.[0];
   if (firstEmbed) {
     draft.title = firstEmbed.title || '';
     draft.titleUrl = firstEmbed.url || null;
     draft.description = firstEmbed.description || '';
-    draft.color = firstEmbed.color ? `#${firstEmbed.color.toString(16).padStart(6, '0')}` : '#5865F2';
+    draft.color = firstEmbed.color ? `#${firstEmbed.color.toString(16).padStart(6, '0')}`.toUpperCase() : '#2B2D31';
     draft.authorName = firstEmbed.author?.name || '';
     draft.authorIcon = firstEmbed.author?.iconURL || null;
     draft.authorUrl = firstEmbed.author?.url || null;
@@ -511,75 +492,75 @@ function loadMessageIntoDraft(message, draft) {
     draft.footerText = firstEmbed.footer?.text || '';
     draft.footerIcon = firstEmbed.footer?.iconURL || null;
     draft.timestamp = Boolean(firstEmbed.timestamp);
-
     draft.fields = (firstEmbed.fields || []).map((f) => ({
       name: f.name,
       value: f.value,
       inline: Boolean(f.inline),
     }));
+  } else {
+    draft.title = '';
+    draft.titleUrl = null;
+    draft.description = '';
+    draft.fields = [];
   }
 
-  // Muat link buttons dari components jika ada
   draft.buttons = [];
-  if (message.components && message.components.length > 0) {
+  if (Array.isArray(message.components)) {
     for (const row of message.components) {
-      if (row.components) {
-        for (const comp of row.components) {
-          if (comp.url && draft.buttons.length < 5) {
-            draft.buttons.push({
-              label: comp.label || 'Tautan',
-              url: comp.url,
-              emoji: comp.emoji?.name || null,
-            });
-          }
+      for (const comp of row.components || []) {
+        if (comp.url && draft.buttons.length < 5) {
+          const emojiVal = comp.emoji?.id
+            ? `<${comp.emoji.animated ? 'a' : ''}:${comp.emoji.name}:${comp.emoji.id}>`
+            : comp.emoji?.name || null;
+          draft.buttons.push({
+            label: comp.label || 'Tautan',
+            url: comp.url,
+            emoji: sanitizeButtonEmoji(emojiVal),
+          });
         }
       }
     }
   }
 
-  draft.notice = `Pesan terkirim ID \`${message.id}\` berhasil dimuat ke dalam studio untuk pengeditan live!`;
+  draft.notice = `Pesan \`${message.id}\` berhasil dimuat ke Mode Edit.`;
   saveDraft(draft);
   return draft;
 }
 
-/**
- * Membangun objek EmbedBuilder Discord
- */
 function buildDiscordEmbed(draft) {
-  const embed = new EmbedBuilder();
-  embed.setColor(resolveColor(draft.color));
+  const embed = new EmbedBuilder().setColor(resolveColor(draft.color));
 
   if (draft.title) {
     embed.setTitle(draft.title.slice(0, 256));
-    if (draft.titleUrl && draft.titleUrl.startsWith('http')) {
+    if (draft.titleUrl && isValidHttpUrl(draft.titleUrl)) {
       embed.setURL(draft.titleUrl);
     }
   }
 
   if (draft.description) {
-    embed.setDescription(draft.description.slice(0, 4000));
+    embed.setDescription(draft.description.slice(0, 4096));
   }
 
   if (draft.authorName) {
     embed.setAuthor({
       name: draft.authorName.slice(0, 256),
-      iconURL: draft.authorIcon && draft.authorIcon.startsWith('http') ? draft.authorIcon : undefined,
-      url: draft.authorUrl && draft.authorUrl.startsWith('http') ? draft.authorUrl : undefined,
+      iconURL: draft.authorIcon && isValidHttpUrl(draft.authorIcon) ? draft.authorIcon : undefined,
+      url: draft.authorUrl && isValidHttpUrl(draft.authorUrl) ? draft.authorUrl : undefined,
     });
   }
 
-  if (draft.thumbnail && draft.thumbnail.startsWith('http')) {
+  if (draft.thumbnail && isValidHttpUrl(draft.thumbnail)) {
     embed.setThumbnail(draft.thumbnail);
   }
 
-  if (draft.image && draft.image.startsWith('http')) {
+  if (draft.image && isValidHttpUrl(draft.image)) {
     embed.setImage(draft.image);
   }
 
   if (draft.footerText) {
     embed.setFooter({
       text: draft.footerText.slice(0, 2048),
-      iconURL: draft.footerIcon && draft.footerIcon.startsWith('http') ? draft.footerIcon : undefined,
+      iconURL: draft.footerIcon && isValidHttpUrl(draft.footerIcon) ? draft.footerIcon : undefined,
     });
   }
 
@@ -587,7 +568,7 @@ function buildDiscordEmbed(draft) {
     embed.setTimestamp();
   }
 
-  if (draft.fields && draft.fields.length > 0) {
+  if (Array.isArray(draft.fields) && draft.fields.length > 0) {
     draft.fields.slice(0, 25).forEach((f) => {
       if (f.name && f.value) {
         embed.addFields({
@@ -599,27 +580,39 @@ function buildDiscordEmbed(draft) {
     });
   }
 
+  // Fallback jika user mengosongkan seluruh isi saat preview agar Discord API tidak menolak render preview
+  const isEmpty =
+    !draft.title &&
+    !draft.description &&
+    !draft.authorName &&
+    !draft.footerText &&
+    !draft.image &&
+    !draft.thumbnail &&
+    (!draft.fields || draft.fields.length === 0);
+
+  if (isEmpty) {
+    embed.setDescription('*Kanvas kosong — isi minimal judul, deskripsi, field, atau gambar sebelum mengirim.*');
+  }
+
   return embed;
 }
 
-/**
- * Membangun ActionRow Link Buttons jika ada
- */
 function buildLinkButtonsRow(draft) {
-  if (!draft.buttons || draft.buttons.length === 0) return null;
+  if (!Array.isArray(draft.buttons) || draft.buttons.length === 0) return null;
 
-  const validButtons = draft.buttons.slice(0, 5).filter((b) => b.url && b.url.startsWith('http'));
+  const validButtons = draft.buttons.slice(0, 5).filter((b) => b.label && isValidHttpUrl(b.url));
   if (validButtons.length === 0) return null;
 
   const row = new ActionRowBuilder();
   for (const b of validButtons) {
     const btn = new ButtonBuilder()
       .setStyle(ButtonStyle.Link)
-      .setLabel((b.label || 'Tautan').slice(0, 80))
+      .setLabel(String(b.label).slice(0, 80))
       .setURL(b.url);
 
-    if (b.emoji) {
-      btn.setEmoji(b.emoji);
+    const safeEmoji = sanitizeButtonEmoji(b.emoji);
+    if (safeEmoji) {
+      btn.setEmoji(safeEmoji);
     }
     row.addComponents(btn);
   }
@@ -628,151 +621,495 @@ function buildLinkButtonsRow(draft) {
 }
 
 /**
- * Membangun Tampilan Studio Interaktif Lengkap (Live Preview + Tombol Kontrol)
+ * In-Place Sub-View: Kelola Field (Edit, Inline, Geser Atas/Bawah, Hapus)
  */
-function buildStudioView(draft) {
-  const previewEmbed = buildDiscordEmbed(draft);
+function buildFieldManagerView(draft) {
+  const fields = Array.isArray(draft.fields) ? draft.fields : [];
+  if (fields.length === 0) {
+    draft.view = 'studio';
+    return buildStudioView(draft);
+  }
 
-  const targetChannelText = draft.targetChannelId ? `<#${draft.targetChannelId}>` : '*(Saluran saat ini)*';
-  const isEditing = Boolean(draft.editMessageId);
-  const editBanner = isEditing
-    ? `✏️ **MODE EDIT PESAN TERPASANG:** Mengedit Pesan ID \`${draft.editMessageId}\` di <#${draft.editChannelId}>\n`
-    : '';
+  const idx = Math.max(0, Math.min(draft.selectedFieldIdx || 0, fields.length - 1));
+  draft.selectedFieldIdx = idx;
+  const activeField = fields[idx];
 
-  const bannerStatus = draft.image
-    ? draft.image.includes('tenor.com')
-      ? '`[Tenor GIF]`'
-      : draft.image.includes('giphy.com')
-      ? '`[Giphy GIF]`'
-      : '`[Foto Aktif]`'
-    : '`[Kosong]`';
+  const listLines = fields.map((f, i) => {
+    const marker = i === idx ? '▸ ' : '  ';
+    const layoutTag = f.inline ? 'Inline' : 'Full';
+    return `${marker}\`${i + 1}.\` **${f.name.slice(0, 60)}** — \`${layoutTag}\``;
+  });
 
-  const thumbStatus = draft.thumbnail ? '`[Foto/GIF Aktif]`' : '`[Kosong]`';
-  const btnCount = draft.buttons?.length || 0;
-  const noticeText = draft.notice ? `> 💡 **Info:** ${draft.notice}\n` : '';
+  const embed = new EmbedBuilder()
+    .setColor('#2B2D31')
+    .setTitle(`Kelola Field Embed (${fields.length}/25)`)
+    .setDescription(listLines.join('\n'))
+    .addFields({
+      name: `Terpilih: Field #${idx + 1} (${activeField.inline ? 'Sejajar / Inline' : 'Baris Penuh'})`,
+      value: `**Judul:** ${activeField.name}\n**Isi:**\n${activeField.value.slice(0, 600)}`,
+      inline: false,
+    })
+    .setFooter({ text: 'Pilih field di menu bawah untuk mengedit, mengubah posisi, atau menghapus.' });
+
+  const noticeLine = draft.notice ? `> ${draft.notice}\n` : '';
   draft.notice = null;
 
-  const headerContent =
-    `🛠️ **LIVE EMBED BUILDER STUDIO 2.0**\n` +
-    editBanner +
-    `Saluran Target: ${targetChannelText} | Warna: \`${resolveColor(draft.color)}\` | Kolom Field: \`${draft.fields?.length || 0}/25\`\n` +
-    `🖼️ Banner: ${bannerStatus} | 📷 Thumb: ${thumbStatus} | 🔘 Tombol Link: \`${btnCount}/5\`\n` +
-    noticeText +
-    (draft.content ? `> **Pesan Luar:** ${draft.content}\n` : '') +
-    `────────────────────────────────────────────────────`;
+  const selectRow = new ActionRowBuilder().addComponents(
+    new StringSelectMenuBuilder()
+      .setCustomId('embed_select_field_item')
+      .setPlaceholder('Pilih field yang ingin dikelola...')
+      .addOptions(
+        fields.slice(0, 25).map((f, i) =>
+          new StringSelectMenuOptionBuilder()
+            .setValue(String(i))
+            .setLabel(`#${i + 1} ${f.name.slice(0, 75)}`)
+            .setDescription(`${f.inline ? 'Inline' : 'Full'} • ${f.value.replace(/\s+/g, ' ').slice(0, 75)}`)
+            .setDefault(i === idx)
+        )
+      )
+  );
 
-  // Row 1: Konten Utama (Teks, Warna, Banner, Thumb, Tombol Link)
-  const row1 = new ActionRowBuilder().addComponents(
+  const actionRow1 = new ActionRowBuilder().addComponents(
     new ButtonBuilder()
-      .setCustomId('embed_btn_text')
-      .setLabel('Teks & Judul')
-      .setEmoji('📝')
+      .setCustomId('embed_field_edit')
+      .setLabel('Edit Field')
       .setStyle(ButtonStyle.Primary),
     new ButtonBuilder()
-      .setCustomId('embed_btn_color')
-      .setLabel('Warna')
-      .setEmoji('🎨')
+      .setCustomId('embed_field_toggle_inline')
+      .setLabel(activeField.inline ? 'Ubah ke Baris Penuh' : 'Ubah ke Inline')
       .setStyle(ButtonStyle.Secondary),
     new ButtonBuilder()
-      .setCustomId('embed_btn_image')
-      .setLabel('Banner Foto/GIF')
-      .setEmoji('🖼️')
-      .setStyle(ButtonStyle.Secondary),
-    new ButtonBuilder()
-      .setCustomId('embed_btn_thumb')
-      .setLabel('Thumbnail')
-      .setEmoji('📷')
-      .setStyle(ButtonStyle.Secondary),
-    new ButtonBuilder()
-      .setCustomId('embed_btn_buttons')
-      .setLabel(`Tombol Link (${btnCount})`)
-      .setEmoji('🔘')
+      .setCustomId('embed_field_up')
+      .setLabel('Geser Atas')
       .setStyle(ButtonStyle.Secondary)
+      .setDisabled(idx === 0),
+    new ButtonBuilder()
+      .setCustomId('embed_field_down')
+      .setLabel('Geser Bawah')
+      .setStyle(ButtonStyle.Secondary)
+      .setDisabled(idx >= fields.length - 1),
+    new ButtonBuilder()
+      .setCustomId('embed_field_delete')
+      .setLabel('Hapus Field')
+      .setStyle(ButtonStyle.Danger)
   );
 
-  // Row 2: Detail & Struktur (Author, Footer, Tambah Field, Kelola Field, Simpan Preset)
-  const row2 = new ActionRowBuilder().addComponents(
-    new ButtonBuilder()
-      .setCustomId('embed_btn_author')
-      .setLabel('Author')
-      .setEmoji('👤')
-      .setStyle(ButtonStyle.Secondary),
-    new ButtonBuilder()
-      .setCustomId('embed_btn_footer')
-      .setLabel('Footer & Jam')
-      .setEmoji('👣')
-      .setStyle(ButtonStyle.Secondary),
+  const actionRow2 = new ActionRowBuilder().addComponents(
     new ButtonBuilder()
       .setCustomId('embed_btn_addfield')
-      .setLabel('Tambah Field')
-      .setEmoji('➕')
+      .setLabel('Tambah Field Baru')
       .setStyle(ButtonStyle.Success)
-      .setDisabled((draft.fields?.length || 0) >= 25),
+      .setDisabled(fields.length >= 25),
     new ButtonBuilder()
-      .setCustomId('embed_btn_managefields')
-      .setLabel(`Kelola Field (${draft.fields?.length || 0})`)
-      .setEmoji('📋')
+      .setCustomId('embed_btn_back_studio')
+      .setLabel('Kembali ke Studio')
       .setStyle(ButtonStyle.Secondary)
-      .setDisabled(!draft.fields || draft.fields.length === 0),
+  );
+
+  return {
+    content: `${noticeLine}**Embed Builder Studio**  •  Kelola Field`,
+    embeds: [embed],
+    components: [selectRow, actionRow1, actionRow2],
+  };
+}
+
+/**
+ * In-Place Sub-View: Kelola Preset Server (Muat, Timpa, Hapus)
+ */
+function buildPresetManagerView(draft) {
+  const guildPresets = getGuildPresets(draft.guildId);
+  const presetEntries = Object.values(guildPresets);
+
+  const noticeLine = draft.notice ? `> ${draft.notice}\n` : '';
+  draft.notice = null;
+
+  if (presetEntries.length === 0) {
+    const emptyEmbed = new EmbedBuilder()
+      .setColor('#2B2D31')
+      .setTitle('Preset Tersimpan Server (0)')
+      .setDescription(
+        'Belum ada preset embed yang tersimpan di server ini.\n' +
+        'Klik **Simpan Draft Sekarang** di bawah untuk menyimpan desain aktif sebagai preset yang dapat dipakai ulang kapan saja.'
+      );
+
+    const row = new ActionRowBuilder().addComponents(
+      new ButtonBuilder()
+        .setCustomId('embed_btn_savepreset')
+        .setLabel('Simpan Draft Sekarang')
+        .setStyle(ButtonStyle.Primary),
+      new ButtonBuilder()
+        .setCustomId('embed_btn_back_studio')
+        .setLabel('Kembali ke Studio')
+        .setStyle(ButtonStyle.Secondary)
+    );
+
+    return {
+      content: `${noticeLine}**Embed Builder Studio**  •  Preset Server`,
+      embeds: [emptyEmbed],
+      components: [row],
+    };
+  }
+
+  let selected = presetEntries.find((p) => p.name === draft.selectedPresetName);
+  if (!selected) {
+    selected = presetEntries[0];
+    draft.selectedPresetName = selected.name;
+  }
+
+  const listLines = presetEntries.slice(0, 20).map((p) => {
+    const marker = p.name === selected.name ? '▸ ' : '  ';
+    const titlePreview = p.data?.title ? p.data.title.slice(0, 45) : '(Tanpa Judul)';
+    return `${marker}\`${p.name}\` — ${titlePreview} • \`${p.data?.fields?.length || 0} field\``;
+  });
+
+  const updatedUnix = selected.updatedAt ? Math.floor(new Date(selected.updatedAt).getTime() / 1000) : null;
+
+  const embed = new EmbedBuilder()
+    .setColor('#2B2D31')
+    .setTitle(`Preset Tersimpan Server (${presetEntries.length})`)
+    .setDescription(listLines.join('\n'))
+    .addFields({
+      name: `Terpilih: ${selected.name}`,
+      value:
+        `**Judul:** ${selected.data?.title || '*(Tanpa judul)*'}\n` +
+        `**Warna:** \`${resolveColor(selected.data?.color)}\`  •  **Field:** \`${selected.data?.fields?.length || 0}\`  •  **Tombol:** \`${selected.data?.buttons?.length || 0}\`\n` +
+        `**Disimpan oleh:** ${selected.savedBy || 'Staff'}${updatedUnix ? ` • <t:${updatedUnix}:R>` : ''}`,
+      inline: false,
+    });
+
+  const selectRow = new ActionRowBuilder().addComponents(
+    new StringSelectMenuBuilder()
+      .setCustomId('embed_select_preset_item')
+      .setPlaceholder('Pilih preset server...')
+      .addOptions(
+        presetEntries.slice(0, 25).map((p) =>
+          new StringSelectMenuOptionBuilder()
+            .setValue(p.name)
+            .setLabel(p.name.slice(0, 80))
+            .setDescription((p.data?.title || 'Preset tersimpan').slice(0, 90))
+            .setDefault(p.name === selected.name)
+        )
+      )
+  );
+
+  const actionRow = new ActionRowBuilder().addComponents(
+    new ButtonBuilder()
+      .setCustomId('embed_preset_load')
+      .setLabel('Muat ke Kanvas')
+      .setStyle(ButtonStyle.Success),
     new ButtonBuilder()
       .setCustomId('embed_btn_savepreset')
-      .setLabel('Simpan Preset')
-      .setEmoji('💾')
+      .setLabel('Simpan Preset Baru')
+      .setStyle(ButtonStyle.Primary),
+    new ButtonBuilder()
+      .setCustomId('embed_preset_delete')
+      .setLabel('Hapus Preset')
+      .setStyle(ButtonStyle.Danger),
+    new ButtonBuilder()
+      .setCustomId('embed_btn_back_studio')
+      .setLabel('Kembali ke Studio')
       .setStyle(ButtonStyle.Secondary)
   );
 
-  // Row 3: Pilihan Template Siap Pakai
-  const templateOptions = Object.entries(TEMPLATES).map(([key, t]) =>
-    new StringSelectMenuOptionBuilder()
-      .setValue(key)
-      .setLabel(t.label)
-      .setEmoji(t.emoji)
-      .setDescription(t.desc.slice(0, 100))
+  return {
+    content: `${noticeLine}**Embed Builder Studio**  •  Preset Server`,
+    embeds: [embed],
+    components: [selectRow, actionRow],
+  };
+}
+
+/**
+ * Membangun Tampilan Utama Studio 3.0 (Minimalis, Bertab, Live Preview 1:1)
+ */
+function buildStudioView(draft) {
+  if (draft.view === 'fields') return buildFieldManagerView(draft);
+  if (draft.view === 'presets') return buildPresetManagerView(draft);
+
+  const previewEmbed = buildDiscordEmbed(draft);
+  const validation = validateEmbedPayload(draft);
+  const guildPresets = Object.values(getGuildPresets(draft.guildId));
+
+  const activeTab = draft.activeTab || 'content';
+  const isEditing = Boolean(draft.editMessageId && draft.editChannelId);
+  const targetChannelText = isEditing
+    ? `<#${draft.editChannelId}>`
+    : draft.targetChannelId
+      ? `<#${draft.targetChannelId}>`
+      : '*(Saluran saat ini)*';
+
+  const fieldCount = draft.fields?.length || 0;
+  const btnCount = draft.buttons?.length || 0;
+  const historyCount = draft.history?.length || 0;
+
+  const statusParts = [
+    `**Embed Builder Studio**`,
+    isEditing ? `Mode Edit (\`${draft.editMessageId}\`)` : `Target: ${targetChannelText}`,
+    `\`${resolveColor(draft.color)}\``,
+    `\`${validation.totalCharacters}/6000\` karakter`,
+  ];
+
+  const metaParts = [
+    `Field: \`${fieldCount}/25\``,
+    `Tombol Link: \`${btnCount}/5\``,
+    `Timestamp: \`${draft.timestamp ? 'ON' : 'OFF'}\``,
+    `Preset Server: \`${guildPresets.length}\``,
+  ];
+
+  const extraLines = [];
+  if (draft.content) {
+    extraLines.push(`> **Pesan Luar:** ${draft.content.slice(0, 180)}`);
+  }
+  if (btnCount > 0) {
+    const btnNames = draft.buttons.map((b) => `\`${b.label}\``).join(', ');
+    extraLines.push(`> **Tombol Terpasang:** ${btnNames}`);
+  }
+  if (!validation.valid) {
+    extraLines.push(`> **Periksa Sebelum Kirim:** ${validation.errors[0]}`);
+  } else if (draft.notice) {
+    extraLines.push(`> ${draft.notice}`);
+  }
+  draft.notice = null;
+
+  const headerContent = [
+    statusParts.join('  •  '),
+    metaParts.join('  •  '),
+    ...extraLines,
+  ].join('\n');
+
+  // Row 1: Tab Switcher + Undo
+  const row1 = new ActionRowBuilder().addComponents(
+    new ButtonBuilder()
+      .setCustomId('embed_tab|content')
+      .setLabel('Konten')
+      .setStyle(activeTab === 'content' ? ButtonStyle.Primary : ButtonStyle.Secondary),
+    new ButtonBuilder()
+      .setCustomId('embed_tab|style')
+      .setLabel('Media & Gaya')
+      .setStyle(activeTab === 'style' ? ButtonStyle.Primary : ButtonStyle.Secondary),
+    new ButtonBuilder()
+      .setCustomId('embed_tab|structure')
+      .setLabel('Field & Tombol')
+      .setStyle(activeTab === 'structure' ? ButtonStyle.Primary : ButtonStyle.Secondary),
+    new ButtonBuilder()
+      .setCustomId('embed_tab|tools')
+      .setLabel('Preset & Alat')
+      .setStyle(activeTab === 'tools' ? ButtonStyle.Primary : ButtonStyle.Secondary),
+    new ButtonBuilder()
+      .setCustomId('embed_btn_undo')
+      .setLabel(`Undo${historyCount > 0 ? ` (${historyCount})` : ''}`)
+      .setStyle(ButtonStyle.Secondary)
+      .setDisabled(historyCount === 0)
   );
 
-  const row3 = new ActionRowBuilder().addComponents(
-    new StringSelectMenuBuilder()
-      .setCustomId('embed_select_template')
-      .setPlaceholder('📋 Terapkan Template Siap Pakai (Announcement, Rules, Boost, dll)...')
-      .addOptions(templateOptions)
-  );
+  // Row 2: Contextual Tools per Tab
+  let row2;
+  if (activeTab === 'content') {
+    row2 = new ActionRowBuilder().addComponents(
+      new ButtonBuilder()
+        .setCustomId('embed_btn_text')
+        .setLabel('Judul & Deskripsi')
+        .setStyle(ButtonStyle.Primary),
+      new ButtonBuilder()
+        .setCustomId('embed_btn_author')
+        .setLabel('Author')
+        .setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder()
+        .setCustomId('embed_btn_footer')
+        .setLabel('Footer')
+        .setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder()
+        .setCustomId('embed_btn_toggle_timestamp')
+        .setLabel(`Timestamp: ${draft.timestamp ? 'ON' : 'OFF'}`)
+        .setStyle(draft.timestamp ? ButtonStyle.Success : ButtonStyle.Secondary),
+      new ButtonBuilder()
+        .setCustomId('embed_btn_load_msg')
+        .setLabel('Muat Pesan')
+        .setStyle(ButtonStyle.Secondary)
+    );
+  } else if (activeTab === 'style') {
+    row2 = new ActionRowBuilder().addComponents(
+      new ButtonBuilder()
+        .setCustomId('embed_btn_color')
+        .setLabel('Warna Hex')
+        .setStyle(ButtonStyle.Primary),
+      new ButtonBuilder()
+        .setCustomId('embed_btn_image')
+        .setLabel(draft.image ? 'Banner (Aktif)' : 'Banner')
+        .setStyle(draft.image ? ButtonStyle.Success : ButtonStyle.Secondary),
+      new ButtonBuilder()
+        .setCustomId('embed_btn_thumb')
+        .setLabel(draft.thumbnail ? 'Thumbnail (Aktif)' : 'Thumbnail')
+        .setStyle(draft.thumbnail ? ButtonStyle.Success : ButtonStyle.Secondary),
+      new ButtonBuilder()
+        .setCustomId('embed_btn_server_icon')
+        .setLabel('Pakai Ikon Server')
+        .setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder()
+        .setCustomId('embed_btn_clear_media')
+        .setLabel('Hapus Media')
+        .setStyle(ButtonStyle.Secondary)
+        .setDisabled(!draft.image && !draft.thumbnail)
+    );
+  } else if (activeTab === 'structure') {
+    row2 = new ActionRowBuilder().addComponents(
+      new ButtonBuilder()
+        .setCustomId('embed_btn_addfield')
+        .setLabel('Tambah Field')
+        .setStyle(ButtonStyle.Primary)
+        .setDisabled(fieldCount >= 25),
+      new ButtonBuilder()
+        .setCustomId('embed_btn_managefields')
+        .setLabel(`Kelola Field (${fieldCount})`)
+        .setStyle(ButtonStyle.Secondary)
+        .setDisabled(fieldCount === 0),
+      new ButtonBuilder()
+        .setCustomId('embed_btn_buttons')
+        .setLabel(`Tombol Link (${btnCount}/5)`)
+        .setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder()
+        .setCustomId('embed_btn_clear_fields')
+        .setLabel('Hapus Semua Field')
+        .setStyle(ButtonStyle.Secondary)
+        .setDisabled(fieldCount === 0)
+    );
+  } else {
+    row2 = new ActionRowBuilder().addComponents(
+      new ButtonBuilder()
+        .setCustomId('embed_btn_savepreset')
+        .setLabel('Simpan Preset')
+        .setStyle(ButtonStyle.Primary),
+      new ButtonBuilder()
+        .setCustomId('embed_btn_manage_presets')
+        .setLabel(`Kelola Preset (${guildPresets.length})`)
+        .setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder()
+        .setCustomId('embed_btn_json')
+        .setLabel('Import JSON')
+        .setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder()
+        .setCustomId('embed_btn_export_json')
+        .setLabel('Export .json')
+        .setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder()
+        .setCustomId('embed_btn_guide')
+        .setLabel('Panduan')
+        .setStyle(ButtonStyle.Secondary)
+    );
+  }
 
-  // Row 4: Saluran Tujuan Pengiriman
+  // Row 3: Contextual Quick Select Menu
+  let row3;
+  if (activeTab === 'style') {
+    row3 = new ActionRowBuilder().addComponents(
+      new StringSelectMenuBuilder()
+        .setCustomId('embed_select_color')
+        .setPlaceholder('Pilih warna cepat (1-klik)...')
+        .addOptions(
+          QUICK_COLOR_PALETTE.map((c) =>
+            new StringSelectMenuOptionBuilder()
+              .setValue(c.value)
+              .setLabel(c.label)
+              .setDescription(c.desc)
+              .setDefault(resolveColor(draft.color) === c.value)
+          )
+        )
+    );
+  } else if (activeTab === 'structure' && fieldCount > 0) {
+    row3 = new ActionRowBuilder().addComponents(
+      new StringSelectMenuBuilder()
+        .setCustomId('embed_select_quick_field')
+        .setPlaceholder('Pilih field untuk langsung dikelola / diedit...')
+        .addOptions(
+          draft.fields.slice(0, 25).map((f, i) =>
+            new StringSelectMenuOptionBuilder()
+              .setValue(String(i))
+              .setLabel(`#${i + 1} ${f.name.slice(0, 75)}`)
+              .setDescription(`${f.inline ? 'Inline' : 'Baris Penuh'} • ${f.value.replace(/\s+/g, ' ').slice(0, 70)}`)
+          )
+        )
+    );
+  } else {
+    const templateOptions = [];
+
+    // Server presets di bagian paling atas (maks 10 agar muat dengan 10 template bawaan)
+    for (const p of guildPresets.slice(0, 10)) {
+      templateOptions.push(
+        new StringSelectMenuOptionBuilder()
+          .setValue(`preset:${p.name}`)
+          .setLabel(`[Preset Server] ${p.name}`.slice(0, 100))
+          .setDescription((p.data?.title || 'Preset tersimpan server').slice(0, 100))
+      );
+    }
+
+    for (const [key, t] of Object.entries(TEMPLATES)) {
+      templateOptions.push(
+        new StringSelectMenuOptionBuilder()
+          .setValue(key)
+          .setLabel(t.label)
+          .setDescription(t.desc.slice(0, 100))
+      );
+    }
+
+    row3 = new ActionRowBuilder().addComponents(
+      new StringSelectMenuBuilder()
+        .setCustomId('embed_select_template')
+        .setPlaceholder(
+          guildPresets.length > 0
+            ? 'Muat Preset Server atau Template Siap Pakai...'
+            : 'Terapkan Template Siap Pakai...'
+        )
+        .addOptions(templateOptions.slice(0, 25))
+    );
+  }
+
+  // Row 4: Target Channel Selector
   const row4 = new ActionRowBuilder().addComponents(
     new ChannelSelectMenuBuilder()
       .setCustomId('embed_select_channel')
-      .setPlaceholder('📢 Pilih Saluran Discord Tujuan Pengiriman Embed...')
+      .setPlaceholder(
+        isEditing
+          ? 'Mode Edit aktif (gunakan "Kloning Baru" untuk kirim ke saluran lain)'
+          : 'Pilih saluran tujuan pengiriman embed...'
+      )
       .setChannelTypes([ChannelType.GuildText, ChannelType.GuildAnnouncement])
+      .setDisabled(isEditing)
   );
 
-  // Row 5: Aksi Utama (Publikasikan / Simpan Perubahan, JSON Import/Export, Panduan, Reset, Tutup)
-  const row5 = new ActionRowBuilder().addComponents(
+  // Row 5: Primary Action Bar
+  const row5Buttons = [
     new ButtonBuilder()
       .setCustomId('embed_btn_publish')
-      .setLabel(isEditing ? 'Simpan Perubahan' : 'Kirim Sekarang')
-      .setEmoji(isEditing ? '💾' : '🚀')
-      .setStyle(ButtonStyle.Success),
+      .setLabel(isEditing ? 'Simpan Perubahan' : 'Kirim Embed')
+      .setStyle(ButtonStyle.Success)
+      .setDisabled(!validation.valid),
     new ButtonBuilder()
-      .setCustomId('embed_btn_json')
-      .setLabel('JSON Import/Export')
-      .setEmoji('📥')
-      .setStyle(ButtonStyle.Secondary),
-    new ButtonBuilder()
-      .setCustomId('embed_btn_guide')
-      .setLabel('Panduan')
-      .setEmoji('📖')
-      .setStyle(ButtonStyle.Primary),
+      .setCustomId('embed_btn_preview_final')
+      .setLabel('Pratinjau Akhir')
+      .setStyle(ButtonStyle.Secondary)
+      .setDisabled(!validation.valid),
+  ];
+
+  if (isEditing) {
+    row5Buttons.push(
+      new ButtonBuilder()
+        .setCustomId('embed_btn_clone_new')
+        .setLabel('Kloning Baru')
+        .setStyle(ButtonStyle.Primary)
+    );
+  }
+
+  row5Buttons.push(
     new ButtonBuilder()
       .setCustomId('embed_btn_reset')
-      .setLabel('Reset Kanvas')
-      .setEmoji('🔄')
+      .setLabel('Reset')
       .setStyle(ButtonStyle.Secondary),
     new ButtonBuilder()
       .setCustomId('embed_btn_close')
-      .setLabel('Tutup Studio')
-      .setEmoji('❌')
+      .setLabel('Tutup')
       .setStyle(ButtonStyle.Danger)
   );
+
+  const row5 = new ActionRowBuilder().addComponents(row5Buttons);
 
   return {
     content: headerContent,
@@ -781,9 +1118,6 @@ function buildStudioView(draft) {
   };
 }
 
-/**
- * Export Draft ke format Discohook / Discord API JSON
- */
 function exportDraftToJson(draft) {
   const embedJson = {
     title: draft.title || undefined,
@@ -819,7 +1153,7 @@ function exportDraftToJson(draft) {
     embedJson.timestamp = new Date().toISOString();
   }
 
-  if (draft.fields && draft.fields.length > 0) {
+  if (Array.isArray(draft.fields) && draft.fields.length > 0) {
     embedJson.fields = draft.fields.map((f) => ({
       name: f.name,
       value: f.value,
@@ -832,16 +1166,13 @@ function exportDraftToJson(draft) {
     embeds: [embedJson],
   };
 
-  if (draft.buttons && draft.buttons.length > 0) {
+  if (Array.isArray(draft.buttons) && draft.buttons.length > 0) {
     exportObject.buttons = draft.buttons;
   }
 
   return JSON.stringify(exportObject, null, 2);
 }
 
-/**
- * Import Discohook / Discord API JSON ke dalam Draft
- */
 function importJsonIntoDraft(rawJson, draft) {
   let parsed;
   try {
@@ -850,9 +1181,9 @@ function importJsonIntoDraft(rawJson, draft) {
     throw new Error('Format JSON tidak valid: ' + err.message);
   }
 
+  pushHistory(draft);
   draft.content = parsed.content || '';
 
-  // Dukung format objek embed tunggal atau array embeds
   let targetEmbed = null;
   if (Array.isArray(parsed.embeds) && parsed.embeds.length > 0) {
     targetEmbed = parsed.embeds[0];
@@ -864,7 +1195,7 @@ function importJsonIntoDraft(rawJson, draft) {
     draft.title = targetEmbed.title || '';
     draft.titleUrl = targetEmbed.url || null;
     draft.description = targetEmbed.description || '';
-    draft.color = targetEmbed.color ? resolveColor(targetEmbed.color) : '#5865F2';
+    draft.color = targetEmbed.color ? resolveColor(targetEmbed.color) : '#2B2D31';
 
     draft.authorName = targetEmbed.author?.name || '';
     draft.authorIcon = targetEmbed.author?.icon_url || targetEmbed.author?.iconURL || null;
@@ -879,15 +1210,22 @@ function importJsonIntoDraft(rawJson, draft) {
 
     draft.fields = Array.isArray(targetEmbed.fields)
       ? targetEmbed.fields.slice(0, 25).map((f) => ({
-          name: f.name || 'Kolom',
-          value: f.value || '-',
+          name: String(f.name || 'Kolom').slice(0, 256),
+          value: String(f.value || '-').slice(0, 1024),
           inline: Boolean(f.inline),
         }))
       : [];
   }
 
   if (Array.isArray(parsed.buttons)) {
-    draft.buttons = parsed.buttons.slice(0, 5);
+    draft.buttons = parsed.buttons
+      .slice(0, 5)
+      .filter((b) => b && b.label && isValidHttpUrl(b.url))
+      .map((b) => ({
+        label: String(b.label).slice(0, 80),
+        url: String(b.url).slice(0, 500),
+        emoji: sanitizeButtonEmoji(b.emoji),
+      }));
   }
 
   saveDraft(draft);
@@ -895,77 +1233,57 @@ function importJsonIntoDraft(rawJson, draft) {
 }
 
 /**
- * Membangun Pesan Akhir Siap Kirim (Publish)
+ * Membangun payload final siap kirim / edit menggunakan URL media langsung (stabil untuk PNG/JPG/WebP/GIF)
  */
 async function buildFinalMessage(draft) {
-  if (draft.image) {
+  if (draft.image && !isValidHttpUrl(draft.image)) {
     draft.image = await resolveDirectMediaUrl(draft.image);
   }
-  if (draft.thumbnail) {
+  if (draft.thumbnail && !isValidHttpUrl(draft.thumbnail)) {
     draft.thumbnail = await resolveDirectMediaUrl(draft.thumbnail);
   }
-  if (draft.authorIcon) {
+  if (draft.authorIcon && !isValidHttpUrl(draft.authorIcon)) {
     draft.authorIcon = await resolveDirectMediaUrl(draft.authorIcon);
   }
-  if (draft.footerIcon) {
+  if (draft.footerIcon && !isValidHttpUrl(draft.footerIcon)) {
     draft.footerIcon = await resolveDirectMediaUrl(draft.footerIcon);
   }
 
   const embed = buildDiscordEmbed(draft);
-  const files = [];
-
-  if (draft.image && draft.image.startsWith('http')) {
-    const ext = draft.image.includes('.png')
-      ? 'png'
-      : draft.image.includes('.jpg') || draft.image.includes('.jpeg')
-      ? 'jpg'
-      : 'gif';
-    const fileName = `banner.${ext}`;
-    files.push(new AttachmentBuilder(draft.image, { name: fileName }));
-    embed.setImage(`attachment://${fileName}`);
-  }
-
-  if (draft.thumbnail && draft.thumbnail.startsWith('http')) {
-    const ext = draft.thumbnail.includes('.png')
-      ? 'png'
-      : draft.thumbnail.includes('.jpg') || draft.thumbnail.includes('.jpeg')
-      ? 'jpg'
-      : 'gif';
-    const fileName = `thumb.${ext}`;
-    files.push(new AttachmentBuilder(draft.thumbnail, { name: fileName }));
-    embed.setThumbnail(`attachment://${fileName}`);
-  }
-
   const payload = { embeds: [embed] };
-  if (files.length > 0) {
-    payload.files = files;
-  }
+
   if (draft.content && draft.content.trim()) {
     payload.content = draft.content.trim();
+  } else if (draft.editMessageId) {
+    // Pastikan pesan luar ikut dibersihkan saat mode edit jika user mengosongkannya
+    payload.content = '';
   }
 
   const buttonsRow = buildLinkButtonsRow(draft);
-  if (buttonsRow) {
-    payload.components = [buttonsRow];
-  } else {
-    payload.components = [];
-  }
+  payload.components = buttonsRow ? [buttonsRow] : [];
 
   return payload;
 }
 
 module.exports = {
   COLOR_PRESETS,
+  QUICK_COLOR_PALETTE,
   TEMPLATES,
   resolveColor,
   hexToInt,
   resolveDirectMediaUrl,
+  createDefaultDraft,
+  pushHistory,
+  undoDraft,
   getOrCreateDraft,
   saveDraft,
   deleteDraft,
+  applyDataToDraft,
   loadMessageIntoDraft,
   buildDiscordEmbed,
   buildLinkButtonsRow,
+  buildFieldManagerView,
+  buildPresetManagerView,
   buildStudioView,
   exportDraftToJson,
   importJsonIntoDraft,

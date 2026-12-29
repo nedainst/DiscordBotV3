@@ -113,7 +113,13 @@ function buildNavigationRow(currentModule = 'main') {
         .setValue('chatdrop')
         .setDescription('Event peti harta karun acak, 5 tier hadiah, & preset cepat')
         .setEmoji('🎁')
-        .setDefault(currentModule === 'chatdrop')
+        .setDefault(currentModule === 'chatdrop'),
+      new StringSelectMenuOptionBuilder()
+        .setLabel('Embed Builder Studio')
+        .setValue('embed')
+        .setDescription('Studio pembuat & editor pesan embed live dengan preset server')
+        .setEmoji('📐')
+        .setDefault(currentModule === 'embed')
     );
 
   return new ActionRowBuilder().addComponents(selectMenu);

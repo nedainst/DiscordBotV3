@@ -21,6 +21,7 @@ const { buildGameDashboard } = require('../../utils/gameDashboard.js');
 const { buildChannelDashboard } = require('../../utils/channelDashboard.js');
 const { buildPermissionDashboard } = require('../../utils/permissionDashboard.js');
 const { createPanel, buildStudioDashboard } = require('../../utils/reactionRoleManager.js');
+const { getOrCreateDraft, buildStudioView } = require('../../utils/embedBuilderStudio.js');
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -49,6 +50,7 @@ module.exports = {
           { name: '💡 Kritik & Saran', value: 'suggestion' },
           { name: '🚨 Laporan Pengaduan', value: 'report' },
           { name: '🎭 Reaction Roles Studio', value: 'reactionrole' },
+          { name: '📐 Embed Builder Studio', value: 'embed' },
           { name: '🎮 Mini-Game & Arcade', value: 'games' },
           { name: '📁 Saluran & Kategori', value: 'channels' },
           { name: '🔑 Izin & Hak Akses Role', value: 'permissions' }
@@ -114,6 +116,14 @@ module.exports = {
       case 'permissions':
         dashboard = buildPermissionDashboard(guildId, guild, null);
         break;
+      case 'embed': {
+        const draft = getOrCreateDraft(guildId, interaction.user.id, interaction.channelId);
+        const studioView = buildStudioView(draft);
+        return interaction.reply({
+          ...studioView,
+          flags: MessageFlags.Ephemeral,
+        });
+      }
       case 'reactionrole': {
         const panel = createPanel(guildId, {
           channelId: interaction.channelId,

@@ -1,72 +1,101 @@
 const {
   getOrCreateDraft,
   saveDraft,
+  pushHistory,
+  applyDataToDraft,
   buildStudioView,
+  resolveColor,
   TEMPLATES,
 } = require('../../utils/embedBuilderStudio.js');
+const { getGuildPreset } = require('../../utils/embedPresetManager.js');
 
 module.exports = {
-  customId: ['embed_select_template', 'embed_select_channel', 'embed_select_manage_field'],
+  customId: [
+    'embed_select_template',
+    'embed_select_color',
+    'embed_select_channel',
+    'embed_select_quick_field',
+    'embed_select_field_item',
+    'embed_select_preset_item',
+    'embed_select_manage_field',
+  ],
 
   async execute(interaction) {
-    const draft = getOrCreateDraft(interaction.guildId, interaction.user.id);
+    const draft = getOrCreateDraft(interaction.guildId, interaction.user.id, interaction.channelId);
     const id = interaction.customId;
+    const selectedValue = interaction.values?.[0];
 
-    // 1. Terapkan Template Preset Siap Pakai
-    if (id === 'embed_select_template') {
-      const templateKey = interaction.values?.[0];
-      const template = TEMPLATES[templateKey];
-
-      if (template && template.data) {
-        draft.title = template.data.title;
-        draft.titleUrl = template.data.titleUrl;
-        draft.description = template.data.description;
-        draft.color = template.data.color;
-        draft.authorName = template.data.authorName;
-        draft.authorIcon = template.data.authorIcon;
-        draft.authorUrl = template.data.authorUrl;
-        draft.thumbnail = template.data.thumbnail;
-        draft.image = template.data.image;
-        draft.footerText = template.data.footerText;
-        draft.footerIcon = template.data.footerIcon;
-        draft.timestamp = template.data.timestamp;
-        draft.fields = JSON.parse(JSON.stringify(template.data.fields || []));
-        draft.content = template.data.content || '';
-        draft.buttons = JSON.parse(JSON.stringify(template.data.buttons || []));
-        draft.notice = `Template "${template.label}" berhasil diterapkan!`;
-        saveDraft(draft);
-      }
-    }
-
-    // 2. Pilih Saluran Target Pengiriman
-    if (id === 'embed_select_channel') {
-      const selectedChannelId = interaction.values?.[0];
-      if (selectedChannelId) {
-        draft.targetChannelId = selectedChannelId;
-        draft.notice = `Saluran pengiriman disetel ke: <#${selectedChannelId}>`;
-        saveDraft(draft);
-      }
-    }
-
-    // 3. Kelola / Hapus Field Spesifik
-    if (id === 'embed_select_manage_field') {
-      const selectedValue = interaction.values?.[0];
-      if (selectedValue && selectedValue.startsWith('field_')) {
-        const fieldIdx = parseInt(selectedValue.replace('field_', ''), 10);
-        if (!isNaN(fieldIdx) && draft.fields && draft.fields[fieldIdx]) {
-          const removed = draft.fields.splice(fieldIdx, 1);
-          draft.notice = `Kolom Field "${removed[0]?.name || ''}" berhasil dihapus.`;
+    // 1. Terapkan Template Bawaan atau Preset Server
+    if (id === 'embed_select_template' && selectedValue) {
+      if (selectedValue.startsWith('preset:')) {
+        const presetName = selectedValue.slice('preset:'.length);
+        const preset = getGuildPreset(interaction.guildId, presetName);
+        if (preset?.data) {
+          applyDataToDraft(draft, preset.data, true);
+          draft.notice = `Preset server "${preset.name}" berhasil diterapkan.`;
           saveDraft(draft);
-
-          return interaction.reply({
-            content: `🗑️ Kolom Field **"${removed[0]?.name}"** telah dihapus dari embed.`,
-            ephemeral: true,
-          });
+        }
+      } else {
+        const template = TEMPLATES[selectedValue];
+        if (template?.data) {
+          applyDataToDraft(draft, template.data, true);
+          draft.notice = `Template "${template.label}" diterapkan. Klik Undo jika ingin kembali.`;
+          saveDraft(draft);
         }
       }
     }
 
-    const studioView = buildStudioView(draft);
-    return interaction.update(studioView);
+    // 2. Pilih Warna Cepat (1-Klik)
+    if (id === 'embed_select_color' && selectedValue) {
+      pushHistory(draft);
+      draft.color = resolveColor(selectedValue);
+      draft.notice = `Warna tepi diubah menjadi \`${draft.color}\`.`;
+      saveDraft(draft);
+    }
+
+    // 3. Pilih Saluran Tujuan Pengiriman
+    if (id === 'embed_select_channel' && selectedValue) {
+      draft.targetChannelId = selectedValue;
+      draft.notice = `Saluran target diatur ke <#${selectedValue}>.`;
+      saveDraft(draft);
+    }
+
+    // 4. Quick-Select Field dari Tab Struktur -> langsung buka Field Manager pada field tersebut
+    if (id === 'embed_select_quick_field' && selectedValue !== undefined) {
+      const idx = parseInt(selectedValue, 10);
+      if (!Number.isNaN(idx) && draft.fields?.[idx]) {
+        draft.selectedFieldIdx = idx;
+        draft.view = 'fields';
+        saveDraft(draft);
+      }
+    }
+
+    // 5. Ganti Field Terpilih di dalam Field Manager
+    if (id === 'embed_select_field_item' && selectedValue !== undefined) {
+      const idx = parseInt(selectedValue, 10);
+      if (!Number.isNaN(idx) && draft.fields?.[idx]) {
+        draft.selectedFieldIdx = idx;
+        saveDraft(draft);
+      }
+    }
+
+    // 6. Ganti Preset Terpilih di dalam Preset Manager
+    if (id === 'embed_select_preset_item' && selectedValue) {
+      draft.selectedPresetName = selectedValue;
+      saveDraft(draft);
+    }
+
+    // 7. Backward-compatibility untuk menu hapus field lama
+    if (id === 'embed_select_manage_field' && selectedValue?.startsWith('field_')) {
+      const idx = parseInt(selectedValue.replace('field_', ''), 10);
+      if (!Number.isNaN(idx) && draft.fields?.[idx]) {
+        pushHistory(draft);
+        const [removed] = draft.fields.splice(idx, 1);
+        draft.notice = `Field "${removed.name}" berhasil dihapus.`;
+        saveDraft(draft);
+      }
+    }
+
+    return interaction.update(buildStudioView(draft));
   },
 };
