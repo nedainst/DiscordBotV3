@@ -343,6 +343,7 @@ function buildHideChannelsDashboard(guildId, guild) {
 module.exports = {
   MODE_LABELS,
   MODE_DESCRIPTIONS,
+  CLEAN_MODE_NAMES,
   generateLivePanel,
   buildVerifyDashboard,
   buildHideChannelsDashboard,
