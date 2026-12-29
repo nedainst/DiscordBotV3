@@ -1,19 +1,23 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags } = require('discord.js');
+const {
+  EmbedBuilder,
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
+  MessageFlags,
+} = require('discord.js');
+const { getServerConfig } = require('../config/database.js');
 
 const DATA_DIR = path.join(__dirname, '..', 'data');
 const STATS_FILE = path.join(DATA_DIR, 'chatDropStats.json');
 
-// Counter pesan per channel: channelId -> number
-const channelMsgCounters = new Map();
-// Timestamp drop terakhir per channel: channelId -> number
+// Per-channel activity tracker: channelId -> { count, speakers: Set<string> }
+const channelActivity = new Map();
 const channelLastDropAt = new Map();
-// Active drops: dropId -> dropData
 const activeDrops = new Map();
 
-// Persistent stats per guild: { [guildId]: { users: { [userId]: { claims, coins, fastestMs, mythicCount } }, fastestRecord: { userId, ms } } }
 let statsStore = {};
 let saveTimer = null;
 
@@ -41,47 +45,118 @@ function scheduleSaveStats() {
   }, 500);
 }
 
+function flushChatDropStatsSync() {
+  if (saveTimer) {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+  }
+  try {
+    if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
+    fs.writeFileSync(STATS_FILE, JSON.stringify(statsStore, null, 2), 'utf-8');
+  } catch (_) {}
+}
+
 loadStats();
 
 const DROP_TIERS = [
-  { key: 'COMMON', label: 'Peti Kayu Harta Karun', badge: 'COMMON', emoji: '📦', color: '#10B981', weight: 50, minCoins: 75, maxCoins: 150, xp: 30 },
-  { key: 'RARE', label: 'Peti Perak Langka', badge: 'RARE', emoji: '🪙', color: '#3B82F6', weight: 28, minCoins: 200, maxCoins: 350, xp: 65 },
-  { key: 'EPIC', label: 'Peti Berlian Epik', badge: 'EPIC', emoji: '💎', color: '#A855F7', weight: 14, minCoins: 400, maxCoins: 650, xp: 110 },
-  { key: 'LEGENDARY', label: 'Peti Emas Legendaris', badge: 'LEGENDARY', emoji: '👑', color: '#F59E0B', weight: 6, minCoins: 750, maxCoins: 1100, xp: 180 },
-  { key: 'MYTHIC', label: 'Peti Kosmik Jackpot!', badge: 'MYTHIC', emoji: '🌌', color: '#EC4899', weight: 2, minCoins: 1500, maxCoins: 2500, xp: 300 },
+  { key: 'COMMON', label: 'Peti Kayu', badge: 'COMMON', color: '#10B981', weight: 48, minCoins: 80, maxCoins: 160, xp: 35 },
+  { key: 'RARE', label: 'Peti Perak', badge: 'RARE', color: '#3B82F6', weight: 28, minCoins: 200, maxCoins: 360, xp: 70 },
+  { key: 'EPIC', label: 'Peti Berlian', badge: 'EPIC', color: '#8B5CF6', weight: 15, minCoins: 420, maxCoins: 680, xp: 115 },
+  { key: 'LEGENDARY', label: 'Peti Emas', badge: 'LEGENDARY', color: '#F59E0B', weight: 7, minCoins: 750, maxCoins: 1150, xp: 185 },
+  { key: 'MYTHIC', label: 'Peti Kosmik', badge: 'MYTHIC', color: '#EC4899', weight: 2, minCoins: 1500, maxCoins: 2500, xp: 300 },
 ];
 
 const KEY_CHOICES = [
-  { key: 'gold', label: 'Kunci Emas', emoji: '🔑' },
-  { key: 'silver', label: 'Kunci Perak', emoji: '🗝️' },
-  { key: 'bolt', label: 'Kunci Petir', emoji: '⚡' },
+  { key: 'gold', label: 'Kunci Emas' },
+  { key: 'silver', label: 'Kunci Perak' },
+  { key: 'obsidian', label: 'Kunci Obsidian' },
 ];
 
-function rollDropTier() {
+function buildSlotsBar(filled, total) {
+  const safeFilled = Math.max(0, Math.min(total, filled));
+  return '▓'.repeat(safeFilled) + '░'.repeat(total - safeFilled);
+}
+
+function rollDropTier(multiplier = 1) {
+  const mult = Math.max(1, Number(multiplier) || 1);
   const totalWeight = DROP_TIERS.reduce((sum, t) => sum + t.weight, 0);
   let roll = crypto.randomInt(0, totalWeight);
+  let chosen = DROP_TIERS[0];
+
   for (const tier of DROP_TIERS) {
     if (roll < tier.weight) {
-      const coins = crypto.randomInt(tier.minCoins, tier.maxCoins + 1);
-      return { ...tier, coins };
+      chosen = tier;
+      break;
     }
     roll -= tier.weight;
   }
-  const fallback = DROP_TIERS[0];
-  return { ...fallback, coins: fallback.minCoins };
+
+  const baseCoins = crypto.randomInt(chosen.minCoins, chosen.maxCoins + 1);
+  return {
+    ...chosen,
+    minCoins: Math.round(chosen.minCoins * mult),
+    maxCoins: Math.round(chosen.maxCoins * mult),
+    coins: Math.round(baseCoins * mult),
+    xp: Math.round(chosen.xp * mult),
+    multiplier: mult,
+  };
 }
 
 /**
- * Memilih mode event drop:
- * - 'fastest' (50%): Rebutan 1 pemenang tercepat (+ speed bonus jika < 3 detik)
- * - 'party' (25%): Peti Berjamaah (hingga 5 pemenang berbeda!)
- * - 'key' (25%): Peti Terkunci (pilih kunci yang benar dari 3 tombol, anti auto-clicker)
+ * 4 Mode Event Drop:
+ * - 'fastest': Rebutan 1 pemenang tercepat (+ speed bonus <3d)
+ * - 'party': Peti berjamaah untuk hingga 5 member tercepat
+ * - 'key': Peti terkunci (pilih kunci yang sesuai petunjuk)
+ * - 'cipher': Peti berkode hitung cepat (pilih jawaban benar dari 3 tombol, anti auto-clicker)
  */
-function rollDropMode() {
+function rollDropMode(modeSetting = 'all') {
+  if (modeSetting === 'fastest') return 'fastest';
+  if (modeSetting === 'party') return 'party';
+  if (modeSetting === 'challenge') {
+    return crypto.randomInt(0, 2) === 0 ? 'key' : 'cipher';
+  }
   const r = crypto.randomInt(0, 100);
-  if (r < 50) return 'fastest';
-  if (r < 75) return 'party';
-  return 'key';
+  if (r < 40) return 'fastest';
+  if (r < 68) return 'party';
+  if (r < 85) return 'key';
+  return 'cipher';
+}
+
+function generateCipherPuzzle() {
+  const a = crypto.randomInt(11, 45);
+  const b = crypto.randomInt(6, 29);
+  const isAdd = crypto.randomInt(0, 2) === 0;
+  const answer = isAdd ? a + b : a - b;
+  const prompt = isAdd ? `${a} + ${b}` : `${a} − ${b}`;
+
+  const distractors = new Set([answer]);
+  while (distractors.size < 3) {
+    const offset = crypto.randomInt(1, 9) * (crypto.randomInt(0, 2) === 0 ? 1 : -1);
+    const candidate = answer + offset;
+    if (candidate > 0) distractors.add(candidate);
+  }
+
+  const options = Array.from(distractors).map((val) => ({
+    key: String(val),
+    label: String(val),
+  }));
+
+  for (let i = options.length - 1; i > 0; i--) {
+    const j = crypto.randomInt(0, i + 1);
+    [options[i], options[j]] = [options[j], options[i]];
+  }
+
+  return { prompt, answerKey: String(answer), options };
+}
+
+function getGuildDropStats(guildId) {
+  const g = statsStore[guildId] || { users: {}, fastestRecord: null, totalDrops: 0 };
+  const totalClaims = Object.values(g.users || {}).reduce((s, u) => s + (u.claims || 0), 0);
+  return {
+    totalClaims,
+    totalHunters: Object.keys(g.users || {}).length,
+    fastestRecord: g.fastestRecord || null,
+  };
 }
 
 function recordClaimStat(guildId, userId, coins, reactionMs, tierKey) {
@@ -90,13 +165,13 @@ function recordClaimStat(guildId, userId, coins, reactionMs, tierKey) {
   }
   const g = statsStore[guildId];
   if (!g.users[userId]) {
-    g.users[userId] = { claims: 0, coins: 0, fastestMs: null, mythicCount: 0 };
+    g.users[userId] = { claims: 0, coins: 0, fastestMs: null, highTierCount: 0 };
   }
   const u = g.users[userId];
   u.claims += 1;
   u.coins += coins;
   if (tierKey === 'MYTHIC' || tierKey === 'LEGENDARY') {
-    u.mythicCount = (u.mythicCount || 0) + 1;
+    u.highTierCount = (u.highTierCount || u.mythicCount || 0) + 1;
   }
   if (reactionMs > 0 && (u.fastestMs === null || reactionMs < u.fastestMs)) {
     u.fastestMs = reactionMs;
@@ -112,11 +187,10 @@ function recordClaimStat(guildId, userId, coins, reactionMs, tierKey) {
   return { userStats: u, isServerFastest };
 }
 
-async function grantReward(guildId, userId, dropId, coins, xp, label) {
-  let rewarded = false;
+async function grantReward(guildId, userId, dropId, coins, xp, label, member = null, guild = null, channel = null) {
   try {
-    const economyService = require('./economyService.js');
-    await economyService.modifyBalance({
+    const economyManager = require('./economyManager.js');
+    economyManager.modifyBalance({
       guildId,
       userId,
       amount: coins,
@@ -124,90 +198,143 @@ async function grantReward(guildId, userId, dropId, coins, xp, label) {
       description: `Klaim ${label}`,
       idempotencyKey: `chatdrop_${dropId}_${userId}`,
     });
-    rewarded = true;
   } catch (_) {}
-
-  if (!rewarded) {
-    try {
-      const { addCoins } = require('./gameManager.js');
-      addCoins(guildId, userId, coins);
-    } catch (_) {}
-  }
 
   try {
     const { awardEcosystemXp } = require('./levelManager.js');
-    awardEcosystemXp({
+    await awardEcosystemXp({
       guildId,
       userId,
       amount: xp,
       source: 'drops',
+      member,
+      guild,
+      channel,
     }).catch(() => {});
   } catch (_) {}
 }
 
-function buildLeaderboardEmbed(guildId, guildName) {
+/**
+ * Leaderboard Top Pemburu dengan 3 Tab Filter (claims | coins | fastest)
+ */
+function buildLeaderboardPayload(guildId, guildName, sortBy = 'claims', callerUserId = null) {
+  const mode = ['claims', 'coins', 'fastest'].includes(sortBy) ? sortBy : 'claims';
   const g = statsStore[guildId] || { users: {}, fastestRecord: null };
-  const top = Object.entries(g.users || {})
-    .sort((a, b) => b[1].claims - a[1].claims || b[1].coins - a[1].coins)
-    .slice(0, 8);
+  const allEntries = Object.entries(g.users || {});
 
-  const lines = top.length > 0
-    ? top.map(([uid, s], idx) => {
-        const medal = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `\`#${idx + 1}\``;
-        const fastStr = s.fastestMs ? ` • ⚡ ${(s.fastestMs / 1000).toFixed(2)}d` : '';
-        return `${medal} <@${uid}> — **${s.claims}x klaim** • 💰 \`${s.coins.toLocaleString('id-ID')}\`${fastStr}`;
-      })
-    : ['_Belum ada pemburu harta karun yang tercatat di server ini._'];
+  const sorted = allEntries
+    .filter(([, s]) => (mode === 'fastest' ? s.fastestMs !== null && s.fastestMs > 0 : true))
+    .sort((a, b) => {
+      if (mode === 'coins') return (b[1].coins || 0) - (a[1].coins || 0);
+      if (mode === 'fastest') return (a[1].fastestMs || 999999) - (b[1].fastestMs || 999999);
+      return (b[1].claims || 0) - (a[1].claims || 0) || (b[1].coins || 0) - (a[1].coins || 0);
+    })
+    .slice(0, 10);
+
+  const modeLabels = {
+    claims: 'Terbanyak Klaim',
+    coins: 'Total Koin Terbesar',
+    fastest: 'Refleks Tercepat',
+  };
+
+  const lines =
+    sorted.length > 0
+      ? sorted.map(([uid, s], idx) => {
+          const rankStr = `\`#${String(idx + 1).padStart(2, '0')}\``;
+          const fastStr = s.fastestMs ? `${(s.fastestMs / 1000).toFixed(2)}d` : '-';
+          if (mode === 'coins') {
+            return `${rankStr} <@${uid}> — \`${(s.coins || 0).toLocaleString('id-ID')} koin\` • ${s.claims}x klaim`;
+          }
+          if (mode === 'fastest') {
+            return `${rankStr} <@${uid}> — \`${fastStr}\` • ${s.claims}x klaim`;
+          }
+          return `${rankStr} <@${uid}> — **${s.claims}x klaim** • \`${(s.coins || 0).toLocaleString('id-ID')} koin\` • \`${fastStr}\``;
+        })
+      : ['*Belum ada pemburu harta karun yang tercatat di server ini.*'];
 
   const fastestText = g.fastestRecord
-    ? `⚡ <@${g.fastestRecord.userId}> (**${(g.fastestRecord.ms / 1000).toFixed(2)} detik**)`
-    : '_Belum ada rekor_';
+    ? `<@${g.fastestRecord.userId}> (\`${(g.fastestRecord.ms / 1000).toFixed(2)} detik\`)`
+    : '`Belum ada`';
 
-  return new EmbedBuilder()
-    .setColor('#F59E0B')
-    .setTitle(`🏆 Papan Peringkat Pemburu Chat Drop • ${guildName}`)
+  const callerStats = callerUserId && g.users?.[callerUserId] ? g.users[callerUserId] : null;
+  const footerText = callerStats
+    ? `Statistik Anda: ${callerStats.claims}x klaim • ${(callerStats.coins || 0).toLocaleString('id-ID')} koin • Terbaik ${callerStats.fastestMs ? `${(callerStats.fastestMs / 1000).toFixed(2)}d` : '-'}`
+    : `${guildName} • Chat Drop Leaderboard`;
+
+  const embed = new EmbedBuilder()
+    .setColor('#2B2D31')
+    .setAuthor({ name: `${guildName} • Chat Drop` })
+    .setTitle(`Top Pemburu — ${modeLabels[mode]}`)
     .setDescription(lines.join('\n'))
-    .addFields({ name: '⚡ Rekor Refleks Tercepat Server', value: fastestText, inline: false })
-    .setFooter({ text: 'Terus aktif mengobrol untuk memicu peti harta karun berikutnya!' })
-    .setTimestamp();
+    .addFields({ name: 'Rekor Refleks Tercepat Server', value: fastestText, inline: false })
+    .setFooter({ text: footerText });
+
+  const row = new ActionRowBuilder().addComponents(
+    new ButtonBuilder()
+      .setCustomId('chat_drop_lb|claims')
+      .setLabel('Terbanyak Klaim')
+      .setStyle(mode === 'claims' ? ButtonStyle.Primary : ButtonStyle.Secondary),
+    new ButtonBuilder()
+      .setCustomId('chat_drop_lb|coins')
+      .setLabel('Total Koin')
+      .setStyle(mode === 'coins' ? ButtonStyle.Primary : ButtonStyle.Secondary),
+    new ButtonBuilder()
+      .setCustomId('chat_drop_lb|fastest')
+      .setLabel('Refleks Tercepat')
+      .setStyle(mode === 'fastest' ? ButtonStyle.Primary : ButtonStyle.Secondary)
+  );
+
+  return { embeds: [embed], components: [row] };
+}
+
+function buildLeaderboardEmbed(guildId, guildName) {
+  return buildLeaderboardPayload(guildId, guildName, 'claims').embeds[0];
 }
 
 function buildPartyEmbed(drop) {
-  const claimersText = drop.claimers.length > 0
-    ? drop.claimers.map((c, i) => `${i + 1}. <@${c.userId}> — 💰 \`+${c.coins}\` • ⚡ \`+${c.xp} XP\``).join('\n')
-    : '_Belum ada yang mengklaim — ayo serbu!_';
-
   const isFull = drop.claimers.length >= drop.maxWinners;
+  const slotBar = buildSlotsBar(drop.claimers.length, drop.maxWinners);
+  const claimersText =
+    drop.claimers.length > 0
+      ? drop.claimers
+          .map((c, i) => `\`${i + 1}.\` <@${c.userId}> — \`+${c.coins.toLocaleString('id-ID')} koin\` • \`+${c.xp} XP\``)
+          .join('\n')
+      : '*Belum ada yang mengambil bagian.*';
+
   return new EmbedBuilder()
     .setColor(isFull ? '#22C55E' : drop.tier.color)
-    .setTitle(`${drop.tier.emoji} [PARTY DROP • ${drop.tier.badge}] ${drop.tier.label}!`)
+    .setAuthor({ name: `Chat Drop • PARTY • ${drop.tier.badge}` })
+    .setTitle(isFull ? `${drop.tier.label} — Habis Diklaim` : `${drop.tier.label} (Peti Berjamaah)`)
     .setDescription(
       isFull
-        ? '🎉 **Semua slot peti berjamaah telah habis diklaim!**'
-        : `Peti besar jatuh untuk **${drop.maxWinners} member tercepat**!\nKlik tombol di bawah sebelum <t:${Math.floor(drop.expiresAt / 1000)}:R>!`
+        ? 'Seluruh slot hadiah telah habis diambil oleh para pemburu tercepat.'
+        : `Tersedia untuk **${drop.maxWinners} anggota tercepat** — berakhir <t:${Math.floor(drop.expiresAt / 1000)}:R>.\n` +
+          `Slot: \`${slotBar}\` **${drop.claimers.length}/${drop.maxWinners}**`
     )
-    .addFields(
-      { name: `👥 Pemburu (${drop.claimers.length}/${drop.maxWinners})`, value: claimersText, inline: false }
-    )
-    .setFooter({ text: 'Party Chat Drop • 1x klaim per member' })
-    .setTimestamp();
+    .addFields({ name: 'Daftar Penerima', value: claimersText, inline: false })
+    .setFooter({ text: 'Maksimal 1 kali klaim per anggota • Terintegrasi ke Dompet & Leveling' });
 }
 
 /**
- * Memunculkan peti harta karun di channel tertentu (mendukung mode fastest, party, key)
+ * Memunculkan peti harta karun di channel tertentu (fastest | party | key | cipher)
  */
-async function spawnChatDrop(channel, guildId, durationSec = 60, forcedMode = null) {
+async function spawnChatDrop(channel, guildId, durationSec = null, forcedMode = null) {
   if (!channel || !guildId) return null;
 
+  const cfg = getServerConfig(guildId);
+  const effDuration = Math.max(15, Number(durationSec) || Number(cfg.chatDropDurationSec) || 60);
+  const mult = Number(cfg.chatDropMultiplier) || 1;
   const dropId = crypto.randomBytes(6).toString('hex');
-  const reward = rollDropTier();
-  const mode = forcedMode || rollDropMode();
+  const reward = rollDropTier(mult);
+  const mode = forcedMode || rollDropMode(cfg.chatDropMode || 'all');
   const spawnedAt = Date.now();
-  const expiresAt = spawnedAt + durationSec * 1000;
+  const expiresAt = spawnedAt + effDuration * 1000;
+  const multTag = mult > 1 ? ` • ${mult}x Event` : '';
 
   let embed;
   let row;
-  let targetKeyObj = null;
+  let targetKey = null;
+  let targetKeyLabel = null;
 
   if (mode === 'party') {
     const maxWinners = 5;
@@ -218,60 +345,90 @@ async function spawnChatDrop(channel, guildId, durationSec = 60, forcedMode = nu
         .setCustomId(`chat_drop_claim|${dropId}`)
         .setLabel(`Ambil Bagian (0/${maxWinners})`)
         .setStyle(ButtonStyle.Success)
-        .setEmoji('🎉')
     );
   } else if (mode === 'key') {
-    targetKeyObj = KEY_CHOICES[crypto.randomInt(0, KEY_CHOICES.length)];
-    // Acak urutan 3 tombol kunci
-    const shuffledKeys = [...KEY_CHOICES];
-    for (let i = shuffledKeys.length - 1; i > 0; i--) {
+    const chosenKey = KEY_CHOICES[crypto.randomInt(0, KEY_CHOICES.length)];
+    targetKey = chosenKey.key;
+    targetKeyLabel = chosenKey.label;
+
+    const shuffled = [...KEY_CHOICES];
+    for (let i = shuffled.length - 1; i > 0; i--) {
       const j = crypto.randomInt(0, i + 1);
-      [shuffledKeys[i], shuffledKeys[j]] = [shuffledKeys[j], shuffledKeys[i]];
+      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
     }
 
     embed = new EmbedBuilder()
       .setColor(reward.color)
-      .setTitle(`${reward.emoji} [${reward.badge}] ${reward.label} Terkunci!`)
+      .setAuthor({ name: `Chat Drop • KEY LOCK • ${reward.badge}${multTag}` })
+      .setTitle(`${reward.label} Terkunci`)
       .setDescription(
-        `Sebuah peti terkunci jatuh di saluran ini!\n` +
-        `🔐 **Petunjuk Kunci:** Klik tombol **${targetKeyObj.emoji} ${targetKeyObj.label}** untuk membuka peti sebelum <t:${Math.floor(expiresAt / 1000)}:R>!`
+        `Peti terkunci jatuh di saluran ini — berakhir <t:${Math.floor(expiresAt / 1000)}:R>.\n` +
+        `Pilih **${chosenKey.label}** di bawah untuk membuka peti sebelum orang lain.`
       )
-      .addFields(
-        { name: '🎁 Isi Peti', value: `💰 **${reward.minCoins}–${reward.maxCoins} Koin** • ⚡ **+${reward.xp} XP**`, inline: false }
-      )
-      .setFooter({ text: 'Key Challenge Drop • Pilih kunci yang benar!' })
-      .setTimestamp();
+      .addFields({
+        name: 'Estimasi Hadiah',
+        value: `\`${reward.minCoins.toLocaleString('id-ID')}–${reward.maxCoins.toLocaleString('id-ID')} koin\`  •  \`+${reward.xp} XP\``,
+        inline: false,
+      })
+      .setFooter({ text: 'Pilih kunci yang tepat — salah pilih akan mematahkan kunci Anda pada peti ini.' });
 
     row = new ActionRowBuilder().addComponents(
-      shuffledKeys.map((k) =>
+      shuffled.map((k) =>
         new ButtonBuilder()
           .setCustomId(`chat_drop_claim|${dropId}|${k.key}`)
           .setLabel(k.label)
           .setStyle(ButtonStyle.Primary)
-          .setEmoji(k.emoji)
+      )
+    );
+  } else if (mode === 'cipher') {
+    const puzzle = generateCipherPuzzle();
+    targetKey = puzzle.answerKey;
+    targetKeyLabel = puzzle.answerKey;
+
+    embed = new EmbedBuilder()
+      .setColor(reward.color)
+      .setAuthor({ name: `Chat Drop • KODE CEPAT • ${reward.badge}${multTag}` })
+      .setTitle(`${reward.label} Berkode`)
+      .setDescription(
+        `Pecahkan kode singkat berikut sebelum <t:${Math.floor(expiresAt / 1000)}:R> untuk membuka peti:\n\n` +
+        `### \`${puzzle.prompt} = ?\``
+      )
+      .addFields({
+        name: 'Estimasi Hadiah',
+        value: `\`${reward.minCoins.toLocaleString('id-ID')}–${reward.maxCoins.toLocaleString('id-ID')} koin\`  •  \`+${reward.xp} XP\``,
+        inline: false,
+      })
+      .setFooter({ text: 'Klik angka jawaban yang benar — salah tebak mengunci percobaan Anda di peti ini.' });
+
+    row = new ActionRowBuilder().addComponents(
+      puzzle.options.map((opt) =>
+        new ButtonBuilder()
+          .setCustomId(`chat_drop_claim|${dropId}|${opt.key}`)
+          .setLabel(opt.label)
+          .setStyle(ButtonStyle.Primary)
       )
     );
   } else {
     embed = new EmbedBuilder()
       .setColor(reward.color)
-      .setTitle(`${reward.emoji} [${reward.badge}] ${reward.label} Muncul!`)
+      .setAuthor({ name: `Chat Drop • FASTEST • ${reward.badge}${multTag}` })
+      .setTitle(`${reward.label} Muncul`)
       .setDescription(
-        `Sebuah peti harta karun jatuh di saluran ini!\n` +
-        `Siapa paling cepat klik tombol di bawah sebelum <t:${Math.floor(expiresAt / 1000)}:R>!\n` +
-        `⚡ *Bonus Refleks: Klaim di bawah 3 detik untuk tambahan **+25 Koin**!*`
+        `Peti harta karun jatuh di saluran ini — klaim sebelum <t:${Math.floor(expiresAt / 1000)}:R>.\n` +
+        'Bonus refleks **+25 koin** jika berhasil diklaim di bawah **3 detik**.'
       )
-      .addFields(
-        { name: '🎁 Perkiraan Hadiah', value: `💰 **${reward.minCoins}–${reward.maxCoins} Koin** • ⚡ **+${reward.xp} XP**`, inline: false }
-      )
-      .setFooter({ text: 'Fastest Chat Drop • Hanya 1 pemenang tercepat!' })
-      .setTimestamp();
+      .addFields({
+        name: 'Estimasi Hadiah',
+        value: `\`${reward.minCoins.toLocaleString('id-ID')}–${reward.maxCoins.toLocaleString('id-ID')} koin\`  •  \`+${reward.xp} XP\``,
+        inline: false,
+      })
+      .setFooter({ text: 'Hanya 1 pemenang tercepat • Hadiah masuk ke Dompet & Leveling' });
 
     row = new ActionRowBuilder().addComponents(
       new ButtonBuilder()
         .setCustomId(`chat_drop_claim|${dropId}`)
-        .setLabel('Klaim Harta Karun!')
+        .setLabel('Klaim Peti')
         .setStyle(ButtonStyle.Success)
-        .setEmoji('🎁')
     );
   }
 
@@ -279,7 +436,7 @@ async function spawnChatDrop(channel, guildId, durationSec = 60, forcedMode = nu
   if (!sentMsg) return null;
 
   channelLastDropAt.set(channel.id, spawnedAt);
-  channelMsgCounters.set(channel.id, 0);
+  channelActivity.set(channel.id, { count: 0, speakers: new Set() });
 
   const dropData = {
     dropId,
@@ -290,8 +447,8 @@ async function spawnChatDrop(channel, guildId, durationSec = 60, forcedMode = nu
     tier: reward,
     coins: reward.coins,
     xp: reward.xp,
-    targetKey: targetKeyObj ? targetKeyObj.key : null,
-    targetKeyLabel: targetKeyObj ? `${targetKeyObj.emoji} ${targetKeyObj.label}` : null,
+    targetKey,
+    targetKeyLabel,
     maxWinners: mode === 'party' ? 5 : 1,
     claimers: [],
     wrongKeyUsers: new Set(),
@@ -305,36 +462,36 @@ async function spawnChatDrop(channel, guildId, durationSec = 60, forcedMode = nu
     if (!stillActive) return;
     activeDrops.delete(dropId);
 
-    const lbBtn = new ButtonBuilder()
-      .setCustomId('chat_drop_lb')
-      .setLabel('Top Pemburu')
-      .setStyle(ButtonStyle.Secondary)
-      .setEmoji('🏆');
-
-    if (stillActive.mode === 'party' && stillActive.claimers.length > 0) {
-      const doneEmbed = buildPartyEmbed(stillActive)
-        .setColor('#22C55E')
-        .setTitle(`🎉 [PARTY DROP SELESAI] ${stillActive.tier.label}`);
-      const doneRow = new ActionRowBuilder().addComponents(
-        new ButtonBuilder().setCustomId(`chat_drop_done|${dropId}`).setLabel(`Selesai (${stillActive.claimers.length}/${stillActive.maxWinners})`).setStyle(ButtonStyle.Secondary).setDisabled(true),
-        lbBtn
+    const latestCfg = getServerConfig(guildId);
+    const expiredEmbed = new EmbedBuilder()
+      .setColor('#64748B')
+      .setAuthor({ name: `Chat Drop • ${reward.badge}` })
+      .setTitle(`${reward.label} — Kedaluwarsa`)
+      .setDescription(
+        stillActive.claimers.length > 0
+          ? `Waktu habis — ${stillActive.claimers.length} anggota berhasil mengambil bagian dari peti ini.`
+          : 'Tidak ada yang sempat mengklaim peti ini tepat waktu.'
       );
-      await sentMsg.edit({ embeds: [doneEmbed], components: [doneRow] }).catch(() => {});
-      return;
-    }
-
-    const expiredEmbed = EmbedBuilder.from(embed)
-      .setColor('#6B7280')
-      .setTitle(`💨 ${reward.label} Telah Menghilang`)
-      .setDescription('Sayang sekali, tidak ada yang sempat mengklaim peti harta karun ini tepat waktu.');
 
     const disabledRow = new ActionRowBuilder().addComponents(
-      new ButtonBuilder().setCustomId(`chat_drop_expired|${dropId}`).setLabel('Kedaluwarsa').setStyle(ButtonStyle.Secondary).setEmoji('⌛').setDisabled(true),
-      lbBtn
+      new ButtonBuilder()
+        .setCustomId(`chat_drop_expired|${dropId}`)
+        .setLabel('Kedaluwarsa')
+        .setStyle(ButtonStyle.Secondary)
+        .setDisabled(true),
+      new ButtonBuilder()
+        .setCustomId('chat_drop_lb|claims')
+        .setLabel('Top Pemburu')
+        .setStyle(ButtonStyle.Secondary)
     );
 
     await sentMsg.edit({ embeds: [expiredEmbed], components: [disabledRow] }).catch(() => {});
-  }, durationSec * 1000);
+
+    // Auto-Clean: hapus pesan drop kosong setelah 15 detik agar chat tetap rapi
+    if (latestCfg.chatDropAutoClean !== false && stillActive.claimers.length === 0) {
+      setTimeout(() => sentMsg.delete().catch(() => {}), 15_000).unref();
+    }
+  }, effDuration * 1000);
   if (typeof timer.unref === 'function') timer.unref();
 
   dropData.timer = timer;
@@ -343,7 +500,7 @@ async function spawnChatDrop(channel, guildId, durationSec = 60, forcedMode = nu
 }
 
 /**
- * Mencatat aktivitas pesan untuk memicu Random Chat Drop secara otomatis
+ * Mencatat aktivitas pesan untuk memicu Chat Drop (dengan anti-solo-farm unique speakers)
  */
 async function trackMessageForDrop(message, serverConfig) {
   if (!message?.guild || !message.channel || !serverConfig?.chatDropEnabled) return false;
@@ -362,14 +519,20 @@ async function trackMessageForDrop(message, serverConfig) {
     if (drop.channelId === channelId) return false;
   }
 
-  const count = (channelMsgCounters.get(channelId) || 0) + 1;
-  channelMsgCounters.set(channelId, count);
+  let act = channelActivity.get(channelId);
+  if (!act) {
+    act = { count: 0, speakers: new Set() };
+    channelActivity.set(channelId, act);
+  }
+  act.count += 1;
+  if (message.author?.id) act.speakers.add(message.author.id);
 
   const interval = Math.max(10, Number(serverConfig.chatDropInterval) || 35);
   const cooldownMs = Math.max(60, Number(serverConfig.chatDropCooldownSec) || 600) * 1000;
+  const minUsers = Math.max(1, Number(serverConfig.chatDropMinUsers) || 2);
   const lastDrop = channelLastDropAt.get(channelId) || 0;
 
-  if (count >= interval && Date.now() - lastDrop >= cooldownMs) {
+  if (act.count >= interval && act.speakers.size >= minUsers && Date.now() - lastDrop >= cooldownMs) {
     await spawnChatDrop(message.channel, message.guild.id);
     return true;
   }
@@ -378,13 +541,13 @@ async function trackMessageForDrop(message, serverConfig) {
 }
 
 /**
- * Menangani klaim peti harta karun (Fastest, Party Chest, atau Key Challenge)
+ * Menangani klaim peti harta karun (Fastest, Party, Key Lock, Cipher)
  */
 async function claimDrop(dropId, interaction, chosenKey = null) {
   const drop = activeDrops.get(dropId);
   if (!drop) {
     return interaction.reply({
-      content: '⌛ Peti harta karun ini sudah habis diklaim atau sudah kedaluwarsa!',
+      content: 'Peti harta karun ini sudah habis diklaim atau telah kedaluwarsa.',
       flags: MessageFlags.Ephemeral,
     });
   }
@@ -393,28 +556,31 @@ async function claimDrop(dropId, interaction, chosenKey = null) {
   const userId = interaction.user.id;
   const reactionMs = Math.max(100, Date.now() - drop.spawnedAt);
 
-  // Mode Key Challenge: validasi kunci yang dipilih
-  if (drop.mode === 'key') {
+  // Validasi untuk mode Key Lock & Cipher
+  if (drop.mode === 'key' || drop.mode === 'cipher') {
     if (drop.wrongKeyUsers.has(userId)) {
       return interaction.reply({
-        content: '🔒 Kunci kamu tadi patah di peti ini! Tunggu peti berikutnya ya.',
+        content: 'Kesempatan Anda untuk membuka peti ini sudah habis. Tunggu peti berikutnya.',
         flags: MessageFlags.Ephemeral,
       });
     }
     if (chosenKey !== drop.targetKey) {
       drop.wrongKeyUsers.add(userId);
       return interaction.reply({
-        content: `❌ Salah kunci! Peti ini membutuhkan **${drop.targetKeyLabel}**.`,
+        content:
+          drop.mode === 'cipher'
+            ? 'Jawaban kode belum tepat. Kesempatan Anda pada peti ini tertutup.'
+            : `Kunci tidak cocok — peti ini membutuhkan **${drop.targetKeyLabel}**.`,
         flags: MessageFlags.Ephemeral,
       });
     }
   }
 
-  // Mode Party Chest: hingga 5 pemenang berbeda
+  // Mode Party Chest
   if (drop.mode === 'party') {
     if (drop.claimers.some((c) => c.userId === userId)) {
       return interaction.reply({
-        content: '✅ Kamu sudah mengambil bagianmu dari peti berjamaah ini!',
+        content: 'Anda sudah mengambil bagian dari peti berjamaah ini.',
         flags: MessageFlags.Ephemeral,
       });
     }
@@ -429,73 +595,86 @@ async function claimDrop(dropId, interaction, chosenKey = null) {
       if (drop.timer) clearTimeout(drop.timer);
     }
 
-    await grantReward(guildId, userId, dropId, shareCoins, shareXp, drop.tier.label);
+    await grantReward(guildId, userId, dropId, shareCoins, shareXp, drop.tier.label, interaction.member, interaction.guild, interaction.channel);
     recordClaimStat(guildId, userId, shareCoins, reactionMs, drop.tier.key);
 
     const updatedEmbed = buildPartyEmbed(drop);
     const updatedRow = new ActionRowBuilder().addComponents(
       isFull
         ? [
-            new ButtonBuilder().setCustomId(`chat_drop_done|${dropId}`).setLabel(`Habis (${drop.maxWinners}/${drop.maxWinners})`).setStyle(ButtonStyle.Secondary).setEmoji('✅').setDisabled(true),
-            new ButtonBuilder().setCustomId('chat_drop_lb').setLabel('Top Pemburu').setStyle(ButtonStyle.Secondary).setEmoji('🏆'),
+            new ButtonBuilder()
+              .setCustomId(`chat_drop_done|${dropId}`)
+              .setLabel(`Habis (${drop.maxWinners}/${drop.maxWinners})`)
+              .setStyle(ButtonStyle.Secondary)
+              .setDisabled(true),
+            new ButtonBuilder()
+              .setCustomId('chat_drop_lb|claims')
+              .setLabel('Top Pemburu')
+              .setStyle(ButtonStyle.Secondary),
           ]
         : [
-            new ButtonBuilder().setCustomId(`chat_drop_claim|${dropId}`).setLabel(`Ambil Bagian (${drop.claimers.length}/${drop.maxWinners})`).setStyle(ButtonStyle.Success).setEmoji('🎉'),
+            new ButtonBuilder()
+              .setCustomId(`chat_drop_claim|${dropId}`)
+              .setLabel(`Ambil Bagian (${drop.claimers.length}/${drop.maxWinners})`)
+              .setStyle(ButtonStyle.Success),
           ]
     );
 
     await interaction.update({ embeds: [updatedEmbed], components: [updatedRow] }).catch(() => {});
-    await interaction.followUp({
-      content: `🎉 Kamu mendapatkan **+${shareCoins} Koin** dan **+${shareXp} XP** dari **${drop.tier.label}**!`,
-      flags: MessageFlags.Ephemeral,
-    }).catch(() => {});
+    await interaction
+      .followUp({
+        content: `Berhasil mengambil bagian dari **${drop.tier.label}**: \`+${shareCoins.toLocaleString('id-ID')} koin\` • \`+${shareXp} XP\`.`,
+        flags: MessageFlags.Ephemeral,
+      })
+      .catch(() => {});
     return { success: true, coins: shareCoins, xp: shareXp };
   }
 
-  // Mode Fastest / Key Challenge (1 pemenang atomik)
+  // Mode Fastest / Key / Cipher (1 pemenang atomik)
   activeDrops.delete(dropId);
   if (drop.timer) clearTimeout(drop.timer);
 
   const speedBonus = drop.mode === 'fastest' && reactionMs <= 3000 ? 25 : 0;
   const totalCoins = drop.coins + speedBonus;
 
-  await grantReward(guildId, userId, dropId, totalCoins, drop.xp, drop.tier.label);
+  await grantReward(guildId, userId, dropId, totalCoins, drop.xp, drop.tier.label, interaction.member, interaction.guild, interaction.channel);
   const { isServerFastest } = recordClaimStat(guildId, userId, totalCoins, reactionMs, drop.tier.key);
 
   const reactionSec = (reactionMs / 1000).toFixed(2);
-  const bonusLine = speedBonus > 0 ? `\n• ⚡ **Speed Bonus (<3d):** \`+${speedBonus} Koin\`` : '';
-  const recordLine = isServerFastest ? `\n• 🏆 **REKOR BARU REFLEKS TERCEPAT SERVER!**` : '';
+  const extras = [];
+  if (speedBonus > 0) extras.push(`Bonus Refleks: \`+${speedBonus} koin\``);
+  if (isServerFastest) extras.push('**Rekor Refleks Tercepat Server**');
 
   const claimedEmbed = new EmbedBuilder()
     .setColor('#22C55E')
-    .setTitle(`🎉 [${drop.tier.badge}] ${drop.tier.label} Berhasil Diklaim!`)
+    .setAuthor({ name: `Chat Drop • ${drop.tier.badge}` })
+    .setTitle(`${drop.tier.label} — Diklaim`)
     .setDescription(
-      `Selamat ${interaction.user}! Kamu berhasil membuka peti dalam **${reactionSec} detik**!\n\n` +
-      `• 💰 **Hadiah Koin:** \`+${totalCoins} Koin\`${bonusLine}\n` +
-      `• ⚡ **Bonus XP:** \`+${drop.xp} XP\`${recordLine}`
+      `${interaction.user} berhasil membuka peti dalam **${reactionSec} detik**.\n\n` +
+      `**Hadiah:** \`+${totalCoins.toLocaleString('id-ID')} koin\`  •  \`+${drop.xp} XP\`` +
+      (extras.length > 0 ? `\n${extras.join('  •  ')}` : '')
     )
     .setThumbnail(interaction.user.displayAvatarURL({ dynamic: true }))
-    .setFooter({ text: `Diklaim oleh ${interaction.user.username} • ${reactionSec} detik` })
-    .setTimestamp();
+    .setFooter({ text: `Diklaim oleh ${interaction.user.username} • Hadiah masuk ke Dompet & Leveling` });
 
   const doneRow = new ActionRowBuilder().addComponents(
     new ButtonBuilder()
       .setCustomId(`chat_drop_claimed|${dropId}`)
-      .setLabel(`Diklaim oleh ${interaction.user.username} (${reactionSec}d)`)
+      .setLabel(`Diklaim ${interaction.user.username} (${reactionSec}d)`.slice(0, 80))
       .setStyle(ButtonStyle.Secondary)
-      .setEmoji('✅')
       .setDisabled(true),
     new ButtonBuilder()
-      .setCustomId('chat_drop_lb')
+      .setCustomId('chat_drop_lb|claims')
       .setLabel('Top Pemburu')
       .setStyle(ButtonStyle.Secondary)
-      .setEmoji('🏆')
   );
 
   await interaction.update({ embeds: [claimedEmbed], components: [doneRow] }).catch(async () => {
-    await interaction.reply({
-      content: `🎉 Selamat ${interaction.user}! Kamu mendapatkan **+${totalCoins} Koin** dan **+${drop.xp} XP** dalam **${reactionSec} detik**!`,
-    }).catch(() => {});
+    await interaction
+      .reply({
+        content: `${interaction.user} mengklaim **${drop.tier.label}** (\`+${totalCoins} koin\`, \`+${drop.xp} XP\`) dalam ${reactionSec} detik.`,
+      })
+      .catch(() => {});
   });
 
   return { success: true, coins: totalCoins, xp: drop.xp, reactionMs };
@@ -509,9 +688,13 @@ module.exports = {
   DROP_TIERS,
   rollDropTier,
   rollDropMode,
+  generateCipherPuzzle,
+  getGuildDropStats,
   spawnChatDrop,
   trackMessageForDrop,
   claimDrop,
+  buildLeaderboardPayload,
   buildLeaderboardEmbed,
   getActiveDropCount,
+  flushChatDropStatsSync,
 };

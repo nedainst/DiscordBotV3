@@ -19,6 +19,7 @@ const SYNC_FLUSHERS = [
   ['world fun', '../utils/entertainment/worldEngine.js', 'flushWorldFunSync'],
   ['reports', '../utils/reportManager.js', 'flushReportsSync'],
   ['embed presets', '../utils/embedPresetManager.js', 'flushPresetsSync'],
+  ['chat drop stats', '../utils/chatDropManager.js', 'flushChatDropStatsSync'],
 ];
 
 function validateRuntime() {

@@ -6,62 +6,139 @@ const {
   MessageFlags,
 } = require('discord.js');
 const { getServerConfig, updateServerConfig } = require('../../config/database.js');
-const { buildChatDropDashboard } = require('../../utils/chatDropDashboard.js');
+const { buildChatDropDashboard, MODE_LABELS } = require('../../utils/chatDropDashboard.js');
 const { spawnChatDrop } = require('../../utils/chatDropManager.js');
 
+const MODE_ORDER = ['all', 'fastest', 'party', 'challenge'];
+const MULT_ORDER = [1, 1.5, 2];
+
 module.exports = {
-  customId: ['chatdrop_btn_toggle', 'chatdrop_btn_timing', 'chatdrop_btn_allchan', 'chatdrop_btn_spawn'],
+  customId: [
+    'chatdrop_btn_toggle',
+    'chatdrop_btn_cycle_mode',
+    'chatdrop_btn_cycle_mult',
+    'chatdrop_btn_toggle_autoclean',
+    'chatdrop_btn_timing',
+    'chatdrop_btn_allchan',
+    'chatdrop_btn_spawn',
+    'chatdrop_preset',
+  ],
 
   async execute(interaction) {
-    const id = interaction.customId;
+    const [baseId, param] = interaction.customId.split('|');
     const guildId = interaction.guildId;
     const cfg = getServerConfig(guildId);
 
-    if (id === 'chatdrop_btn_toggle') {
-      updateServerConfig(guildId, { chatDropEnabled: !cfg.chatDropEnabled });
-      const dash = buildChatDropDashboard(guildId, interaction.guild);
+    if (baseId === 'chatdrop_btn_toggle') {
+      const next = !cfg.chatDropEnabled;
+      updateServerConfig(guildId, { chatDropEnabled: next });
+      const dash = buildChatDropDashboard(guildId, interaction.guild, `Chat Drop diubah menjadi ${next ? 'Aktif' : 'Nonaktif'}.`);
       return interaction.update({ embeds: [dash.embed], components: dash.components });
     }
 
-    if (id === 'chatdrop_btn_allchan') {
+    if (baseId === 'chatdrop_btn_cycle_mode') {
+      const curIdx = MODE_ORDER.indexOf(cfg.chatDropMode || 'all');
+      const nextMode = MODE_ORDER[(curIdx + 1) % MODE_ORDER.length];
+      updateServerConfig(guildId, { chatDropMode: nextMode });
+      const dash = buildChatDropDashboard(guildId, interaction.guild, `Mode event diubah ke: ${MODE_LABELS[nextMode]}.`);
+      return interaction.update({ embeds: [dash.embed], components: dash.components });
+    }
+
+    if (baseId === 'chatdrop_btn_cycle_mult') {
+      const curIdx = MULT_ORDER.indexOf(Number(cfg.chatDropMultiplier) || 1);
+      const nextMult = MULT_ORDER[(curIdx + 1) % MULT_ORDER.length];
+      updateServerConfig(guildId, { chatDropMultiplier: nextMult });
+      const dash = buildChatDropDashboard(guildId, interaction.guild, `Multiplier hadiah diubah menjadi ${nextMult}x Koin & XP.`);
+      return interaction.update({ embeds: [dash.embed], components: dash.components });
+    }
+
+    if (baseId === 'chatdrop_btn_toggle_autoclean') {
+      const next = cfg.chatDropAutoClean === false;
+      updateServerConfig(guildId, { chatDropAutoClean: next });
+      const dash = buildChatDropDashboard(guildId, interaction.guild, `Auto-hapus peti kedaluwarsa diubah menjadi ${next ? 'ON' : 'OFF'}.`);
+      return interaction.update({ embeds: [dash.embed], components: dash.components });
+    }
+
+    if (baseId === 'chatdrop_btn_allchan') {
       updateServerConfig(guildId, { chatDropChannels: [] });
-      const dash = buildChatDropDashboard(guildId, interaction.guild);
+      const dash = buildChatDropDashboard(guildId, interaction.guild, 'Target saluran direset ke semua channel teks aktif.');
       return interaction.update({ embeds: [dash.embed], components: dash.components });
     }
 
-    if (id === 'chatdrop_btn_timing') {
+    if (baseId === 'chatdrop_preset') {
+      if (param === 'chill') {
+        updateServerConfig(guildId, {
+          chatDropEnabled: true,
+          chatDropInterval: 25,
+          chatDropCooldownSec: 300,
+          chatDropDurationSec: 60,
+          chatDropMinUsers: 2,
+        });
+        const dash = buildChatDropDashboard(guildId, interaction.guild, 'Preset Santai diterapkan (25 pesan, cooldown 5 menit, min 2 speaker).');
+        return interaction.update({ embeds: [dash.embed], components: dash.components });
+      }
+
+      if (param === 'active') {
+        updateServerConfig(guildId, {
+          chatDropEnabled: true,
+          chatDropInterval: 55,
+          chatDropCooldownSec: 600,
+          chatDropDurationSec: 45,
+          chatDropMinUsers: 3,
+        });
+        const dash = buildChatDropDashboard(guildId, interaction.guild, 'Preset Server Ramai diterapkan (55 pesan, cooldown 10 menit, min 3 speaker).');
+        return interaction.update({ embeds: [dash.embed], components: dash.components });
+      }
+    }
+
+    if (baseId === 'chatdrop_btn_timing') {
       const modal = new ModalBuilder()
         .setCustomId('chatdrop_modal_timing')
-        .setTitle('⚙️ Atur Interval & Cooldown Chat Drop');
-
-      const intervalInput = new TextInputBuilder()
-        .setCustomId('cd_interval')
-        .setLabel('Interval Pesan Sebelum Drop (10 - 500)')
-        .setStyle(TextInputStyle.Short)
-        .setValue(String(cfg.chatDropInterval || 35))
-        .setRequired(true);
-
-      const cooldownInput = new TextInputBuilder()
-        .setCustomId('cd_cooldown_min')
-        .setLabel('Cooldown Antar Drop dalam Menit (1 - 120)')
-        .setStyle(TextInputStyle.Short)
-        .setValue(String(Math.max(1, Math.round((cfg.chatDropCooldownSec || 600) / 60))))
-        .setRequired(true);
+        .setTitle('Atur Timing & Pemicu Chat Drop');
 
       modal.addComponents(
-        new ActionRowBuilder().addComponents(intervalInput),
-        new ActionRowBuilder().addComponents(cooldownInput)
+        new ActionRowBuilder().addComponents(
+          new TextInputBuilder()
+            .setCustomId('cd_interval')
+            .setLabel('Interval Pesan Sebelum Drop (10 - 500)')
+            .setStyle(TextInputStyle.Short)
+            .setValue(String(cfg.chatDropInterval || 35))
+            .setRequired(true)
+        ),
+        new ActionRowBuilder().addComponents(
+          new TextInputBuilder()
+            .setCustomId('cd_cooldown_min')
+            .setLabel('Cooldown Antar Drop (1 - 120 menit)')
+            .setStyle(TextInputStyle.Short)
+            .setValue(String(Math.max(1, Math.round((cfg.chatDropCooldownSec || 600) / 60))))
+            .setRequired(true)
+        ),
+        new ActionRowBuilder().addComponents(
+          new TextInputBuilder()
+            .setCustomId('cd_duration_sec')
+            .setLabel('Durasi Klaim Peti (15 - 300 detik)')
+            .setStyle(TextInputStyle.Short)
+            .setValue(String(cfg.chatDropDurationSec || 60))
+            .setRequired(true)
+        ),
+        new ActionRowBuilder().addComponents(
+          new TextInputBuilder()
+            .setCustomId('cd_min_users')
+            .setLabel('Minimal Speaker Aktif (1 - 10 orang)')
+            .setStyle(TextInputStyle.Short)
+            .setValue(String(cfg.chatDropMinUsers || 2))
+            .setRequired(true)
+        )
       );
 
       return interaction.showModal(modal);
     }
 
-    if (id === 'chatdrop_btn_spawn') {
-      await interaction.reply({
-        content: '🎁 Menjatuhkan 1 peti harta karun tes di channel ini...',
-        flags: MessageFlags.Ephemeral,
-      });
-      await spawnChatDrop(interaction.channel, guildId, 60);
+    if (baseId === 'chatdrop_btn_spawn') {
+      await interaction.deferUpdate().catch(() => {});
+      await spawnChatDrop(interaction.channel, guildId);
+      const dash = buildChatDropDashboard(guildId, interaction.guild, `Peti uji coba berhasil dijatuhkan di <#${interaction.channelId}>.`);
+      return interaction.editReply({ embeds: [dash.embed], components: dash.components }).catch(() => {});
     }
   },
 };

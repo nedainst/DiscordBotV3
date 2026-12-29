@@ -11,7 +11,11 @@ module.exports = {
       chatDropEnabled: true,
     });
 
-    const dash = buildChatDropDashboard(interaction.guildId, interaction.guild);
+    const dash = buildChatDropDashboard(
+      interaction.guildId,
+      interaction.guild,
+      `${selectedChannels.length} saluran target Chat Drop disimpan dan event diaktifkan.`
+    );
     return interaction.update({
       embeds: [dash.embed],
       components: dash.components,
