@@ -14,93 +14,71 @@ const config = require('../config.json');
 
 function generateSuggestionPanel(guildId, guild) {
   const serverConfig = getServerConfig(guildId);
-  const stats = getSuggestionStats(guildId);
   const hasSeparateVote =
     serverConfig.suggestionFormChannel &&
     serverConfig.suggestionChannel &&
     serverConfig.suggestionFormChannel !== serverConfig.suggestionChannel;
 
+  const defaultDesc =
+    `Sampaikan ide pengembangan atau kritik membangun untuk **${guild.name}**.\n` +
+    'Pilih kategori di bawah untuk mulai menulis — tersedia opsi **anonim**.' +
+    (hasSeparateVote ? `\n\nLihat usulan & voting komunitas di <#${serverConfig.suggestionChannel}>.` : '');
+
   const embed = new EmbedBuilder()
-    .setColor(serverConfig.suggestionColor || config.colors?.accent || config.colors?.primary || '#6366F1')
-    .setTitle(serverConfig.suggestionTitle || '💡 Kotak Kritik, Saran & Roadmap Server 3.0')
-    .setDescription(
-      serverConfig.suggestionDesc ||
-      `Punya ide keren, masukan fitur, atau kritik membangun untuk **${guild.name}**?\n` +
-      (hasSeparateVote ? `Semua ide yang dibuka akan masuk ke <#${serverConfig.suggestionChannel}> untuk voting bersama!\n\n` : '\n') +
-      '**✨ Cara Cepat Berkontribusi:**\n' +
-      '• Pilih kategori di dropdown bawah untuk membuka **Studio Saran** (pilih Prioritas & Mode Anonim cukup 1-klik!).\n' +
-      '• Kamu juga bisa **edit / tarik usulanmu sendiri** kapan saja lewat tombol **📜 Usulan Saya**.\n\n' +
-      '**🎁 Apresiasi Koin Ekosistem:**\n' +
-      '🌟 Ide Populer: **+50 Koin** • 🟢 Disetujui: **+150 Koin** • 🚀 Dirilis: **+300 Koin**'
-    )
-    .addFields(
-      { name: '📨 Total Masuk', value: `**${stats.total}** ide`, inline: true },
-      { name: '🗳️ Voting Aktif', value: `**${stats.votingCount}** ide`, inline: true },
-      { name: '🚀 Diterima / Rilis', value: `**${stats.acceptedCount + stats.implementedCount}** ide`, inline: true }
-    )
-    .setThumbnail(guild.iconURL({ dynamic: true }))
-    .setFooter({ text: serverConfig.suggestionFooter || 'Suara dan masukan Anda sangat berharga bagi kemajuan komunitas!' })
-    .setTimestamp();
+    .setColor(serverConfig.suggestionColor || '#2B2D31')
+    .setAuthor({
+      name: guild.name,
+      iconURL: guild.iconURL({ dynamic: true }) || undefined,
+    })
+    .setTitle(serverConfig.suggestionTitle || 'Kritik & Saran')
+    .setDescription(serverConfig.suggestionDesc || defaultDesc)
+    .setFooter({
+      text: serverConfig.suggestionFooter || 'Setiap masukan ditinjau secara transparan oleh tim staf.',
+    });
 
   const selectMenu = new StringSelectMenuBuilder()
     .setCustomId('sug_select_category')
-    .setPlaceholder('📝 Pilih Kategori untuk membuka Studio Kritik & Saran...')
+    .setPlaceholder('Pilih kategori untuk menulis...')
     .addOptions(
       new StringSelectMenuOptionBuilder()
         .setLabel('Fitur Bot')
-        .setDescription('Saran mengenai penambahan atau perbaikan fitur bot')
-        .setValue('Fitur Bot')
-        .setEmoji('🤖'),
+        .setDescription('Usulan fitur baru atau peningkatan bot')
+        .setValue('Fitur Bot'),
       new StringSelectMenuOptionBuilder()
-        .setLabel('Event & Kegiatan')
-        .setDescription('Ide turnamen, giveaway, atau kegiatan komunitas')
-        .setValue('Event')
-        .setEmoji('🎉'),
+        .setLabel('Event & Komunitas')
+        .setDescription('Ide kegiatan, turnamen, atau giveaway')
+        .setValue('Event'),
       new StringSelectMenuOptionBuilder()
-        .setLabel('Saluran & Peran (Role)')
-        .setDescription('Saran penambahan text/voice channel atau role baru')
-        .setValue('Server')
-        .setEmoji('📁'),
+        .setLabel('Channel & Role')
+        .setDescription('Penataan saluran teks, voice, atau role')
+        .setValue('Server'),
       new StringSelectMenuOptionBuilder()
-        .setLabel('Kritik & Keluhan Server')
-        .setDescription('Kritik membangun, privasi, atau kenyamanan server (Default Anonim)')
-        .setValue('Kritik & Keluhan')
-        .setEmoji('⚠️'),
+        .setLabel('Kritik & Keluhan')
+        .setDescription('Masukan kenyamanan server (default anonim)')
+        .setValue('Kritik & Keluhan'),
       new StringSelectMenuOptionBuilder()
         .setLabel('Website & Media Sosial')
-        .setDescription('Saran terkait web, branding, dan sosial media server')
-        .setValue('Website & Sosmed')
-        .setEmoji('🌐'),
+        .setDescription('Saran seputar web atau media sosial')
+        .setValue('Website & Sosmed'),
       new StringSelectMenuOptionBuilder()
-        .setLabel('Saran Umum / Lainnya')
-        .setDescription('Saran atau masukan umum di luar kategori di atas')
+        .setLabel('Umum')
+        .setDescription('Ide atau masukan lainnya')
         .setValue('Umum')
-        .setEmoji('💡')
     );
-
-  const rowMenu = new ActionRowBuilder().addComponents(selectMenu);
 
   const actionBtns = [
     new ButtonBuilder()
       .setCustomId('btn_sug_compose')
-      .setLabel('Studio Saran')
-      .setStyle(ButtonStyle.Success)
-      .setEmoji('💡'),
+      .setLabel('Tulis Usulan')
+      .setStyle(ButtonStyle.Primary),
     new ButtonBuilder()
       .setCustomId('btn_sug_my_history')
       .setLabel('Usulan Saya')
-      .setStyle(ButtonStyle.Primary)
-      .setEmoji('📜'),
-    new ButtonBuilder()
-      .setCustomId('btn_sug_explorer')
-      .setLabel('Jelajahi Ide')
-      .setStyle(ButtonStyle.Secondary)
-      .setEmoji('🔍'),
+      .setStyle(ButtonStyle.Secondary),
     new ButtonBuilder()
       .setCustomId('btn_sug_public_stats')
-      .setLabel('Roadmap & Stats')
-      .setStyle(ButtonStyle.Secondary)
-      .setEmoji('📊'),
+      .setLabel('Jelajahi & Statistik')
+      .setStyle(ButtonStyle.Secondary),
   ];
 
   if (hasSeparateVote) {
@@ -108,14 +86,16 @@ function generateSuggestionPanel(guildId, guild) {
       new ButtonBuilder()
         .setLabel('Saluran Voting')
         .setStyle(ButtonStyle.Link)
-        .setEmoji('🗳️')
         .setURL(`https://discord.com/channels/${guildId}/${serverConfig.suggestionChannel}`)
     );
   }
 
   return {
     embed,
-    components: [rowMenu, new ActionRowBuilder().addComponents(actionBtns)],
+    components: [
+      new ActionRowBuilder().addComponents(selectMenu),
+      new ActionRowBuilder().addComponents(actionBtns),
+    ],
   };
 }
 

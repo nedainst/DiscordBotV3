@@ -336,8 +336,10 @@ module.exports = {
         .setTimestamp();
 
       const row = new ActionRowBuilder().addComponents(
-        new ButtonBuilder().setCustomId('btn_sug_explore_filter|voting').setLabel('Jelajahi Voting Aktif').setStyle(ButtonStyle.Primary).setEmoji('🔍'),
-        new ButtonBuilder().setCustomId('btn_sug_explore_filter|implemented').setLabel('Lihat Yang Sudah Dirilis').setStyle(ButtonStyle.Success).setEmoji('🚀')
+        new ButtonBuilder().setCustomId('btn_sug_explore_filter|voting').setLabel('Voting Aktif').setStyle(ButtonStyle.Primary),
+        new ButtonBuilder().setCustomId('btn_sug_explore_filter|popular').setLabel('Populer').setStyle(ButtonStyle.Secondary),
+        new ButtonBuilder().setCustomId('btn_sug_explore_filter|implemented').setLabel('Disetujui / Rilis').setStyle(ButtonStyle.Secondary),
+        new ButtonBuilder().setCustomId('btn_sug_explore_filter|considered').setLabel('Dipertimbangkan').setStyle(ButtonStyle.Secondary)
       );
 
       return interaction.reply({

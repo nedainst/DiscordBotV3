@@ -874,40 +874,31 @@ function buildSuggestionComposer(guildId, userId, serverConfig = {}, draftOverri
   const allowAnon = serverConfig.suggestionAllowAnonymous !== false;
   const effectiveAnon = allowAnon && draft.isAnonymous;
   const prio = SUG_PRIORITIES[draft.priority] || SUG_PRIORITIES.normal;
-  const catEmoji = getCategoryEmoji(draft.category);
 
   const embed = new EmbedBuilder()
-    .setColor('#6366F1')
-    .setTitle('✨ Studio Kritik & Saran — Atur Sebelum Mengirim')
-    .setDescription(
-      'Pilih **kategori**, **tingkat prioritas**, dan **mode identitas** cukup lewat tombol di bawah — tanpa perlu mengetik manual!\n' +
-      '_Panel ini bersifat privat (hanya kamu yang melihatnya)._'
-    )
+    .setColor('#2B2D31')
+    .setTitle('Tulis Kritik & Saran')
+    .setDescription('Atur opsi di bawah bila perlu, lalu klik **Lanjut Tulis** untuk membuka formulir.')
     .addFields(
-      { name: '🏷️ Kategori', value: `${catEmoji} **${draft.category}**`, inline: true },
-      { name: '🚦 Prioritas', value: `${prio.emoji} **${prio.label}**`, inline: true },
+      { name: 'Kategori', value: `\`${draft.category}\``, inline: true },
+      { name: 'Prioritas', value: `\`${prio.label}\``, inline: true },
       {
-        name: '🎭 Mode Identitas',
-        value: !allowAnon
-          ? '👤 **Terbuka** *(Anonim dimatikan admin)*'
-          : effectiveAnon
-            ? '🕵️ **Anonim** *(Nama disamarkan)*'
-            : '👤 **Tampilkan Nama**',
+        name: 'Identitas',
+        value: !allowAnon ? '`Tampil Nama`' : effectiveAnon ? '`Anonim`' : '`Tampil Nama`',
         inline: true,
       }
     )
-    .setFooter({ text: 'Siap? Klik "✍️ Tulis & Kirim Usulan" di bawah!' });
+    .setFooter({ text: 'Hanya kamu yang dapat melihat panel ini.' });
 
   const catSelect = new StringSelectMenuBuilder()
     .setCustomId('sug_draft_cat')
-    .setPlaceholder(`🏷️ Kategori: ${draft.category} (klik untuk ganti)...`)
+    .setPlaceholder(`Kategori: ${draft.category}`)
     .addOptions(
       SUG_CATEGORIES.map((c) =>
         new StringSelectMenuOptionBuilder()
           .setLabel(c.label)
           .setValue(c.value)
           .setDescription(c.desc)
-          .setEmoji(c.emoji)
           .setDefault(c.value === draft.category)
       )
     );
@@ -915,19 +906,16 @@ function buildSuggestionComposer(guildId, userId, serverConfig = {}, draftOverri
   const rowBtns = new ActionRowBuilder().addComponents(
     new ButtonBuilder()
       .setCustomId('sug_draft_write')
-      .setLabel('Tulis & Kirim Usulan')
-      .setStyle(ButtonStyle.Success)
-      .setEmoji('✍️'),
+      .setLabel('Lanjut Tulis')
+      .setStyle(ButtonStyle.Primary),
     new ButtonBuilder()
       .setCustomId('sug_draft_priority')
       .setLabel(`Prioritas: ${prio.label}`)
-      .setStyle(ButtonStyle.Primary)
-      .setEmoji(prio.emoji),
+      .setStyle(ButtonStyle.Secondary),
     new ButtonBuilder()
       .setCustomId('sug_draft_anon')
-      .setLabel(effectiveAnon ? 'Mode: Anonim' : 'Mode: Tampil Nama')
-      .setStyle(effectiveAnon ? ButtonStyle.Secondary : ButtonStyle.Primary)
-      .setEmoji(effectiveAnon ? '🕵️' : '👤')
+      .setLabel(effectiveAnon ? 'Anonim: Aktif' : 'Anonim: Nonaktif')
+      .setStyle(effectiveAnon ? ButtonStyle.Success : ButtonStyle.Secondary)
       .setDisabled(!allowAnon)
   );
 
