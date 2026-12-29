@@ -41,8 +41,8 @@ module.exports = {
       }
 
       // Kirim panel baru
-      const { embed, components } = generateLivePanel(interaction.guildId, interaction.guild);
-      const sentMessage = await channel.send({ embeds: [embed], components });
+      const { embed, components, files } = generateLivePanel(interaction.guildId, interaction.guild);
+      const sentMessage = await channel.send({ embeds: [embed], components, files });
 
       // Simpan ID pesan ke konfigurasi
       updateServerConfig(interaction.guildId, { verifyMessageId: sentMessage.id });

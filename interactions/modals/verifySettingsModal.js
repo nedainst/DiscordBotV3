@@ -39,8 +39,8 @@ module.exports = {
         if (channel) {
           const liveMsg = await channel.messages.fetch(serverConfig.verifyMessageId).catch(() => null);
           if (liveMsg) {
-            const { embed, components } = generateLivePanel(interaction.guildId, interaction.guild);
-            await liveMsg.edit({ embeds: [embed], components });
+            const { embed, components, files } = generateLivePanel(interaction.guildId, interaction.guild);
+            await liveMsg.edit({ embeds: [embed], components, files, attachments: [] });
             autoSyncNote = `\n\n🔄 **Pesan di channel <#${serverConfig.verifyChannel}> sudah otomatis diperbarui secara live!**`;
           }
         }

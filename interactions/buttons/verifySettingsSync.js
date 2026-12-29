@@ -40,8 +40,8 @@ module.exports = {
         });
       }
 
-      const { embed, components } = generateLivePanel(interaction.guildId, interaction.guild);
-      await liveMsg.edit({ embeds: [embed], components });
+      const { embed, components, files } = generateLivePanel(interaction.guildId, interaction.guild);
+      await liveMsg.edit({ embeds: [embed], components, files, attachments: [] });
 
       const dashboard = buildVerifyDashboard(interaction.guildId, interaction.guild);
       await interaction.editReply({

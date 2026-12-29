@@ -246,7 +246,7 @@ module.exports = {
         }
         try {
           const livePanel = generateLivePanel(interaction.guildId, interaction.guild);
-          await targetChan.send({ embeds: [livePanel.embed], components: livePanel.components });
+          await targetChan.send({ embeds: [livePanel.embed], components: livePanel.components, files: livePanel.files });
           return interaction.reply({
             content: `✅ **Berhasil:** Panel verifikasi interaktif telah dikirim ke saluran <#${targetChan.id}>!`,
             flags: MessageFlags.Ephemeral,

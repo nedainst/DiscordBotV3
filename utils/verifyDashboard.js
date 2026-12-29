@@ -8,6 +8,7 @@ const {
   ChannelType,
 } = require('discord.js');
 const { getServerConfig } = require('../config/database.js');
+const { renderVerifyBannerCard } = require('./verifyVisualRenderer.js');
 const config = require('../config.json');
 
 const MODE_LABELS = {
@@ -31,38 +32,48 @@ const MODE_DESCRIPTIONS = {
 };
 
 /**
- * Membuat Embed dan Komponen Panel Live yang dipasang di channel verifikasi
+ * Membuat Embed, Banner Visual PNG, dan Komponen Panel Live Verifikasi (Minimalis & Elegan)
  */
 function generateLivePanel(guildId, guild) {
   const serverConfig = getServerConfig(guildId);
+  const currentMode = serverConfig.verifyMode || 'image';
+  const btnText = serverConfig.verifyButtonText || 'Verifikasi';
 
   const defaultDesc =
-    `Selamat datang di server **${guild.name}**!\n\n` +
-    `Untuk menjaga keamanan komunitas dari spam dan serangan akun bot, silakan lakukan verifikasi singkat untuk membuka akses ke seluruh channel server.\n\n` +
-    `**📌 Langkah Verifikasi:**\n` +
-    `1. Klik tombol **"${serverConfig.verifyButtonText || 'Mulai Verifikasi'}"** di bawah ini.\n` +
-    `2. Selesaikan verifikasi yang muncul di layar akun Anda.\n` +
-    `3. Akses server akan otomatis diberikan secara instan!`;
+    `Selamat datang di **${guild.name}**.\n` +
+    `Klik tombol **${btnText}** di bawah untuk membuktikan bahwa Anda bukan bot dan membuka akses seluruh saluran.`;
 
   const embed = new EmbedBuilder()
-    .setColor(serverConfig.verifyColor || config.colors.primary)
-    .setTitle(serverConfig.verifyTitle || `🛡️ Verifikasi Keamanan • ${guild.name}`)
-    .setDescription(serverConfig.verifyDesc || defaultDesc);
+    .setColor(serverConfig.verifyColor || '#2B2D31')
+    .setAuthor({
+      name: guild.name,
+      iconURL: guild.iconURL({ dynamic: true }) || undefined,
+    })
+    .setTitle(serverConfig.verifyTitle || 'Verifikasi Member')
+    .setDescription(serverConfig.verifyDesc || defaultDesc)
+    .setFooter({
+      text: serverConfig.verifyFooter || 'Akses penuh diberikan otomatis setelah verifikasi selesai.',
+    });
 
   if (serverConfig.verifyThumbnail) {
     embed.setThumbnail(serverConfig.verifyThumbnail);
-  } else if (guild.iconURL()) {
-    embed.setThumbnail(guild.iconURL({ dynamic: true }));
   }
 
+  const files = [];
   if (serverConfig.verifyImage) {
     embed.setImage(serverConfig.verifyImage);
+  } else {
+    const banner = renderVerifyBannerCard({
+      serverName: guild.name,
+      mode: currentMode,
+      minAgeDays: serverConfig.verifyMinAccountAgeDays || 0,
+      accentHex: serverConfig.verifyColor && /^#[0-9A-Fa-f]{6}$/.test(serverConfig.verifyColor)
+        ? serverConfig.verifyColor
+        : '#22C55E',
+    });
+    files.push(banner);
+    embed.setImage('attachment://verify-banner.png');
   }
-
-  embed.setFooter({
-    text: serverConfig.verifyFooter || `${guild.name} • Sistem Keamanan Terpadu`,
-    iconURL: guild.iconURL({ dynamic: true }) || undefined,
-  }).setTimestamp();
 
   const buttonStyle =
     serverConfig.verifyButtonStyle === 'Primary'
@@ -73,15 +84,23 @@ function generateLivePanel(guildId, guild) {
       ? ButtonStyle.Secondary
       : ButtonStyle.Success;
 
-  const button = new ButtonBuilder()
+  const verifyBtn = new ButtonBuilder()
     .setCustomId('verify_start_btn')
-    .setLabel(serverConfig.verifyButtonText || 'Mulai Verifikasi')
-    .setStyle(buttonStyle)
-    .setEmoji(serverConfig.verifyButtonEmoji || '🛡️');
+    .setLabel(btnText)
+    .setStyle(buttonStyle);
 
-  const row = new ActionRowBuilder().addComponents(button);
+  if (serverConfig.verifyButtonEmoji) {
+    verifyBtn.setEmoji(serverConfig.verifyButtonEmoji);
+  }
 
-  return { embed, components: [row] };
+  const helpBtn = new ButtonBuilder()
+    .setCustomId('verify_help_btn')
+    .setLabel('Bantuan')
+    .setStyle(ButtonStyle.Secondary);
+
+  const row = new ActionRowBuilder().addComponents(verifyBtn, helpBtn);
+
+  return { embed, components: [row], files };
 }
 
 /**
