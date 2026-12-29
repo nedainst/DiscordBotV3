@@ -30,9 +30,7 @@ function drawGlossBar(canvas, x, y, w, h, ratio, hex1, hex2, labelLeft, labelRig
   }
 }
 
-// ==========================================
 // 1. SPECIES-SPECIFIC PET ILLUSTRATIONS
-// ==========================================
 function drawPetIllustration(canvas, cx, cy, speciesKey, accentHex) {
   // Multi-layered ambient magic aura
   canvas.fillRadialGlow(cx, cy, 88, accentHex, 115);
@@ -226,9 +224,7 @@ function renderPetCard({ petName, speciesKey, speciesLabel, stageLabel, level, x
   return new AttachmentBuilder(canvas.toPngBuffer(), { name: 'pet-card.png' });
 }
 
-// ==========================================
 // 2. DEEP-SEA FISHING CATCH CARD
-// ==========================================
 function drawFishIllustration(canvas, cx, cy, rarityHex) {
   canvas.fillRadialGlow(cx, cy, 85, rarityHex, 105);
   canvas.fillCircle(cx, cy, 62, '#061A2B', 200);
@@ -346,9 +342,7 @@ function renderFishingCard({ username, fishName, rarity, rarityHex, weightKg, va
   return new AttachmentBuilder(canvas.toPngBuffer(), { name: 'fish-card.png' });
 }
 
-// ==========================================
 // 3. DRAMATIC CO-OP WORLD BOSS RAID CARD
-// ==========================================
 function drawBossIllustration(canvas, cx, cy, accentHex, defeated) {
   canvas.fillRadialGlow(cx, cy, 92, defeated ? '#22C55E' : accentHex, 130);
   canvas.fillCircle(cx, cy, 66, '#0E0810', 220);

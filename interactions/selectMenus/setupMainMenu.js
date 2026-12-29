@@ -1,3 +1,4 @@
+const { MessageFlags } = require('discord.js');
 const { buildTicketDashboard } = require('../../utils/ticketDashboard.js');
 const { buildWelcomeDashboard } = require('../../utils/welcomeDashboard.js');
 const { buildLeaveDashboard } = require('../../utils/leaveDashboard.js');
@@ -83,7 +84,7 @@ module.exports = {
       default:
         return interaction.reply({
           content: 'Modul pengaturan tidak valid.',
-          ephemeral: true,
+          flags: MessageFlags.Ephemeral,
         });
     }
 

@@ -62,9 +62,7 @@ module.exports = {
       });
     }
 
-    // ==========================================
     // 1. VOTE BERSALAH (🟥)
-    // ==========================================
     if (action === 'judge_vote_guilty') {
       if (session.closed) {
         return interaction.reply({
@@ -103,9 +101,7 @@ module.exports = {
       });
     }
 
-    // ==========================================
     // 2. VOTE TIDAK BERSALAH (🟦)
-    // ==========================================
     if (action === 'judge_vote_innocent') {
       if (session.closed) {
         return interaction.reply({
@@ -144,9 +140,7 @@ module.exports = {
       });
     }
 
-    // ==========================================
     // 3. SAMPAIKAN NOTA PEMBELAAN (PLEDOI)
-    // ==========================================
     if (action === 'judge_defense') {
       if (session.closed) {
         return interaction.reply({
@@ -196,9 +190,7 @@ module.exports = {
       return interaction.showModal(modal);
     }
 
-    // ==========================================
     // 4. KESAKSIAN SAKSI PERSIDANGAN
-    // ==========================================
     if (action === 'judge_witness') {
       if (session.closed) {
         return interaction.reply({
@@ -244,9 +236,7 @@ module.exports = {
       return interaction.showModal(modal);
     }
 
-    // ==========================================
     // 5. OPINI & ALASAN SUARA JURI
-    // ==========================================
     if (action === 'judge_jury_opinion') {
       if (session.closed) {
         return interaction.reply({
@@ -283,9 +273,7 @@ module.exports = {
       return interaction.showModal(modal);
     }
 
-    // ==========================================
     // 6. DAFTAR SUARA JURI (TRANSPARANSI)
-    // ==========================================
     if (action === 'judge_view_votes') {
       const guiltyArray = Array.from(session.guilty);
       const innocentArray = Array.from(session.innocent);
@@ -348,9 +336,7 @@ module.exports = {
       return interaction.reply({ embeds: [infoEmbed], flags: MessageFlags.Ephemeral });
     }
 
-    // ==========================================
     // 7. KETOK PALU / TUTUP SIDANG (HAKIM)
-    // ==========================================
     if (action === 'judge_close') {
       const isJudge = interaction.user.id === session.judgeId;
       const isModerator = interaction.member.permissions.has(PermissionFlagsBits.ModerateMembers) ||
@@ -456,9 +442,7 @@ module.exports = {
       return;
     }
 
-    // ==========================================
     // 8. BATALKAN PERSIDANGAN / SP3 (HAKIM)
-    // ==========================================
     if (action === 'judge_cancel') {
       const isJudge = interaction.user.id === session.judgeId;
       const isModerator = interaction.member.permissions.has(PermissionFlagsBits.ModerateMembers) ||
@@ -507,9 +491,7 @@ module.exports = {
       return;
     }
 
-    // ==========================================
     // 9. MENU TIMEOUT PERSIDANGAN (MODAL)
-    // ==========================================
     if (action === 'judge_menu_timeout') {
       const isModerator = interaction.member.permissions.has(PermissionFlagsBits.ModerateMembers) ||
                           interaction.member.permissions.has(PermissionFlagsBits.Administrator);
@@ -550,9 +532,7 @@ module.exports = {
       return interaction.showModal(modal);
     }
 
-    // ==========================================
     // 10. EKSEKUSI PENYITAAN DENDA EKONOMI
-    // ==========================================
     if (action === 'judge_exec_fine') {
       const fineAmount = parseInt(parts[3], 10) || session.fineAmount || 0;
       const isJudge = interaction.user.id === session.judgeId;
@@ -611,9 +591,7 @@ module.exports = {
       });
     }
 
-    // ==========================================
     // 11. EKSEKUSI CATAT PERINGATAN RESMI (SERVER WARN)
-    // ==========================================
     if (action === 'judge_exec_warn') {
       const isJudge = interaction.user.id === session.judgeId;
       const isModerator = interaction.member.permissions.has(PermissionFlagsBits.ModerateMembers) ||
@@ -658,9 +636,7 @@ module.exports = {
       });
     }
 
-    // ==========================================
     // 12. EKSEKUSI SANKSI PENALTI XP KERJA SOSIAL
-    // ==========================================
     if (action === 'judge_exec_xppenalty') {
       const isJudge = interaction.user.id === session.judgeId;
       const isModerator = interaction.member.permissions.has(PermissionFlagsBits.ModerateMembers) ||
@@ -705,9 +681,7 @@ module.exports = {
       });
     }
 
-    // ==========================================
     // 13. PEMULIHAN NAMA BAIK (REHABILITASI)
-    // ==========================================
     if (action === 'judge_exec_acquit') {
       const isJudge = interaction.user.id === session.judgeId;
       const isModerator = interaction.member.permissions.has(PermissionFlagsBits.ModerateMembers) ||
@@ -741,9 +715,7 @@ module.exports = {
       });
     }
 
-    // ==========================================
     // 14. GANTI RUGI PENCEMARAN NAMA BAIK (RESTITUSI)
-    // ==========================================
     if (action === 'judge_exec_restitution') {
       const isJudge = interaction.user.id === session.judgeId;
       const isModerator = interaction.member.permissions.has(PermissionFlagsBits.ModerateMembers) ||

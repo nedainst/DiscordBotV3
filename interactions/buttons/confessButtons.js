@@ -62,9 +62,7 @@ module.exports = {
     const guildId = interaction.guildId;
     const cfg = getServerConfig(guildId);
 
-    // ==========================================
     // ADMIN SETUP CONTROLS (confess_setup_*)
-    // ==========================================
     if (baseId === 'confess_setup_toggle') {
       updateServerConfig(guildId, { confessionEnabled: !cfg.confessionEnabled });
       const dash = buildConfessionDashboard(guildId, interaction.guild);
@@ -154,9 +152,7 @@ module.exports = {
       });
     }
 
-    // ==========================================
     // STAFF 1-CLICK MODERATION (confess_mod_*)
-    // ==========================================
     if (baseId === 'confess_mod_delete') {
       const confessionNumber = parseInt(param1, 10);
       const res = await deleteConfessionMessage(interaction.guild, confessionNumber);
@@ -213,9 +209,7 @@ module.exports = {
       });
     }
 
-    // ==========================================
     // DRAFT COMPOSER CONTROLS (confess_draft_*)
-    // ==========================================
     if (baseId === 'confess_draft_write') {
       const draft = getOrCreateDraft(guildId, interaction.user.id);
       return interaction.showModal(buildConfessionModal(draft.categoryKey, true));
@@ -248,9 +242,7 @@ module.exports = {
       return interaction.update({ embeds: [composer.embed], components: composer.components });
     }
 
-    // ==========================================
     // PUBLIC MEMBER ACTIONS
-    // ==========================================
     if (baseId === 'confess_btn_privacy') {
       const res = toggleTagOptOut(guildId, interaction.user.id);
       return interaction.reply({

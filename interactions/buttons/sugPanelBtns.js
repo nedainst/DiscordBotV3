@@ -123,9 +123,7 @@ module.exports = {
     const [baseId, param1] = interaction.customId.split('|');
     const serverConfig = getServerConfig(interaction.guildId);
 
-    // ==========================================
     // 1. STUDIO SARAN (COMPOSER & TOGGLES)
-    // ==========================================
     if (baseId === 'btn_sug_compose' || baseId === 'btn_sug_quick_create') {
       const draft = getOrCreateSugDraft(interaction.guildId, interaction.user.id, 'Umum');
       const composer = buildSuggestionComposer(interaction.guildId, interaction.user.id, serverConfig, draft);
@@ -156,9 +154,7 @@ module.exports = {
       return interaction.update({ embeds: [composer.embed], components: composer.components });
     }
 
-    // ==========================================
     // 2. RIWAYAT USULAN SAYA + EDIT / TARIK SENDIRI
-    // ==========================================
     if (baseId === 'btn_sug_my_history') {
       const myList = getSuggestionsByUser(interaction.guildId, interaction.user.id);
 
@@ -289,9 +285,7 @@ module.exports = {
       });
     }
 
-    // ==========================================
     // 3. JELAJAHI IDE (INTERACTIVE EXPLORER)
-    // ==========================================
     if (baseId === 'btn_sug_explorer') {
       const payload = buildExplorerPayload(interaction.guild, 'voting');
       return interaction.reply({ ...payload, flags: MessageFlags.Ephemeral });
@@ -302,9 +296,7 @@ module.exports = {
       return interaction.update(payload);
     }
 
-    // ==========================================
     // 4. STATISTIK & RINGKASAN ASPIRASI (PURE EMBED)
-    // ==========================================
     if (baseId === 'btn_sug_public_stats') {
       const stats = getSuggestionStats(interaction.guildId);
       const decided = (stats.acceptedCount || 0) + (stats.implementedCount || 0) + (stats.rejectedCount || 0);

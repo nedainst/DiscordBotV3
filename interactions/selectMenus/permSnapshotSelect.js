@@ -1,4 +1,4 @@
-const { PermissionFlagsBits } = require('discord.js');
+const { PermissionFlagsBits, MessageFlags } = require('discord.js');
 const { restoreSnapshot } = require('../../utils/permissionSnapshotManager.js');
 const { buildPermissionDashboard } = require('../../utils/permissionDashboard.js');
 const { validateExecutor } = require('../../utils/permissionGuard.js');
@@ -14,7 +14,7 @@ module.exports = {
     if (!isOwner && !isAdmin) {
       return interaction.reply({
         content: '❌ Pemulihan (Restore) snapshot izin mencakup seluruh role server. Anda harus memiliki izin Administrator atau sebagai Server Owner.',
-        ephemeral: true,
+        flags: MessageFlags.Ephemeral,
       });
     }
 
@@ -22,7 +22,7 @@ module.exports = {
     if (!auth.allowed) {
       return interaction.reply({
         embeds: [auth.errorEmbed],
-        ephemeral: true,
+        flags: MessageFlags.Ephemeral,
       });
     }
 
@@ -36,7 +36,7 @@ module.exports = {
       if (!result.success) {
         return interaction.followUp({
           content: `❌ Gagal memulihkan snapshot: ${result.reason}`,
-          ephemeral: true,
+          flags: MessageFlags.Ephemeral,
         });
       }
 
@@ -58,7 +58,7 @@ module.exports = {
 
       await interaction.followUp({
         content: msg,
-        ephemeral: true,
+        flags: MessageFlags.Ephemeral,
       });
 
       return interaction.editReply({
@@ -70,12 +70,12 @@ module.exports = {
       if (interaction.deferred || interaction.replied) {
         return interaction.followUp({
           content: `❌ Terjadi kesalahan saat memulihkan snapshot: ${err.message}`,
-          ephemeral: true,
+          flags: MessageFlags.Ephemeral,
         });
       }
       return interaction.reply({
         content: `❌ Terjadi kesalahan saat memulihkan snapshot: ${err.message}`,
-        ephemeral: true,
+        flags: MessageFlags.Ephemeral,
       });
     }
   },

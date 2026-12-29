@@ -28,9 +28,7 @@ module.exports = {
 
     const config = getServerConfig(interaction.guildId);
 
-    // ========================================================
     // 1. Tombol: Persetujuan Peraturan (v_rules_agree)
-    // ========================================================
     if (action === 'v_rules_agree') {
       await interaction.deferReply({ flags: MessageFlags.Ephemeral });
       try {
@@ -62,9 +60,7 @@ module.exports = {
       }
     }
 
-    // ========================================================
     // 2. Tombol: Pembatalan Peraturan (v_rules_decline)
-    // ========================================================
     if (action === 'v_rules_decline') {
       return interaction.reply({
         embeds: [
@@ -77,9 +73,7 @@ module.exports = {
       });
     }
 
-    // ========================================================
     // 3. Tombol Staf: Setujui Pendaftaran Manual (v_manual_approve)
-    // ========================================================
     if (action === 'v_manual_approve') {
       const isOwner = interaction.guild?.ownerId === interaction.user.id;
       const isModOrAdmin =
@@ -154,9 +148,7 @@ module.exports = {
       }
     }
 
-    // ========================================================
     // 4. Tombol Staf: Tolak Pendaftaran Manual (v_manual_reject)
-    // ========================================================
     if (action === 'v_manual_reject') {
       const isOwner = interaction.guild?.ownerId === interaction.user.id;
       const isModOrAdmin =

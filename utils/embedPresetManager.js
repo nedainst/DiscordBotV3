@@ -1,88 +1,29 @@
-const fs = require('fs');
-const path = require('path');
+const { createJsonStore } = require('./shared/jsonStore.js');
 
-const DATA_DIR = path.join(__dirname, '..', 'data');
-const PRESETS_FILE = path.join(DATA_DIR, 'embedPresets.json');
-const PRESETS_BAK = path.join(DATA_DIR, 'embedPresets.json.bak');
-
-let presetsCache = null;
-let presetsSaveTimeout = null;
-
-function ensureStorage() {
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-  }
-  if (!fs.existsSync(PRESETS_FILE)) {
-    fs.writeFileSync(PRESETS_FILE, JSON.stringify({}, null, 2), 'utf-8');
-  }
-}
+const presetStore = createJsonStore('embedPresets.json', {
+  defaultData: () => ({}),
+  debounceMs: 200,
+  backup: true,
+});
 
 function loadPresets() {
-  if (presetsCache !== null) return presetsCache;
-  ensureStorage();
-
-  try {
-    const raw = fs.readFileSync(PRESETS_FILE, 'utf-8');
-    if (!raw.trim() && fs.existsSync(PRESETS_BAK)) {
-      presetsCache = JSON.parse(fs.readFileSync(PRESETS_BAK, 'utf-8') || '{}');
-    } else {
-      presetsCache = JSON.parse(raw || '{}');
-    }
-  } catch (err) {
-    console.error('[EMBED PRESETS READ ERROR]', err);
-    if (fs.existsSync(PRESETS_BAK)) {
-      try {
-        presetsCache = JSON.parse(fs.readFileSync(PRESETS_BAK, 'utf-8') || '{}');
-      } catch (_) {
-        presetsCache = {};
-      }
-    } else {
-      presetsCache = {};
-    }
-  }
-
-  if (typeof presetsCache !== 'object' || presetsCache === null) {
-    presetsCache = {};
-  }
-
-  return presetsCache;
-}
-
-function scheduleSavePresets() {
-  if (presetsSaveTimeout) clearTimeout(presetsSaveTimeout);
-  presetsSaveTimeout = setTimeout(async () => {
-    try {
-      if (!fs.existsSync(DATA_DIR)) {
-        await fs.promises.mkdir(DATA_DIR, { recursive: true });
-      }
-      const dataStr = JSON.stringify(presetsCache || {}, null, 2);
-      await fs.promises.writeFile(PRESETS_FILE, dataStr, 'utf-8');
-      await fs.promises.writeFile(PRESETS_BAK, dataStr, 'utf-8').catch(() => {});
-    } catch (err) {
-      console.error('[ASYNC SAVE EMBED PRESETS ERROR]', err);
-    }
-  }, 200);
+  return presetStore.load();
 }
 
 function savePresets() {
-  scheduleSavePresets();
+  presetStore.scheduleSave();
 }
 
 function flushPresetsSync() {
-  if (presetsSaveTimeout) {
-    clearTimeout(presetsSaveTimeout);
-    presetsSaveTimeout = null;
-  }
-  try {
-    if (!fs.existsSync(DATA_DIR)) {
-      fs.mkdirSync(DATA_DIR, { recursive: true });
-    }
-    const dataStr = JSON.stringify(presetsCache || {}, null, 2);
-    fs.writeFileSync(PRESETS_FILE, dataStr, 'utf-8');
-    fs.writeFileSync(PRESETS_BAK, dataStr, 'utf-8');
-  } catch (err) {
-    console.error('[FLUSH EMBED PRESETS ERROR]', err);
-  }
+  presetStore.flushSync();
+}
+
+function normalizePresetName(name) {
+  return String(name || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]/g, '-')
+    .slice(0, 32);
 }
 
 function getGuildPresets(guildId) {
@@ -94,15 +35,14 @@ function saveGuildPreset(guildId, name, data, authorTag = 'Staff') {
   const store = loadPresets();
   if (!store[guildId]) store[guildId] = {};
 
-  const cleanName = name.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '-').slice(0, 32);
-
+  const cleanName = normalizePresetName(name);
   store[guildId][cleanName] = {
     name: cleanName,
     data: {
       title: data.title || '',
       titleUrl: data.titleUrl || null,
       description: data.description || '',
-      color: data.color || '#5865F2',
+      color: data.color || '#2B2D31',
       authorName: data.authorName || '',
       authorIcon: data.authorIcon || null,
       authorUrl: data.authorUrl || null,
@@ -125,16 +65,14 @@ function saveGuildPreset(guildId, name, data, authorTag = 'Staff') {
 
 function getGuildPreset(guildId, name) {
   const store = loadPresets();
-  if (!store[guildId]) return null;
-  const cleanName = name.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '-');
-  return store[guildId][cleanName] || null;
+  const cleanName = normalizePresetName(name);
+  return store[guildId]?.[cleanName] || null;
 }
 
 function deleteGuildPreset(guildId, name) {
   const store = loadPresets();
-  if (!store[guildId]) return false;
-  const cleanName = name.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '-');
-  if (store[guildId][cleanName]) {
+  const cleanName = normalizePresetName(name);
+  if (store[guildId]?.[cleanName]) {
     delete store[guildId][cleanName];
     savePresets();
     return true;

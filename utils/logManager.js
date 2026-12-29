@@ -224,9 +224,7 @@ function truncate(str, max = 1000) {
   return str.length > max ? `${str.substring(0, max - 3)}...` : str;
 }
 
-// ==========================================
 // KUMPULAN METODE PENCATATAN LOG AUDIT
-// ==========================================
 
 class LogManager {
   /**

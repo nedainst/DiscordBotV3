@@ -1,20 +1,13 @@
-const { PermissionFlagsBits, MessageFlags } = require('discord.js');
+const { PermissionFlagsBits } = require('discord.js');
 const { updateServerConfig } = require('../../config/database.js');
 const { buildAntiNukeDashboard } = require('../../utils/antinukeManager.js');
+const { requireGuildPermission } = require('../../utils/shared/interactionGuards.js');
 
 module.exports = {
   customId: ['antinuke_select_whitelist_users', 'antinuke_select_whitelist_roles'],
 
   async execute(interaction) {
-    const isOwner = interaction.guild?.ownerId === interaction.user.id;
-    const isAdmin = interaction.member?.permissions?.has(PermissionFlagsBits.Administrator);
-
-    if (!isOwner && !isAdmin) {
-      return interaction.reply({
-        content: 'Hanya Administrator atau Server Owner yang dapat mengubah Whitelist Anti-Nuke.',
-        flags: MessageFlags.Ephemeral,
-      });
-    }
+    if (!(await requireGuildPermission(interaction, PermissionFlagsBits.Administrator, 'Administrator'))) return;
 
     const values = Array.isArray(interaction.values) ? interaction.values : [];
 

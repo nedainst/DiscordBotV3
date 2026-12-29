@@ -4,9 +4,7 @@
  */
 
 const DEFAULT_TEMPLATES = {
-  // ==========================================
   // 1. WELCOME & LEAVE CATEGORY
-  // ==========================================
   WELCOME_JOIN: {
     key: 'WELCOME_JOIN',
     category: 'WELCOME',
@@ -59,9 +57,7 @@ const DEFAULT_TEMPLATES = {
     allowedMentions: { parse: [] },
   },
 
-  // ==========================================
   // 2. MODERATION CATEGORY
-  // ==========================================
   MOD_BAN_DM: {
     key: 'MOD_BAN_DM',
     category: 'MODERATION',
@@ -338,9 +334,7 @@ const DEFAULT_TEMPLATES = {
     allowedMentions: { parse: [] },
   },
 
-  // ==========================================
   // 3. COMMUNITY CATEGORY
-  // ==========================================
   COMMUNITY_SUGGESTION_NEW: {
     key: 'COMMUNITY_SUGGESTION_NEW',
     category: 'COMMUNITY',
@@ -450,9 +444,7 @@ const DEFAULT_TEMPLATES = {
     allowedMentions: { parse: [] },
   },
 
-  // ==========================================
   // 4. TICKETS CATEGORY
-  // ==========================================
   TICKET_OPEN_PANEL: {
     key: 'TICKET_OPEN_PANEL',
     category: 'TICKETS',
@@ -547,9 +539,7 @@ const DEFAULT_TEMPLATES = {
     allowedMentions: { parse: ['users'] },
   },
 
-  // ==========================================
   // 5. LEVELING CATEGORY
-  // ==========================================
   LEVEL_UP_MSG: {
     key: 'LEVEL_UP_MSG',
     category: 'LEVELING',
@@ -608,9 +598,7 @@ const DEFAULT_TEMPLATES = {
     allowedMentions: { parse: [] },
   },
 
-  // ==========================================
   // 6. ECONOMY CATEGORY
-  // ==========================================
   ECONOMY_DAILY_CLAIM: {
     key: 'ECONOMY_DAILY_CLAIM',
     category: 'ECONOMY',
@@ -718,9 +706,7 @@ const DEFAULT_TEMPLATES = {
     allowedMentions: { parse: [] },
   },
 
-  // ==========================================
   // 7. GAMES & RPG CATEGORY
-  // ==========================================
   GAME_COINFLIP_RESULT: {
     key: 'GAME_COINFLIP_RESULT',
     category: 'GAMES',
@@ -819,9 +805,7 @@ const DEFAULT_TEMPLATES = {
     allowedMentions: { parse: ['users'] },
   },
 
-  // ==========================================
   // 6. GIVEAWAYS CATEGORY
-  // ==========================================
   GIVEAWAY_START: {
     key: 'GIVEAWAY_START',
     category: 'GIVEAWAYS',
@@ -914,9 +898,7 @@ const DEFAULT_TEMPLATES = {
     allowedMentions: { parse: [] },
   },
 
-  // ==========================================
   // 7. GENERAL CATEGORY
-  // ==========================================
   GENERAL_SUCCESS: {
     key: 'GENERAL_SUCCESS',
     category: 'GENERAL',
@@ -947,9 +929,7 @@ const DEFAULT_TEMPLATES = {
     allowedMentions: { parse: [] },
   },
 
-  // ==========================================
   // 8. INTEGRATIONS CATEGORY
-  // ==========================================
   WEBHOOK_GITHUB_EVENT: {
     key: 'WEBHOOK_GITHUB_EVENT',
     category: 'INTEGRATIONS',
@@ -1026,9 +1006,7 @@ const DEFAULT_TEMPLATES = {
     allowedMentions: { parse: [] },
   },
 
-  // ==========================================
   // 9. VOICE & TEMPORARY ROOMS CATEGORY
-  // ==========================================
   VOICE_ROOM_CREATED: {
     key: 'VOICE_ROOM_CREATED',
     category: 'VOICE',
@@ -1104,9 +1082,7 @@ const DEFAULT_TEMPLATES = {
     allowedMentions: { parse: [] },
   },
 
-  // ==========================================
   // 10. AUTOMATION CATEGORY
-  // ==========================================
   AUTOMATION_ACTION_ANNOUNCE: {
     key: 'AUTOMATION_ACTION_ANNOUNCE',
     category: 'AUTOMATION',

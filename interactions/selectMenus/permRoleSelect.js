@@ -1,3 +1,4 @@
+const { MessageFlags } = require('discord.js');
 const { buildPermissionDashboard } = require('../../utils/permissionDashboard.js');
 const { validateExecutor } = require('../../utils/permissionGuard.js');
 
@@ -10,7 +11,7 @@ module.exports = {
     if (!auth.allowed) {
       return interaction.reply({
         embeds: [auth.errorEmbed],
-        ephemeral: true,
+        flags: MessageFlags.Ephemeral,
       });
     }
 
@@ -20,7 +21,7 @@ module.exports = {
     if (!role) {
       return interaction.reply({
         content: '⚠️ Role yang dipilih tidak ditemukan di server ini.',
-        ephemeral: true,
+        flags: MessageFlags.Ephemeral,
       });
     }
 

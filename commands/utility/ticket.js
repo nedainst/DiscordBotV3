@@ -158,9 +158,7 @@ module.exports = {
       );
     };
 
-    // =========================================================================
     // 1. SUBCOMMAND: PANEL
-    // =========================================================================
     if (subcommand === 'panel') {
       if (!isAdmin() && !isStaff()) {
         return interaction.reply({
@@ -205,9 +203,7 @@ module.exports = {
       }
     }
 
-    // =========================================================================
     // 2. SUBCOMMAND: CLAIM
-    // =========================================================================
     if (subcommand === 'claim') {
       if (!isTicketChannel(interaction.channelId)) {
         return interaction.reply({
@@ -245,9 +241,7 @@ module.exports = {
       return interaction.reply({ embeds: [claimEmbed] });
     }
 
-    // =========================================================================
     // 3. SUBCOMMAND: UNCLAIM
-    // =========================================================================
     if (subcommand === 'unclaim') {
       if (!isTicketChannel(interaction.channelId)) {
         return interaction.reply({
@@ -274,9 +268,7 @@ module.exports = {
       return interaction.reply({ embeds: [unclaimEmbed] });
     }
 
-    // =========================================================================
     // 4. SUBCOMMAND: CLOSE
-    // =========================================================================
     if (subcommand === 'close') {
       const ticket = getTicket(interaction.channelId);
       if (!ticket) {
@@ -398,9 +390,7 @@ module.exports = {
       return;
     }
 
-    // =========================================================================
     // 5. SUBCOMMAND: REOPEN
-    // =========================================================================
     if (subcommand === 'reopen') {
       const ticket = getTicket(interaction.channelId);
       if (!ticket) {
@@ -437,9 +427,7 @@ module.exports = {
       return interaction.reply({ embeds: [reopenEmbed] });
     }
 
-    // =========================================================================
     // 6. SUBCOMMAND: ADD
-    // =========================================================================
     if (subcommand === 'add') {
       if (!isTicketChannel(interaction.channelId)) {
         return interaction.reply({
@@ -475,9 +463,7 @@ module.exports = {
       });
     }
 
-    // =========================================================================
     // 7. SUBCOMMAND: REMOVE
-    // =========================================================================
     if (subcommand === 'remove') {
       if (!isTicketChannel(interaction.channelId)) {
         return interaction.reply({
@@ -513,9 +499,7 @@ module.exports = {
       });
     }
 
-    // =========================================================================
     // 8. SUBCOMMAND: TRANSCRIPT
-    // =========================================================================
     if (subcommand === 'transcript') {
       const ticket = getTicket(interaction.channelId);
       if (!ticket) {
@@ -549,9 +533,7 @@ module.exports = {
       }
     }
 
-    // =========================================================================
     // 9. SUBCOMMAND: STATS
-    // =========================================================================
     if (subcommand === 'stats') {
       await interaction.deferReply();
 
@@ -573,9 +555,7 @@ module.exports = {
       return interaction.editReply({ embeds: [statsEmbed] });
     }
 
-    // =========================================================================
     // 10. SUBCOMMAND: CLEANUP
-    // =========================================================================
     if (subcommand === 'cleanup') {
       if (!isAdmin()) {
         return interaction.reply({
@@ -617,9 +597,7 @@ module.exports = {
       });
     }
 
-    // =========================================================================
     // 11. SUBCOMMAND: CONFIG
-    // =========================================================================
     if (subcommand === 'config') {
       if (!isAdmin()) {
         return interaction.reply({

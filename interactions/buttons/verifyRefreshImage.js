@@ -1,4 +1,4 @@
-const { AttachmentBuilder, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
+const { AttachmentBuilder, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags } = require('discord.js');
 const { getServerConfig } = require('../../config/database.js');
 const captchaManager = require('../../utils/captchaManager.js');
 const BotEmbed = require('../../utils/embedBuilder.js');
@@ -33,7 +33,7 @@ module.exports = {
             'Anda sudah mengganti gambar captcha sebanyak **3 kali** pada sesi ini. Silakan jawab gambar yang tersedia atau tunggu sesi berakhir.'
           ),
         ],
-        ephemeral: true,
+        flags: MessageFlags.Ephemeral,
       });
     }
 

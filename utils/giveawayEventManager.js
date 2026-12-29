@@ -3,9 +3,7 @@ const { prisma } = require('./db/prismaClient.js');
 const eventBus = require('./integrations/eventBus.js');
 
 class GiveawayEventManager {
-  // -----------------------------------------------------------------
   // 1. GIVEAWAYS WITH VERIFIABLE AUDITABLE PRNG SEED
-  // -----------------------------------------------------------------
 
   /**
    * Membuat giveaway baru tersimpan di Prisma dengan verifiable seed hash
@@ -206,9 +204,7 @@ class GiveawayEventManager {
     }));
   }
 
-  // -----------------------------------------------------------------
   // 2. SCHEDULED EVENTS & RSVP
-  // -----------------------------------------------------------------
 
   /**
    * Membuat jadwal event server baru
@@ -321,9 +317,7 @@ class GiveawayEventManager {
     return dueReminders;
   }
 
-  // -----------------------------------------------------------------
   // 3. UNIVERSAL MESSAGE ENGINE RENDERING (TEMPLATES & EMBEDS)
-  // -----------------------------------------------------------------
 
   /**
    * Render pengumuman giveaway baru via Universal Message Engine

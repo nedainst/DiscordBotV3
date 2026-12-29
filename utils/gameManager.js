@@ -1,51 +1,22 @@
-const fs = require('fs');
-const path = require('path');
 const economyManager = require('./economyManager.js');
+const { createJsonStore } = require('./shared/jsonStore.js');
 
-const STATS_FILE = path.join(__dirname, '..', 'data', 'gameStats.json');
-
-let cachedStats = null;
-let saveTimer = null;
+const gameStatsStore = createJsonStore('gameStats.json', {
+  defaultData: () => ({}),
+  debounceMs: 400,
+  backup: false,
+});
 
 function loadGameStats() {
-  if (cachedStats !== null) return cachedStats;
-  try {
-    if (!fs.existsSync(STATS_FILE)) {
-      fs.writeFileSync(STATS_FILE, JSON.stringify({}, null, 2), 'utf-8');
-      cachedStats = {};
-    } else {
-      const raw = fs.readFileSync(STATS_FILE, 'utf-8');
-      cachedStats = JSON.parse(raw || '{}');
-    }
-  } catch (err) {
-    console.error('[GAME STATS LOAD ERROR]', err);
-    cachedStats = {};
-  }
-  return cachedStats;
+  return gameStatsStore.load();
 }
 
 function scheduleSave() {
-  if (saveTimer) clearTimeout(saveTimer);
-  saveTimer = setTimeout(async () => {
-    try {
-      await fs.promises.writeFile(STATS_FILE, JSON.stringify(cachedStats, null, 2), 'utf-8');
-    } catch (err) {
-      console.error('[GAME STATS SAVE ERROR]', err);
-    }
-  }, 400);
+  gameStatsStore.scheduleSave();
 }
 
 function flushGameStatsSync() {
-  if (saveTimer) {
-    clearTimeout(saveTimer);
-    saveTimer = null;
-  }
-  if (cachedStats === null) return;
-  try {
-    fs.writeFileSync(STATS_FILE, JSON.stringify(cachedStats, null, 2), 'utf-8');
-  } catch (err) {
-    console.error('[GAME STATS FLUSH ERROR]', err.message);
-  }
+  gameStatsStore.flushSync();
 }
 
 function getUserStats(guildId, userId) {

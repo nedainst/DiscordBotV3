@@ -4,8 +4,7 @@ const {
   ModalBuilder,
   TextInputBuilder,
   TextInputStyle,
-  ActionRowBuilder,
-} = require('discord.js');
+  ActionRowBuilder, MessageFlags } = require('discord.js');
 
 module.exports = {
   data: new ContextMenuCommandBuilder()
@@ -47,7 +46,7 @@ module.exports = {
       if (!interaction.replied && !interaction.deferred) {
         await interaction.reply({
           content: 'Terjadi kesalahan saat membuka formulir laporan pesan.',
-          ephemeral: true,
+          flags: MessageFlags.Ephemeral,
         });
       }
     }

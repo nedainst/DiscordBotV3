@@ -3,6 +3,7 @@ const moduleManager = require('./moduleManager.js');
 const webhookDispatcher = require('../utils/integrations/webhookDispatcher.js');
 const healthMonitor = require('../utils/healthMonitor.js');
 const { startMemoryMonitor } = require('../utils/memoryMonitor.js');
+const { flushAllJsonStoresSync } = require('../utils/shared/jsonStore.js');
 
 const SYNC_FLUSHERS = [
   ['server config', '../config/database.js', 'flushStorageSync'],
@@ -83,6 +84,12 @@ function registerGracefulShutdown(client, dashboardServer) {
     if (shuttingDown) return;
     shuttingDown = true;
     console.log(`\n[SHUTDOWN] Received ${signal}. Flushing state...`);
+
+    try {
+      flushAllJsonStoresSync();
+    } catch (err) {
+      console.error('[SHUTDOWN ERROR] Failed flushing jsonStore registry:', err.message);
+    }
 
     for (const [label, modulePath, fnName] of SYNC_FLUSHERS) {
       try {

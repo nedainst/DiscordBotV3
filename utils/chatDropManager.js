@@ -1,5 +1,3 @@
-const fs = require('fs');
-const path = require('path');
 const crypto = require('crypto');
 const {
   EmbedBuilder,
@@ -9,54 +7,28 @@ const {
   MessageFlags,
 } = require('discord.js');
 const { getServerConfig } = require('../config/database.js');
+const { createJsonStore } = require('./shared/jsonStore.js');
 
-const DATA_DIR = path.join(__dirname, '..', 'data');
-const STATS_FILE = path.join(DATA_DIR, 'chatDropStats.json');
+const chatDropStore = createJsonStore('chatDropStats.json', {
+  defaultData: () => ({}),
+  debounceMs: 500,
+  backup: false,
+});
 
 // Per-channel activity tracker: channelId -> { count, speakers: Set<string> }
 const channelActivity = new Map();
 const channelLastDropAt = new Map();
 const activeDrops = new Map();
 
-let statsStore = {};
-let saveTimer = null;
-
-function loadStats() {
-  try {
-    if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
-    if (fs.existsSync(STATS_FILE)) {
-      statsStore = JSON.parse(fs.readFileSync(STATS_FILE, 'utf-8') || '{}');
-    }
-  } catch (err) {
-    console.warn('[CHATDROP STATS LOAD WARN]', err.message);
-    statsStore = {};
-  }
-}
+const statsStore = chatDropStore.load();
 
 function scheduleSaveStats() {
-  if (saveTimer) clearTimeout(saveTimer);
-  saveTimer = setTimeout(async () => {
-    try {
-      if (!fs.existsSync(DATA_DIR)) await fs.promises.mkdir(DATA_DIR, { recursive: true });
-      await fs.promises.writeFile(STATS_FILE, JSON.stringify(statsStore, null, 2), 'utf-8');
-    } catch (err) {
-      console.warn('[CHATDROP STATS SAVE WARN]', err.message);
-    }
-  }, 500);
+  chatDropStore.scheduleSave();
 }
 
 function flushChatDropStatsSync() {
-  if (saveTimer) {
-    clearTimeout(saveTimer);
-    saveTimer = null;
-  }
-  try {
-    if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
-    fs.writeFileSync(STATS_FILE, JSON.stringify(statsStore, null, 2), 'utf-8');
-  } catch (_) {}
+  chatDropStore.flushSync();
 }
-
-loadStats();
 
 const DROP_TIERS = [
   { key: 'COMMON', label: 'Peti Kayu', badge: 'COMMON', color: '#10B981', weight: 48, minCoins: 80, maxCoins: 160, xp: 35 },

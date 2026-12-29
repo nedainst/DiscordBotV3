@@ -6,9 +6,7 @@ const { validateSafeUrl } = require('./security/ssrfGuard.js');
 const { messageRenderer } = require('./messages/messageRenderer.js');
 
 class IntegrationHub {
-  // -----------------------------------------------------------------
   // 1. TEMPLATE RENDERING (SAFE STRING & EMBED REPLACEMENT)
-  // -----------------------------------------------------------------
 
   /**
    * Mengganti variabel dalam template teks seperti {{event.title}}, {{user.name}} secara aman
@@ -83,9 +81,7 @@ class IntegrationHub {
     return embed;
   }
 
-  // -----------------------------------------------------------------
   // 2. YOUTUBE ATOM/RSS FEED PARSER
-  // -----------------------------------------------------------------
 
   /**
    * Parsing XML feed resmi dari channel YouTube
@@ -131,9 +127,7 @@ class IntegrationHub {
     };
   }
 
-  // -----------------------------------------------------------------
   // 3. TWITCH STREAM DATA PARSER
-  // -----------------------------------------------------------------
 
   /**
    * Parsing payload status stream langsung dari Twitch
@@ -153,9 +147,7 @@ class IntegrationHub {
     };
   }
 
-  // -----------------------------------------------------------------
   // 4. SSRF-GUARDED ENDPOINT MANAGEMENT
-  // -----------------------------------------------------------------
 
   /**
    * Mendaftarkan webhook endpoint baru dengan validasi SSRF
@@ -223,9 +215,7 @@ class IntegrationHub {
     return true;
   }
 
-  // -----------------------------------------------------------------
   // 5. HMAC SIGNATURE VERIFICATION & PROVIDER PAYLOAD PARSERS
-  // -----------------------------------------------------------------
 
   /**
    * Verifikasi tanda tangan kriptografis HMAC-SHA256 secara timing-safe

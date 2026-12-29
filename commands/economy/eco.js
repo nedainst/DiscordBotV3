@@ -132,9 +132,7 @@ module.exports = {
   async execute(interaction) {
     const subcommand = interaction.options.getSubcommand();
 
-    // ==========================================
     // 0. SUBCOMMAND: MENU (NAVIGASI TERPADU)
-    // ==========================================
     if (subcommand === 'menu') {
       const tampilan = interaction.options.getString('tampilan') || 'auto';
       const nav = buildEcoNavigation(interaction.guild, interaction.member, tampilan);
@@ -145,9 +143,7 @@ module.exports = {
       });
     }
 
-    // ==========================================
     // 1. BALANCE
-    // ==========================================
     if (subcommand === 'balance') {
       const targetUser = interaction.options.getUser('user') || interaction.user;
       const account = await economyService.getAccount(interaction.guildId, targetUser.id);
@@ -183,9 +179,7 @@ module.exports = {
       return interaction.reply({ embeds: [embed] });
     }
 
-    // ==========================================
     // 2. DAILY
-    // ==========================================
     if (subcommand === 'daily') {
       const reward = 500;
       const result = await economyService.claimDaily(interaction.guildId, interaction.user.id, reward);
@@ -227,9 +221,7 @@ module.exports = {
       return interaction.reply({ embeds: [embed] });
     }
 
-    // ==========================================
     // 3. WEEKLY
-    // ==========================================
     if (subcommand === 'weekly') {
       const reward = 3000;
       const result = await economyService.claimWeekly(interaction.guildId, interaction.user.id, reward);
@@ -257,9 +249,7 @@ module.exports = {
       return interaction.reply({ embeds: [embed] });
     }
 
-    // ==========================================
     // 4. WORK
-    // ==========================================
     if (subcommand === 'work') {
       const result = await economyService.work(interaction.guildId, interaction.user.id);
 
@@ -309,9 +299,7 @@ module.exports = {
       return interaction.reply({ embeds: [embed] });
     }
 
-    // ==========================================
     // 5. TRANSFER
-    // ==========================================
     if (subcommand === 'transfer') {
       const targetUser = interaction.options.getUser('target');
       const amount = interaction.options.getInteger('jumlah');
@@ -358,9 +346,7 @@ module.exports = {
       }
     }
 
-    // ==========================================
     // 6. DEPOSIT
-    // ==========================================
     if (subcommand === 'deposit') {
       const amount = interaction.options.getInteger('jumlah');
 
@@ -383,9 +369,7 @@ module.exports = {
       }
     }
 
-    // ==========================================
     // 7. WITHDRAW
-    // ==========================================
     if (subcommand === 'withdraw') {
       const amount = interaction.options.getInteger('jumlah');
 
@@ -408,9 +392,7 @@ module.exports = {
       }
     }
 
-    // ==========================================
     // 8. SHOP
-    // ==========================================
     if (subcommand === 'shop') {
       const items = await economyService.getShopItems(interaction.guildId);
 
@@ -453,9 +435,7 @@ module.exports = {
       return interaction.reply({ embeds: [embed] });
     }
 
-    // ==========================================
     // 9. BUY
-    // ==========================================
     if (subcommand === 'buy') {
       const itemName = interaction.options.getString('nama_barang');
 
@@ -500,9 +480,7 @@ module.exports = {
       }
     }
 
-    // ==========================================
     // 10. INVENTORY
-    // ==========================================
     if (subcommand === 'inventory') {
       const targetUser = interaction.options.getUser('user') || interaction.user;
       const inv = await economyService.getUserInventory(interaction.guildId, targetUser.id);
@@ -530,9 +508,7 @@ module.exports = {
       return interaction.reply({ embeds: [embed] });
     }
 
-    // ==========================================
     // 11. USE (RPG CONSUMABLE / ITEM)
-    // ==========================================
     if (subcommand === 'use') {
       const itemName = interaction.options.getString('nama_barang');
 
@@ -556,9 +532,7 @@ module.exports = {
       }
     }
 
-    // ==========================================
     // 12. LEADERBOARD
-    // ==========================================
     if (subcommand === 'leaderboard') {
       await interaction.deferReply();
       const kategori = interaction.options.getString('kategori') || 'total';
@@ -594,9 +568,7 @@ module.exports = {
       return interaction.editReply({ embeds: [embed] });
     }
 
-    // ==========================================
     // 13. HISTORY (LEDGER AUDIT TRAIL)
-    // ==========================================
     if (subcommand === 'history') {
       await interaction.deferReply({ flags: MessageFlags.Ephemeral });
       const targetUser = interaction.options.getUser('user') || interaction.user;

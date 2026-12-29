@@ -70,9 +70,7 @@ module.exports = {
   async execute(interaction, client) {
     const subcommand = interaction.options.getSubcommand();
 
-    // ==========================================
     // 0. SUBCOMMAND: MENU (NAVIGASI TERPADU)
-    // ==========================================
     if (subcommand === 'menu') {
       const tampilan = interaction.options.getString('tampilan') || 'auto';
       const { buildInfoNavigation } = require('../../utils/featureNavigation.js');
@@ -84,9 +82,7 @@ module.exports = {
       });
     }
 
-    // ==========================================
     // 1. SUBCOMMAND: SERVER
-    // ==========================================
     if (subcommand === 'server') {
       if (!interaction.guild) {
         return interaction.reply({
@@ -112,9 +108,7 @@ module.exports = {
       return;
     }
 
-    // ==========================================
     // 2. SUBCOMMAND: USER
-    // ==========================================
     if (subcommand === 'user') {
       const isEphemeral = interaction.options.getBoolean('rahasia') || false;
       await interaction.deferReply({
@@ -134,9 +128,7 @@ module.exports = {
       return;
     }
 
-    // ==========================================
     // 3. SUBCOMMAND: BOT
-    // ==========================================
     if (subcommand === 'bot') {
       const isEphemeral = interaction.options.getBoolean('rahasia') || false;
       await interaction.deferReply({
@@ -155,9 +147,7 @@ module.exports = {
       return;
     }
 
-    // ==========================================
     // 4. SUBCOMMAND: AVATAR
-    // ==========================================
     if (subcommand === 'avatar') {
       await interaction.deferReply();
 
@@ -215,9 +205,7 @@ module.exports = {
       });
     }
 
-    // ==========================================
     // 5. SUBCOMMAND: PING
-    // ==========================================
     if (subcommand === 'ping') {
       await interaction.reply({
         embeds: [BotEmbed.info('🏓 Pong!', 'Mengukur latensi bot...')],

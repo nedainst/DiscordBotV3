@@ -183,9 +183,7 @@ function calculateRiskLevel(role) {
 function buildPermissionDashboard(guildId, guild, role = null, currentTab = 'overview', isCopyMode = false) {
   const components = [];
 
-  // ==========================================
   // TAB 1: AUDIT KEAMANAN SERVER (Bisa diakses tanpa pilih role)
-  // ==========================================
   if (currentTab === 'audit') {
     const auditData = scanGuildPermissions(guild);
 
@@ -256,9 +254,7 @@ function buildPermissionDashboard(guildId, guild, role = null, currentTab = 'ove
     return { embed, components };
   }
 
-  // ==========================================
   // TAB 2: PUSAT SNAPSHOT & CADANGAN (Bisa diakses tanpa pilih role)
-  // ==========================================
   if (currentTab === 'snapshot') {
     const snapshots = getSnapshots(guildId);
 
@@ -331,9 +327,7 @@ function buildPermissionDashboard(guildId, guild, role = null, currentTab = 'ove
     return { embed, components };
   }
 
-  // ==========================================
   // JIKA BELUM ADA ROLE YANG DIPILIH
-  // ==========================================
   if (!role) {
     const embed = new EmbedBuilder()
       .setColor(config.colors.primary)
@@ -387,9 +381,7 @@ function buildPermissionDashboard(guildId, guild, role = null, currentTab = 'ove
     return { embed, components };
   }
 
-  // ==========================================
   // MODE SALIN IZIN DARI ROLE LAIN
-  // ==========================================
   if (isCopyMode) {
     const embed = new EmbedBuilder()
       .setColor('#3B82F6')
@@ -420,9 +412,7 @@ function buildPermissionDashboard(guildId, guild, role = null, currentTab = 'ove
     return { embed, components };
   }
 
-  // ==========================================
   // VALIDASI HIERARKI & STATUS ROLE
-  // ==========================================
   const botMember = guild.members.me;
   const isHigherThanBot = botMember && botMember.roles.highest.position <= role.position && role.id !== guild.id;
   const isManaged = role.managed;
@@ -464,9 +454,7 @@ function buildPermissionDashboard(guildId, guild, role = null, currentTab = 'ove
     .setColor(role.hexColor && role.hexColor !== '#000000' ? role.hexColor : config.colors.primary)
     .setTimestamp();
 
-  // ==========================================
   // DETAIL TAB KATEGORI (admin / moderation / text / voice)
-  // ==========================================
   if (currentTab !== 'overview' && CATEGORIZED_PERMISSIONS[currentTab]) {
     const cat = CATEGORIZED_PERMISSIONS[currentTab];
     const catPerms = cat.permissions;
@@ -569,9 +557,7 @@ function buildPermissionDashboard(guildId, guild, role = null, currentTab = 'ove
     );
     components.push(quickToolsRow);
   } else {
-    // ==========================================
     // TAB RINGKASAN & OVERVIEW
-    // ==========================================
     const adminActive = CATEGORIZED_PERMISSIONS.admin.permissions.filter((p) => role.permissions.has(p.bit)).length;
     const modActive = CATEGORIZED_PERMISSIONS.moderation.permissions.filter((p) => role.permissions.has(p.bit)).length;
     const textActive = CATEGORIZED_PERMISSIONS.text.permissions.filter((p) => role.permissions.has(p.bit)).length;

@@ -143,9 +143,7 @@ function buildLogSetupDashboard(guildId, guild, activeCategory = 'general') {
     .setFooter({ text: 'Langkah: 1) Pilih kategori di Dropdown 1 ➔ 2) Pilih saluran di Dropdown 2 ➔ 3) Tes kirim' })
     .setTimestamp();
 
-  // ==========================================
   // BARIS KOMPONEN KONTROL (Maksimal 4 Baris)
-  // ==========================================
 
   // Baris 1: Dropdown Pilihan Kategori Log
   const rowCategorySelect = new ActionRowBuilder().addComponents(

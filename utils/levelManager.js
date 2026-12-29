@@ -1,5 +1,3 @@
-const fs = require('fs');
-const path = require('path');
 const {
   EmbedBuilder,
   ActionRowBuilder,
@@ -9,10 +7,13 @@ const {
 } = require('discord.js');
 const { getServerConfig } = require('../config/database.js');
 const SafeLRUCache = require('./safeLRUCache.js');
+const { createJsonStore } = require('./shared/jsonStore.js');
 
-const DATA_DIR = path.join(__dirname, '..', 'data');
-const LEVELS_FILE = path.join(DATA_DIR, 'levels.json');
-const LEVELS_BAK = path.join(DATA_DIR, 'levels.json.bak');
+const levelsStore = createJsonStore('levels.json', {
+  defaultData: () => ({}),
+  debounceMs: 500,
+  backup: true,
+});
 
 // Prekalkulasi XP threshold level 0–250 (O(1) lookup)
 const LEVEL_THRESHOLDS = [0];
@@ -124,8 +125,7 @@ const UNIFIED_ACHIEVEMENTS = [
   },
 ];
 
-let levelsCache = null;
-let levelsWriteTimer = null;
+let levelsCache = levelsStore.load();
 
 // Anti-spam cooldown tracker (chat + game XP throttle)
 const messageCooldowns = new SafeLRUCache({ maxSize: 2000, ttlMs: 60000 });
@@ -144,68 +144,17 @@ setInterval(() => {
   }
 }, 30 * 60 * 1000).unref();
 
-function ensureDataStorage() {
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-  }
-  if (!fs.existsSync(LEVELS_FILE)) {
-    fs.writeFileSync(LEVELS_FILE, JSON.stringify({}, null, 2), 'utf-8');
-  }
-}
-
 function loadLevels() {
-  ensureDataStorage();
-  if (levelsCache === null) {
-    try {
-      const raw = fs.readFileSync(LEVELS_FILE, 'utf-8');
-      if (!raw.trim() && fs.existsSync(LEVELS_BAK)) {
-        levelsCache = JSON.parse(fs.readFileSync(LEVELS_BAK, 'utf-8') || '{}');
-      } else {
-        levelsCache = JSON.parse(raw || '{}');
-      }
-    } catch (_) {
-      if (fs.existsSync(LEVELS_BAK)) {
-        try {
-          levelsCache = JSON.parse(fs.readFileSync(LEVELS_BAK, 'utf-8') || '{}');
-        } catch (__) {
-          levelsCache = {};
-        }
-      } else {
-        levelsCache = {};
-      }
-    }
-  }
+  levelsCache = levelsStore.load();
+  return levelsCache;
 }
-
-loadLevels();
 
 function scheduleLevelsSave() {
-  if (levelsWriteTimer) clearTimeout(levelsWriteTimer);
-  levelsWriteTimer = setTimeout(async () => {
-    try {
-      const dataStr = JSON.stringify(levelsCache, null, 2);
-      await fs.promises.writeFile(LEVELS_FILE, dataStr, 'utf-8');
-      await fs.promises.writeFile(LEVELS_BAK, dataStr, 'utf-8');
-    } catch (err) {
-      console.error('[LEVELS STORAGE ERROR]', err.message);
-    }
-  }, 500);
+  levelsStore.scheduleSave();
 }
 
 function flushLevelsSync() {
-  if (levelsWriteTimer) {
-    clearTimeout(levelsWriteTimer);
-    levelsWriteTimer = null;
-  }
-  if (!levelsCache) return;
-  try {
-    ensureDataStorage();
-    const dataStr = JSON.stringify(levelsCache, null, 2);
-    fs.writeFileSync(LEVELS_FILE, dataStr, 'utf-8');
-    fs.writeFileSync(LEVELS_BAK, dataStr, 'utf-8');
-  } catch (err) {
-    console.error('[LEVELS FLUSH ERROR]', err.message);
-  }
+  levelsStore.flushSync();
 }
 
 function getTodayDateKey() {

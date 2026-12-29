@@ -1,4 +1,4 @@
-const { PermissionFlagsBits, PermissionsBitField } = require('discord.js');
+const { PermissionFlagsBits, PermissionsBitField, MessageFlags } = require('discord.js');
 const {
   buildPermissionDashboard,
   CATEGORIZED_PERMISSIONS,
@@ -43,7 +43,7 @@ module.exports = {
     if (!baseAuth.allowed) {
       return interaction.reply({
         embeds: [baseAuth.errorEmbed],
-        ephemeral: true,
+        flags: MessageFlags.Ephemeral,
       });
     }
 
@@ -83,7 +83,7 @@ module.exports = {
       ) {
         return interaction.reply({
           content: '❌ Anda harus memiliki izin Administrator atau sebagai Server Owner untuk menjalankan Auto-Fix Karantina.',
-          ephemeral: true,
+          flags: MessageFlags.Ephemeral,
         });
       }
 
@@ -99,7 +99,7 @@ module.exports = {
 
       await interaction.followUp({
         content: `✅ **Berhasil Mengamankan Server:** Seluruh celah bahaya pada role **@everyone** telah dicabut (-${fixResult.removedCount} izin berbahaya dilepas).`,
-        ephemeral: true,
+        flags: MessageFlags.Ephemeral,
       });
 
       return interaction.editReply({
@@ -126,7 +126,7 @@ module.exports = {
 
       await interaction.followUp({
         content: `💾 **Snapshot Berhasil Dibuat!** ID: \`${snapshot.id}\` (${snapshot.totalRoles} role berhasil dicadangkan).`,
-        ephemeral: true,
+        flags: MessageFlags.Ephemeral,
       });
 
       return interaction.editReply({
@@ -158,7 +158,7 @@ module.exports = {
     if (!role) {
       return interaction.reply({
         content: '⚠️ Role sasaran tidak ditemukan di server ini.',
-        ephemeral: true,
+        flags: MessageFlags.Ephemeral,
       });
     }
 
@@ -166,7 +166,7 @@ module.exports = {
     if (action === 'btn_perm_open_copy') {
       const copyAuth = validateExecutor(interaction, role);
       if (!copyAuth.allowed) {
-        return interaction.reply({ embeds: [copyAuth.errorEmbed], ephemeral: true });
+        return interaction.reply({ embeds: [copyAuth.errorEmbed], flags: MessageFlags.Ephemeral });
       }
 
       const dashboard = buildPermissionDashboard(
@@ -187,7 +187,7 @@ module.exports = {
     if (!targetAuth.allowed) {
       return interaction.reply({
         embeds: [targetAuth.errorEmbed],
-        ephemeral: true,
+        flags: MessageFlags.Ephemeral,
       });
     }
 
@@ -205,7 +205,7 @@ module.exports = {
       if (!escCheck.allowed) {
         return interaction.reply({
           content: `❌ **Cegah Eskalasi Hak Akses:** Anda tidak memiliki izin berikut untuk dapat memberikannya kepada role ini:\n${escCheck.escalatedPerms.join(', ')}`,
-          ephemeral: true,
+          flags: MessageFlags.Ephemeral,
         });
       }
 
@@ -302,7 +302,7 @@ module.exports = {
       if (!escCheck.allowed) {
         return interaction.reply({
           content: `❌ **Cegah Eskalasi Hak Akses:** Anda tidak memiliki izin berikut untuk dapat mengaktifkannya:\n${escCheck.escalatedPerms.join(', ')}`,
-          ephemeral: true,
+          flags: MessageFlags.Ephemeral,
         });
       }
 
@@ -343,7 +343,7 @@ module.exports = {
       if (role.id === interaction.guild.id) {
         return interaction.reply({
           content: '❌ Discord secara tegas melarang pemberian izin Administrator pada role @everyone!',
-          ephemeral: true,
+          flags: MessageFlags.Ephemeral,
         });
       }
 
@@ -351,7 +351,7 @@ module.exports = {
       if (!escCheck.allowed) {
         return interaction.reply({
           content: '❌ Anda harus memiliki izin Administrator atau Server Owner untuk menerapkan Preset Administrator!',
-          ephemeral: true,
+          flags: MessageFlags.Ephemeral,
         });
       }
       targetPermissions = PERMISSION_PRESETS.admin;
@@ -361,7 +361,7 @@ module.exports = {
       if (!escCheck.allowed) {
         return interaction.reply({
           content: `❌ **Cegah Eskalasi Hak Akses:** Anda kekurangan izin berikut untuk menerapkan Preset Mod:\n${escCheck.escalatedPerms.join(', ')}`,
-          ephemeral: true,
+          flags: MessageFlags.Ephemeral,
         });
       }
       targetPermissions = PERMISSION_PRESETS.moderator;
@@ -412,12 +412,12 @@ module.exports = {
       if (interaction.deferred || interaction.replied) {
         return interaction.followUp({
           content: `❌ Gagal menerapkan preset izin: ${err.message}`,
-          ephemeral: true,
+          flags: MessageFlags.Ephemeral,
         });
       }
       return interaction.reply({
         content: `❌ Gagal menerapkan preset izin: ${err.message}`,
-        ephemeral: true,
+        flags: MessageFlags.Ephemeral,
       });
     }
   },

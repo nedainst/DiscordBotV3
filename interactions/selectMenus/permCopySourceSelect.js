@@ -1,4 +1,4 @@
-const { PermissionsBitField } = require('discord.js');
+const { PermissionsBitField, MessageFlags } = require('discord.js');
 const {
   buildPermissionDashboard,
   CATEGORIZED_PERMISSIONS,
@@ -23,14 +23,14 @@ module.exports = {
     if (!targetRole || !sourceRole) {
       return interaction.reply({
         content: '⚠️ Role target atau role sumber tidak ditemukan di server ini.',
-        ephemeral: true,
+        flags: MessageFlags.Ephemeral,
       });
     }
 
     if (targetRole.id === sourceRole.id) {
       return interaction.reply({
         content: '⚠️ Anda memilih role yang sama. Tidak ada perubahan yang dilakukan.',
-        ephemeral: true,
+        flags: MessageFlags.Ephemeral,
       });
     }
 
@@ -39,7 +39,7 @@ module.exports = {
     if (!targetAuth.allowed) {
       return interaction.reply({
         embeds: [targetAuth.errorEmbed],
-        ephemeral: true,
+        flags: MessageFlags.Ephemeral,
       });
     }
 
@@ -47,7 +47,7 @@ module.exports = {
     if (targetRole.id === interaction.guildId && sourceRole.permissions.has(PermissionsBitField.Flags.Administrator)) {
       return interaction.reply({
         content: '❌ Role sumber memiliki izin Administrator, sedangkan role @everyone dilarang memiliki Administrator.',
-        ephemeral: true,
+        flags: MessageFlags.Ephemeral,
       });
     }
 
@@ -57,7 +57,7 @@ module.exports = {
     if (!escCheck.allowed) {
       return interaction.reply({
         content: `❌ **Cegah Eskalasi Hak Akses:** Role sumber memiliki izin tingkat tinggi yang tidak Anda miliki:\n${escCheck.escalatedPerms.join(', ')}\n\nAnda tidak diperbolehkan menyalin izin yang melampaui wewenang akun Anda sendiri.`,
-        ephemeral: true,
+        flags: MessageFlags.Ephemeral,
       });
     }
 
@@ -102,12 +102,12 @@ module.exports = {
       if (interaction.deferred || interaction.replied) {
         return interaction.followUp({
           content: `❌ Gagal menyalin izin: ${err.message}`,
-          ephemeral: true,
+          flags: MessageFlags.Ephemeral,
         });
       }
       return interaction.reply({
         content: `❌ Gagal menyalin izin: ${err.message}`,
-        ephemeral: true,
+        flags: MessageFlags.Ephemeral,
       });
     }
   },

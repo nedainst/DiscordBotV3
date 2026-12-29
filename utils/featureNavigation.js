@@ -40,9 +40,7 @@ function resolveView(member, forceView = 'auto') {
   return isStaff ? 'admin' : 'member';
 }
 
-// =========================================================================
 // 1. SISTEM VERIFIKASI (VERIFY)
-// =========================================================================
 function buildVerifyNavigation(guild, member, forceView = 'auto') {
   const isStaff = isStaffMember(member);
   const view = resolveView(member, forceView);
@@ -128,9 +126,7 @@ function buildVerifyNavigation(guild, member, forceView = 'auto') {
   }
 }
 
-// =========================================================================
 // 2. MODERASI SERVER (MOD)
-// =========================================================================
 function buildModNavigation(guild, member, forceView = 'auto') {
   const isStaff = isStaffMember(member);
   const view = resolveView(member, forceView);
@@ -199,9 +195,7 @@ function buildModNavigation(guild, member, forceView = 'auto') {
   }
 }
 
-// =========================================================================
 // 3. PERTAHANAN & KEAMANAN (SECURITY)
-// =========================================================================
 function buildSecurityNavigation(guild, member, forceView = 'auto') {
   const isStaff = isStaffMember(member);
   const view = resolveView(member, forceView);
@@ -274,9 +268,7 @@ function buildSecurityNavigation(guild, member, forceView = 'auto') {
   }
 }
 
-// =========================================================================
 // 4. PUSAT KONFIGURASI (SETUP)
-// =========================================================================
 function buildSetupNavigation(guild, member, forceView = 'auto') {
   const isStaff = isStaffMember(member);
   const view = resolveView(member, forceView);
@@ -346,9 +338,7 @@ function buildSetupNavigation(guild, member, forceView = 'auto') {
   }
 }
 
-// =========================================================================
 // 5. PUSAT INFORMASI & PROFIL (INFO)
-// =========================================================================
 function buildInfoNavigation(guild, member, forceView = 'auto') {
   const isStaff = isStaffMember(member);
   const view = resolveView(member, forceView);
@@ -425,9 +415,7 @@ function buildInfoNavigation(guild, member, forceView = 'auto') {
   }
 }
 
-// =========================================================================
 // 6. SISTEM EKONOMI & TOKO (ECO)
-// =========================================================================
 function buildEcoNavigation(guild, member, forceView = 'auto') {
   const isStaff = isStaffMember(member);
   const view = resolveView(member, forceView);
@@ -500,9 +488,7 @@ function buildEcoNavigation(guild, member, forceView = 'auto') {
   }
 }
 
-// =========================================================================
 // 7. SISTEM LEVELING & XP (LEVEL)
-// =========================================================================
 function buildLevelNavigation(guild, member, forceView = 'auto') {
   const isStaff = isStaffMember(member);
   const view = resolveView(member, forceView);
@@ -578,9 +564,7 @@ function buildLevelNavigation(guild, member, forceView = 'auto') {
   }
 }
 
-// =========================================================================
 // 8. ARCADE MINI GAMES (GAME)
-// =========================================================================
 function buildGameNavigation(guild, member, forceView = 'auto') {
   const isStaff = isStaffMember(member);
   const view = resolveView(member, forceView);
@@ -655,9 +639,7 @@ function buildGameNavigation(guild, member, forceView = 'auto') {
   }
 }
 
-// =========================================================================
 // 9. SISTEM PROTEKSI & RESTRICTED ACCESS (PROTECT)
-// =========================================================================
 function buildProtectNavigation(guild, member, forceView = 'auto') {
   const isStaff = isStaffMember(member);
   const view = resolveView(member, forceView);

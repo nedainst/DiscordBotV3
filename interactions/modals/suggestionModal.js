@@ -147,9 +147,7 @@ module.exports = {
 
     const directVoteMode = Boolean(serverConfig.suggestionDirectVote || !staffChannel);
 
-    // ==========================================
     // SKENARIO 1: REVIEW STAF DULU (DEFAULT)
-    // ==========================================
     if (!directVoteMode && staffChannel) {
       const sug = createSuggestion({
         guildId: interaction.guildId,
@@ -207,9 +205,7 @@ module.exports = {
       }
     }
 
-    // ==========================================
     // SKENARIO 2: LANGSUNG VOTING PUBLIK
-    // ==========================================
     const targetChannel =
       publicVoteChannel ||
       (await getGuildChannel(interaction.guild, interaction.channelId));

@@ -29,9 +29,7 @@ function drawGlossyHeart(canvas, cx, cy, size, hex) {
   canvas.fillEllipse(cx - r * 0.9, cy - r * 0.55, r * 0.35, r * 0.22, '#FFFFFF', 120);
 }
 
-// ==========================================
 // 1. NEON ROMANCE SHIP CARD
-// ==========================================
 function renderShipCard({ name1, name2, shipName, percent, tierLabel, colorHex = '#EC4899' }) {
   const w = 740;
   const h = 310;
@@ -93,9 +91,7 @@ function renderShipCard({ name1, name2, shipName, percent, tierLabel, colorHex =
   return new AttachmentBuilder(canvas.toPngBuffer(), { name: 'ship-card.png' });
 }
 
-// ==========================================
 // 2. HOLOGRAPHIC KHODAM TRADING CARD
-// ==========================================
 function drawArcaneEmblem(canvas, cx, cy, auraColor) {
   canvas.fillRadialGlow(cx, cy, 88, auraColor, 130);
   canvas.fillCircle(cx, cy, 62, '#0D0B1A', 220);
@@ -179,9 +175,7 @@ function renderKhodamCard({ username, khodamName, rarity, power, element, auraCo
   return new AttachmentBuilder(canvas.toPngBuffer(), { name: 'khodam-card.png' });
 }
 
-// ==========================================
 // 3. CELESTIAL TAROT FORTUNE CARD
-// ==========================================
 function renderFortuneCard({ username, luckPercent, luckyNumber, luckyColorName, luckyColorHex, moodLabel, dateStr }) {
   const w = 740;
   const h = 310;

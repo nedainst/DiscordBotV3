@@ -9,9 +9,7 @@ const autoResponseCooldowns = new SafeLRUCache({ maxSize: 1000, ttlMs: 60000 });
 const componentInteractionLimiter = new SafeLRUCache({ maxSize: 2000, ttlMs: 3000 });
 
 class CommunityManager {
-  // -----------------------------------------------------------------
   // 1. AUTO-RESPONSE ENGINE
-  // -----------------------------------------------------------------
 
   /**
    * Menambahkan auto-response baru untuk guild
@@ -146,9 +144,7 @@ class CommunityManager {
     };
   }
 
-  // -----------------------------------------------------------------
   // 2. CUSTOM COMMANDS
-  // -----------------------------------------------------------------
 
   /**
    * Membuat custom command baru (misal: /rules, /sosmed, /panduan)
@@ -238,9 +234,7 @@ class CommunityManager {
     };
   }
 
-  // -----------------------------------------------------------------
   // 3. FAQ INTERAKTIF
-  // -----------------------------------------------------------------
 
   /**
    * Menambahkan entri FAQ baru
@@ -359,9 +353,7 @@ class CommunityManager {
     });
   }
 
-  // -----------------------------------------------------------------
   // 4. RATE LIMITER INTERAKSI KOMUNITAS (ANTI-SPAM)
-  // -----------------------------------------------------------------
 
   /**
    * Memeriksa apakah user sedang spamming tombol/menu

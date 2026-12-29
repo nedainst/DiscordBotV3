@@ -814,9 +814,7 @@ async function renderSuggestionStatusUpdate(guildId, sug, moderator, note = '') 
   return { embeds: [embed] };
 }
 
-// ==========================================
 // STUDIO SARAN COMPOSER (EPHEMERAL DRAFT)
-// ==========================================
 const SUG_CATEGORIES = [
   { value: 'Fitur Bot', label: 'Fitur Bot', emoji: '🤖', desc: 'Penambahan atau peningkatan fitur bot' },
   { value: 'Event', label: 'Event & Kegiatan', emoji: '🎉', desc: 'Ide turnamen, giveaway, atau event komunitas' },

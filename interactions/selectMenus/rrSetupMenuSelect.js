@@ -37,9 +37,7 @@ module.exports = {
       });
     }
 
-    // ==========================================
     // 0. UBAH SALURAN TUJUAN (DARI CHANNEL SELECT)
-    // ==========================================
     if (baseCustomId === 'rr_setup_chan_select') {
       const selectedChannelId = interaction.values[0];
       updatePanel(panel.id, { channelId: selectedChannelId });
@@ -61,9 +59,7 @@ module.exports = {
       });
     }
 
-    // ==========================================
     // 1. MENU UTAMA SETUP STUDIO DROPDOWN
-    // ==========================================
     const action = interaction.values[0];
 
     // 1a. TAMBAH ROLE (PILIH ROLE DENGAN NATIVE ROLE SELECT)

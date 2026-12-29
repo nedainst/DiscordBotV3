@@ -10,9 +10,7 @@ const {
 const { recordWin, formatCoins } = require('../gameManager.js');
 const { renderShipCard, renderKhodamCard, renderFortuneCard } = require('./funRenderer.js');
 
-// ==========================================
 // 1. TRUTH OR DARE (3 LEVELS)
-// ==========================================
 const TOD_LEVELS = {
   santai: { label: 'Santai', emoji: '🟢', color: '#22C55E' },
   seru: { label: 'Seru', emoji: '🟡', color: '#F59E0B' },
@@ -125,9 +123,7 @@ function buildTodPayload(type = 'truth', level = 'seru', user = null) {
   return { embeds: [embed], components: [row] };
 }
 
-// ==========================================
 // 2. WOULD YOU RATHER (LIVE VOTING)
-// ==========================================
 const WYR_QUESTIONS = [
   ['Bisa membaca pikiran orang lain tapi tidak bisa dimatikan', 'Bisa melihat masa depan 10 menit ke depan saja'],
   ['Hidup tanpa musik seumur hidup', 'Hidup tanpa film & game seumur hidup'],
@@ -210,9 +206,7 @@ function buildWyrPayload(session) {
   return { embeds: [embed], components: [row] };
 }
 
-// ==========================================
 // 3. SHIP COMPATIBILITY CALCULATOR (PNG)
-// ==========================================
 function hashNumber(seedStr, mod) {
   const digest = crypto.createHash('sha256').update(seedStr).digest();
   return digest.readUInt32BE(0) % mod;
@@ -278,9 +272,7 @@ function buildShipPayload(user1, user2) {
   return { embeds: [embed], components: [row], files: [file], attachments: [] };
 }
 
-// ==========================================
 // 4. CEK KHODAM VIRAL (PNG)
-// ==========================================
 const KHODAM_POOL = [
   { name: 'Naga Indosiar Emas', rarity: 'MYTHIC', element: 'Api Suci', color: '#F59E0B', desc: 'Terbang rendah sambil mengiringi sinetron jam 7 malam dengan efek CGI maksimal.' },
   { name: 'Kucing Oren Pemilik Bumi', rarity: 'MYTHIC', element: 'Chaos', color: '#F97316', desc: 'Tidak kenal rasa takut. Bahkan malaikat dan admin server pun menghormatinya.' },
@@ -340,9 +332,7 @@ function buildKhodamPayload(targetUser, isReroll = false) {
   return { embeds: [embed], components: [row], files: [file], attachments: [] };
 }
 
-// ==========================================
 // 5. RAMALAN HOKI HARIAN (PNG) & MAGIC 8-BALL
-// ==========================================
 const LUCKY_COLORS = [
   { name: 'Merah Crimson', hex: '#EF4444' },
   { name: 'Biru Langit', hex: '#38BDF8' },
@@ -415,9 +405,7 @@ function buildEightBallPayload(question, user) {
   return { embeds: [embed] };
 }
 
-// ==========================================
 // 6. IMPOSTOR PARTY (UNDERCOVER 3-8 PEMAIN!)
-// ==========================================
 const IMPOSTOR_WORD_PAIRS = [
   ['Kopi', 'Teh'],
   ['Nasi Goreng', 'Mie Goreng'],
@@ -612,9 +600,7 @@ function buildImpostorPayload(game, resolution = null) {
   return { embeds: [embed], components: [row] };
 }
 
-// ==========================================
 // FUN HUB LAUNCHER
-// ==========================================
 function buildFunHubPayload(user) {
   const embed = new EmbedBuilder()
     .setColor('#EC4899')

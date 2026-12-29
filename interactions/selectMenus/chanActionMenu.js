@@ -13,8 +13,11 @@ const {
   buildChannelOverviewDashboard,
   getChannelTypeName,
 } = require('../../utils/channelDashboard.js');
-const BotEmbed = require('../../utils/embedBuilder.js');
-const { getServerConfig } = require('../../config/database.js');
+const {
+  requireGuildPermission,
+  requireBotPermission,
+  sendModAuditLog,
+} = require('../../utils/shared/interactionGuards.js');
 
 module.exports = {
   customId: [
@@ -27,30 +30,12 @@ module.exports = {
   ],
 
   async execute(interaction) {
-    const isOwner = interaction.guild?.ownerId === interaction.user.id;
-    const isAdmin = interaction.member?.permissions?.has(PermissionFlagsBits.Administrator);
-    const canManage = interaction.member?.permissions?.has(PermissionFlagsBits.ManageChannels);
-
-    if (!isOwner && !isAdmin && !canManage) {
-      return interaction.reply({
-        content: 'Anda membutuhkan izin **Manage Channels** atau **Administrator** untuk menggunakan menu ini.',
-        flags: MessageFlags.Ephemeral,
-      });
-    }
-
-    const botMember = interaction.guild.members.me;
-    if (!botMember?.permissions?.has(PermissionFlagsBits.ManageChannels)) {
-      return interaction.reply({
-        content: 'Bot membutuhkan izin **Manage Channels** untuk menjalankan tindakan ini.',
-        flags: MessageFlags.Ephemeral,
-      });
-    }
+    if (!(await requireGuildPermission(interaction, PermissionFlagsBits.ManageChannels, 'Manage Channels'))) return;
+    if (!(await requireBotPermission(interaction, PermissionFlagsBits.ManageChannels, 'Manage Channels'))) return;
 
     const [actionType, targetId] = interaction.customId.split('|');
 
-    // ==========================================
     // 1. FLOW PILIH TIPE SALURAN BARU (Bekerja untuk Root maupun Kategori!)
-    // ==========================================
     if (actionType === 'chan_flow_select_type') {
       const selectedType = interaction.values[0];
       const numericType = parseInt(selectedType, 10);
@@ -95,25 +80,10 @@ module.exports = {
       return interaction.update({ embeds: [overview.embed], components: overview.components });
     }
 
-    const sendLog = (title, reason, fields = []) => {
-      try {
-        const dbConfig = getServerConfig(interaction.guildId);
-        const logChannelId = dbConfig.logChannel || dbConfig.logModChannel;
-        if (!logChannelId) return;
-        const logChan = interaction.guild.channels.cache.get(logChannelId);
-        if (logChan) {
-          logChan
-            .send({
-              embeds: [BotEmbed.modLog(title, interaction.user, targetChannel, reason, fields, interaction.guild)],
-            })
-            .catch(() => {});
-        }
-      } catch (_) {}
-    };
+    const sendLog = (title, reason, fields = []) =>
+      sendModAuditLog(interaction, title, targetChannel, reason, fields);
 
-    // ==========================================
     // 2. PINDAHKAN SEMUA ANGGOTA VOICE KE SALURAN TUJUAN
-    // ==========================================
     if (actionType === 'chan_vc_move_target') {
       const destId = interaction.values[0];
       const destChannel = interaction.guild.channels.cache.get(destId);
@@ -143,9 +113,7 @@ module.exports = {
       return interaction.editReply({ embeds: [dash.embed], components: dash.components });
     }
 
-    // ==========================================
     // 3. DROPDOWN AKSI KATEGORI (cat_action_menu)
-    // ==========================================
     if (actionType === 'cat_action_menu') {
       const selected = interaction.values[0];
       const childChannels = interaction.guild.channels.cache.filter((c) => c.parentId === targetChannel.id);
@@ -281,9 +249,7 @@ module.exports = {
       }
     }
 
-    // ==========================================
     // 4. DROPDOWN AKSI SALURAN (chan_action_menu)
-    // ==========================================
     if (actionType === 'chan_action_menu') {
       const selected = interaction.values[0];
 
@@ -406,9 +372,7 @@ module.exports = {
       }
     }
 
-    // ==========================================
     // 5. SLOWMODE SELECT (chan_slow_menu)
-    // ==========================================
     if (actionType === 'chan_slow_menu') {
       const seconds = parseInt(interaction.values[0], 10);
       try {
@@ -427,9 +391,7 @@ module.exports = {
       }
     }
 
-    // ==========================================
     // 6. PINDAH KATEGORI SELECT (chan_cat_menu)
-    // ==========================================
     if (actionType === 'chan_cat_menu') {
       const selectedCatId = interaction.values[0];
       try {

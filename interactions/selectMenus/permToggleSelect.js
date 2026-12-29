@@ -1,4 +1,4 @@
-const { PermissionsBitField, PermissionFlagsBits } = require('discord.js');
+const { PermissionsBitField, PermissionFlagsBits, MessageFlags } = require('discord.js');
 const {
   buildPermissionDashboard,
   CATEGORIZED_PERMISSIONS,
@@ -20,7 +20,7 @@ module.exports = {
     if (!role) {
       return interaction.reply({
         content: '⚠️ Role sasaran tidak ditemukan di server ini.',
-        ephemeral: true,
+        flags: MessageFlags.Ephemeral,
       });
     }
 
@@ -29,7 +29,7 @@ module.exports = {
     if (!auth.allowed) {
       return interaction.reply({
         embeds: [auth.errorEmbed],
-        ephemeral: true,
+        flags: MessageFlags.Ephemeral,
       });
     }
 
@@ -37,7 +37,7 @@ module.exports = {
     if (!catData) {
       return interaction.reply({
         content: '⚠️ Kategori izin tidak valid.',
-        ephemeral: true,
+        flags: MessageFlags.Ephemeral,
       });
     }
 
@@ -49,7 +49,7 @@ module.exports = {
     if (role.id === interaction.guildId && selectedKeys.has('Administrator')) {
       return interaction.reply({
         content: '❌ **Aturan Discord:** Role `@everyone` tidak diperbolehkan memiliki izin Administrator!',
-        ephemeral: true,
+        flags: MessageFlags.Ephemeral,
       });
     }
 
@@ -73,7 +73,7 @@ module.exports = {
       if (!escCheck.allowed) {
         return interaction.reply({
           content: `❌ **Cegah Eskalasi Hak Akses:** Anda tidak memiliki izin berikut untuk dapat mengaktifkannya pada role ini:\n${escCheck.escalatedPerms.join(', ')}`,
-          ephemeral: true,
+          flags: MessageFlags.Ephemeral,
         });
       }
     }
@@ -116,12 +116,12 @@ module.exports = {
       if (interaction.deferred || interaction.replied) {
         return interaction.followUp({
           content: `❌ Gagal memperbarui izin role: ${err.message}`,
-          ephemeral: true,
+          flags: MessageFlags.Ephemeral,
         });
       }
       return interaction.reply({
         content: `❌ Gagal memperbarui izin role: ${err.message}`,
-        ephemeral: true,
+        flags: MessageFlags.Ephemeral,
       });
     }
   },

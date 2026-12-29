@@ -15,9 +15,7 @@ module.exports = {
 
     const config = getServerConfig(interaction.guildId);
 
-    // ========================================================
     // 1. Pengajuan Formulir Pendaftaran Member (v_manual_intake_modal)
-    // ========================================================
     if (modalType === 'v_manual_intake_modal') {
       await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
@@ -88,9 +86,7 @@ module.exports = {
       }
     }
 
-    // ========================================================
     // 2. Submit Penolakan Pendaftaran oleh Staf (v_manual_reject_modal)
-    // ========================================================
     if (modalType === 'v_manual_reject_modal') {
       await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 

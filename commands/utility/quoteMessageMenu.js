@@ -4,8 +4,7 @@ const {
   EmbedBuilder,
   ActionRowBuilder,
   ButtonBuilder,
-  ButtonStyle,
-} = require('discord.js');
+  ButtonStyle, MessageFlags } = require('discord.js');
 
 module.exports = {
   data: new ContextMenuCommandBuilder()
@@ -57,7 +56,7 @@ module.exports = {
       console.error('[QUOTE CONTEXT MENU ERROR]', error);
       await interaction.reply({
         content: '❌ Terjadi kesalahan saat mengutip pesan.',
-        ephemeral: true,
+        flags: MessageFlags.Ephemeral,
       });
     }
   },

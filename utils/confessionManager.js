@@ -108,9 +108,7 @@ function flushConfessionsSync() {
 
 loadStore();
 
-// ==========================================
 // DRAFT COMPOSER STATE (Ephemeral per User)
-// ==========================================
 function draftKey(guildId, userId) {
   return `${guildId}:${userId}`;
 }
@@ -296,9 +294,7 @@ function buildConfessionModal(categoryKey = 'random', useDraft = false) {
   return modal;
 }
 
-// ==========================================
 // VALIDATION & IMAGE RE-HOSTING
-// ==========================================
 function isValidDirectImageUrl(rawUrl) {
   if (!rawUrl) return false;
   try {
@@ -465,9 +461,7 @@ function toggleTagOptOut(guildId, userId) {
   return { optedOut };
 }
 
-// ==========================================
 // STATS & EMBEDS
-// ==========================================
 function getGuildStats(guildId) {
   const guildEntries = Object.values(store.entries).filter((e) => e && e.guildId === guildId);
   const totalConfessions = store.counters[guildId] || guildEntries.length;
@@ -684,9 +678,7 @@ function buildConfessionPanel(guildId = null) {
   };
 }
 
-// ==========================================
 // PANEL DEPLOY & SYNC
-// ==========================================
 async function deployOrRefreshPanel(guild, explicitChannel = null) {
   const cfg = getServerConfig(guild.id);
   const panelChanId = explicitChannel?.id || cfg.confessionPanelChannel || cfg.confessionChannel;
@@ -741,9 +733,7 @@ async function syncPanelAfterPost(guild) {
   }
 }
 
-// ==========================================
 // STAFF AUDIT LOG & MODERATION
-// ==========================================
 async function sendStaffAuditLog(guild, serverConfig, { type, confessionNumber, author, content, messageUrl, categoryLabel, reporter }) {
   if (!serverConfig?.confessionLogChannel) return;
   const logChan =
@@ -828,9 +818,7 @@ async function deleteConfessionMessage(guild, confessionNumber) {
   return { ok: true };
 }
 
-// ==========================================
 // POST CONFESSION, REACTIONS & REPLIES
-// ==========================================
 async function postConfession({
   guild,
   author,

@@ -61,9 +61,7 @@ module.exports = {
       });
     }
 
-    // ==========================================
     // 1. ACTION: LEPAS SEMUA PERAN (RESET)
-    // ==========================================
     if (action === 'reset' || action === 'rr_reset') {
       await interaction.deferReply({ flags: MessageFlags.Ephemeral });
       activeUserLocks.add(lockKey);
@@ -111,9 +109,7 @@ module.exports = {
       }
     }
 
-    // ==========================================
     // 2. ACTION: AMBIL / LEPAS ROLE (TOGGLE / BEHAVIOR)
-    // ==========================================
     if (!roleId) {
       return interaction.reply({
         content: '⚠️ Data role tidak valid.',

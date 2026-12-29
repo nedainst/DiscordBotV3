@@ -56,9 +56,7 @@ module.exports = {
       });
     }
 
-    // ==========================================
     // AKSI 1: BUKA VOTING PUBLIK
-    // ==========================================
     if (action === 'vote') {
       if (sug.status !== 'review') {
         return interaction.reply({
@@ -168,9 +166,7 @@ module.exports = {
       return;
     }
 
-    // ==========================================
     // AKSI 2: TERIMA LANGSUNG
-    // ==========================================
     if (action === 'accept') {
       const modal = new ModalBuilder()
         .setCustomId(`sug_staff_direct_modal|${sugId}|accept`)
@@ -189,9 +185,7 @@ module.exports = {
       return interaction.showModal(modal);
     }
 
-    // ==========================================
     // AKSI 3: TOLAK LANGSUNG
-    // ==========================================
     if (action === 'reject') {
       const modal = new ModalBuilder()
         .setCustomId(`sug_staff_direct_modal|${sugId}|reject`)
@@ -210,9 +204,7 @@ module.exports = {
       return interaction.showModal(modal);
     }
 
-    // ==========================================
     // AKSI 4: PERTIMBANGKAN LANGSUNG
-    // ==========================================
     if (action === 'consider') {
       const modal = new ModalBuilder()
         .setCustomId(`sug_staff_direct_modal|${sugId}|consider`)
@@ -231,9 +223,7 @@ module.exports = {
       return interaction.showModal(modal);
     }
 
-    // ==========================================
     // AKSI 5: IMPLEMENTASIKAN LANGSUNG
-    // ==========================================
     if (action === 'implement') {
       const modal = new ModalBuilder()
         .setCustomId(`sug_staff_direct_modal|${sugId}|implement`)
@@ -252,9 +242,7 @@ module.exports = {
       return interaction.showModal(modal);
     }
 
-    // ==========================================
     // AKSI 6: DUPLIKAT
-    // ==========================================
     if (action === 'duplicate') {
       const modal = new ModalBuilder()
         .setCustomId(`sug_staff_direct_modal|${sugId}|duplicate`)
@@ -273,9 +261,7 @@ module.exports = {
       return interaction.showModal(modal);
     }
 
-    // ==========================================
     // AKSI 7: BUKA THREAD STAF
-    // ==========================================
     if (action === 'thread') {
       if (sug.staffThreadId) {
         return interaction.reply({
@@ -316,9 +302,7 @@ module.exports = {
       }
     }
 
-    // ==========================================
     // AKSI 8: DOSSIER PENGUSUL
-    // ==========================================
     if (action === 'author') {
       const authorId = sug.authorId;
       const userHistory = getSuggestionsByUser(interaction.guildId, authorId);
@@ -355,9 +339,7 @@ module.exports = {
       });
     }
 
-    // ==========================================
     // AKSI 9: HAPUS SARAN
-    // ==========================================
     if (action === 'delete') {
       // Hapus pesan publik jika ada
       if (sug.channelId && sug.messageId) {

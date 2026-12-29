@@ -73,9 +73,7 @@ function userKey(guildId, userId) {
   return `${guildId}:${userId}`;
 }
 
-// ==========================================
 // 1. VIRTUAL PET COMPANION
-// ==========================================
 const PET_SPECIES = {
   kitsune: { key: 'kitsune', label: 'Kitsune Api', emoji: '🦊', color: '#F97316', defaultName: 'Kitsune' },
   dragon: { key: 'dragon', label: 'Naga Mini', emoji: '🐉', color: '#EF4444', defaultName: 'Ignis' },
@@ -319,9 +317,7 @@ function buildPetPayload(guildId, user, notice = null) {
   return { embeds: [embed], components: [row], files: [file], attachments: [] };
 }
 
-// ==========================================
 // 2. MANCING MANIA & KOLEKSI AKUARIUM
-// ==========================================
 const RODS = [
   { tier: 0, name: 'Joran Bambu', cost: 0, luckBoost: 0 },
   { tier: 1, name: 'Joran Karbon', cost: 400, luckBoost: 12 },
@@ -500,9 +496,7 @@ function buildAquariumEmbed(guildId, user) {
     .setTimestamp();
 }
 
-// ==========================================
 // 3. SERVER CO-OP WORLD BOSS RAID
-// ==========================================
 const BOSS_ROSTER = [
   { name: 'IGNIS, NAGA KIAMAT', title: 'Penguasa Kawah Api Abadi', maxHp: 1000, color: '#EF4444' },
   { name: 'MECHA-KRAKEN MK.IX', title: 'Monster Besi Dasar Samudra', maxHp: 1200, color: '#38BDF8' },

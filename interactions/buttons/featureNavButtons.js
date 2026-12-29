@@ -61,9 +61,7 @@ module.exports = {
   async execute(interaction, client) {
     const [prefix, p1, p2] = interaction.customId.split('|');
 
-    // =========================================================================
     // A. TOGGLE VIEW: MEMBER <-> ADMIN
-    // =========================================================================
     if (prefix === 'nav_view_toggle') {
       const feature = p1; // verify, mod, security, setup, info, eco, level, game
       const targetView = p2; // member or admin
@@ -95,9 +93,7 @@ module.exports = {
       return;
     }
 
-    // =========================================================================
     // B. OPEN INTERACTIVE MODALS (MUST NOT DEFER!)
-    // =========================================================================
     if (prefix === 'nav_modal_open') {
       const modalType = p1;
       const cfg = getServerConfig(interaction.guildId);
@@ -222,9 +218,7 @@ module.exports = {
       return;
     }
 
-    // =========================================================================
     // C. QUICK ACTION BUTTONS
-    // =========================================================================
     if (prefix === 'nav_btn') {
       const action = p1;
 
@@ -366,8 +360,9 @@ module.exports = {
       }
 
       if (action === 'setup_member_suggest') {
-        const { createSuggestionModal } = require('../../utils/suggestionModalBuilder.js');
-        return interaction.showModal(createSuggestionModal(interaction.guildId));
+        const { buildSuggestionComposer } = require('../../utils/suggestionManager.js');
+        const composer = buildSuggestionComposer(interaction.guild, interaction.user.id);
+        return interaction.reply({ ...composer, flags: MessageFlags.Ephemeral });
       }
 
       if (action === 'setup_member_rules') {

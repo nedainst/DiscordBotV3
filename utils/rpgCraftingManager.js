@@ -168,9 +168,7 @@ const DEFAULT_QUESTS = [
 ];
 
 class RpgCraftingManager {
-  // -----------------------------------------------------------------
   // 1. MINI-GAME TEBAK KATA (WORD GUESS)
-  // -----------------------------------------------------------------
 
   /**
    * Mengacak huruf dari kata untuk anagram
@@ -317,9 +315,7 @@ class RpgCraftingManager {
     return session;
   }
 
-  // -----------------------------------------------------------------
   // 2. SISTEM CRAFTING RESEP RPG (ACID TRANSACTION)
-  // -----------------------------------------------------------------
 
   /**
    * Mendaftarkan resep crafting baru
@@ -484,9 +480,7 @@ class RpgCraftingManager {
     return result;
   }
 
-  // -----------------------------------------------------------------
   // 3. SISTEM QUEST PENGGUNA
-  // -----------------------------------------------------------------
 
   /**
    * Mengambil seluruh quest aktif pengguna, menginisialisasi default jika belum ada

@@ -331,9 +331,7 @@ async function generateWelcomeCard({
 
   // 3. Render Berdasarkan Template Layout
   if (layout === 'classic_center') {
-    // ==========================================
     // LAYOUT 1: CLASSIC CENTER
-    // ==========================================
     const centerX = width / 2;
 
     ctx.save();
@@ -389,9 +387,7 @@ async function generateWelcomeCard({
     ctx.restore();
 
   } else if (layout === 'cyberpunk_hud') {
-    // ==========================================
     // LAYOUT 2: CYBERPUNK HUD (SCI-FI CORNERS & NEON)
-    // ==========================================
     ctx.save();
     ctx.strokeStyle = accent;
     ctx.lineWidth = 2;
@@ -476,9 +472,7 @@ async function generateWelcomeCard({
     ctx.restore();
 
   } else if (layout === 'cosmic_orbit') {
-    // ==========================================
     // LAYOUT 3: COSMIC ORBIT (PLANETARY AURA & RINGS)
-    // ==========================================
     const avatarX = 155;
     const avatarY = height / 2;
     const avatarRadius = 66;
@@ -554,9 +548,7 @@ async function generateWelcomeCard({
     ctx.restore();
 
   } else if (layout === 'vip_badge') {
-    // ==========================================
     // LAYOUT 4: VIP LUXURY BADGE (GOLD & ACCENT ELEGANCE)
-    // ==========================================
     // Outer Gold/Accent Double Border Card
     ctx.save();
     ctx.fillStyle = 'rgba(15, 12, 24, 0.8)';
@@ -626,9 +618,7 @@ async function generateWelcomeCard({
     ctx.restore();
 
   } else if (layout === 'minimalist_glass') {
-    // ==========================================
     // LAYOUT 5: MINIMALIST GLASS
-    // ==========================================
     ctx.save();
     ctx.fillStyle = 'rgba(10, 14, 24, 0.7)';
     ctx.strokeStyle = accent;
@@ -691,9 +681,7 @@ async function generateWelcomeCard({
     ctx.restore();
 
   } else {
-    // ==========================================
     // LAYOUT 6: MODERN LEFT (DEFAULT)
-    // ==========================================
     ctx.save();
     ctx.fillStyle = 'rgba(15, 23, 42, 0.58)';
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';

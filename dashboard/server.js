@@ -78,9 +78,7 @@ function createDashboardApp(client) {
   app.use(attachUserSession);
   app.use('/api', generalLimiter);
 
-  // ==========================================
   // DISCORD OAUTH2 AUTHENTICATION ENDPOINTS
-  // ==========================================
 
   // 1. Inisiasi Login OAuth2 Discord
   app.get('/api/auth/login', (req, res) => {
@@ -236,9 +234,7 @@ function createDashboardApp(client) {
     res.json({ success: true, message: 'Berhasil logout' });
   });
 
-  // ==========================================
   // API ENDPOINTS
-  // ==========================================
 
   // 0. Production Healthcheck Endpoint (Docker, Railway, UptimeRobot, Render)
   app.get(['/health', '/ping'], (req, res) => {
@@ -303,9 +299,7 @@ function createDashboardApp(client) {
     res.json(list);
   });
 
-  // ==========================================
   // INBOUND WEBHOOK INGESTION PIPELINE (PUBLIC ENDPOINT)
-  // ==========================================
   app.post('/api/webhooks/incoming/:endpointId', async (req, res) => {
     try {
       const result = await integrationHub.processInboundWebhook(
@@ -1113,9 +1107,7 @@ function createDashboardApp(client) {
     }
   });
 
-  // ==============================================================
   // UNIVERSAL MESSAGE & EMBED CUSTOMIZATION STUDIO REST API
-  // ==============================================================
 
   // 8a. Ambil daftar seluruh template bot untuk server (Default & Custom status)
   app.get('/api/guild/:guildId/templates', async (req, res) => {
@@ -1472,9 +1464,7 @@ function createDashboardApp(client) {
     }
   });
 
-  // -------------------------------------------------------------
   // BATCH 1: COMMUNITY TOOLS & LEVELING REST ENDPOINTS
-  // -------------------------------------------------------------
 
   // Auto-Response Endpoints
   app.get('/api/guild/:guildId/auto-responses', async (req, res) => {
@@ -1616,9 +1606,7 @@ function createDashboardApp(client) {
     }
   });
 
-  // -------------------------------------------------------------
   // BATCH 2: GIVEAWAYS, EVENTS, CRAFTING & QUESTS REST ENDPOINTS
-  // -------------------------------------------------------------
 
   // Giveaway Endpoints
   app.get('/api/guild/:guildId/giveaways', async (req, res) => {
@@ -1733,9 +1721,7 @@ function createDashboardApp(client) {
     }
   });
 
-  // -------------------------------------------------------------
   // BATCH 3: AUTOMATION RULES & INTEGRATION HUB REST ENDPOINTS
-  // -------------------------------------------------------------
 
   // Automation Rules Endpoints
   app.get('/api/guild/:guildId/automation-rules', async (req, res) => {
@@ -1826,9 +1812,7 @@ function createDashboardApp(client) {
     }
   });
 
-  // ============================================================
   // BATCH 4 EXPANSION: ANALYTICS, HEALTH MONITOR, BACKUP & RESTORE
-  // ============================================================
 
   // 1. Analytics Endpoints
   app.get('/api/guild/:guildId/analytics', async (req, res) => {
@@ -2154,9 +2138,7 @@ function createDashboardApp(client) {
     }
   });
 
-  // ==========================================
   // 16. SISTEM TIKET BANTUAN (SUPPORT TICKETS)
-  // ==========================================
   // Ambil data tiket & konfigurasi tiket untuk server tertentu
   app.get('/api/guild/:guildId/tickets', (req, res) => {
     const { guildId } = req.params;
@@ -2248,9 +2230,7 @@ function createDashboardApp(client) {
     }
   });
 
-  // ==========================================
   // 17. SISTEM UNDIAN BERHADIAH (GIVEAWAY)
-  // ==========================================
   // Ambil daftar giveaway server
   app.get('/api/guild/:guildId/giveaways', (req, res) => {
     const { guildId } = req.params;
@@ -2409,9 +2389,7 @@ function createDashboardApp(client) {
     }
   });
 
-  // ==========================================
   // 18. SISTEM KOTAK SARAN & IDE (SUGGESTIONS)
-  // ==========================================
   // Ambil daftar saran
   app.get('/api/guild/:guildId/suggestions', (req, res) => {
     const { guildId } = req.params;
@@ -2589,9 +2567,7 @@ function createDashboardApp(client) {
     });
   });
 
-  // ==========================================
   // 19. STUDIO PENGUMUMAN & POLLING SERVER
-  // ==========================================
   // Broadcast Pengumuman Resmi dari Web Dashboard
   app.post('/api/guild/:guildId/broadcast-announcement', async (req, res) => {
     const { guildId } = req.params;
@@ -2707,9 +2683,7 @@ function createDashboardApp(client) {
     }
   });
 
-  // ==========================================
   // 17. ROLE PANELS (REACTION ROLES) API
-  // ==========================================
 
   // Ambil daftar panel role
   app.get(['/api/guild/:guildId/reaction-roles', '/api/guild/:guildId/role-panels'], (req, res) => {

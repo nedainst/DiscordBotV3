@@ -176,7 +176,7 @@ class SocialEmbedManager {
     if (!validation.valid) {
       return interaction.reply({
         content: `❌ **URL Tidak Valid**: ${validation.error}`,
-        ephemeral: true,
+        flags: MessageFlags.Ephemeral,
       });
     }
 
@@ -186,21 +186,21 @@ class SocialEmbedManager {
       if (serverConfig.socialEmbedEnabled === false) {
         return interaction.reply({
           content: '⚠️ Fitur Social Media Embedder dinonaktifkan oleh Administrator di server ini.',
-          ephemeral: true,
+          flags: MessageFlags.Ephemeral,
         });
       }
 
       if (serverConfig.socialEmbedPlatforms && serverConfig.socialEmbedPlatforms[validation.platform] === false) {
         return interaction.reply({
           content: `⚠️ Platform **${validation.platform.toUpperCase()}** dinonaktifkan oleh Administrator di server ini.`,
-          ephemeral: true,
+          flags: MessageFlags.Ephemeral,
         });
       }
 
       if (!this.isChannelAllowed(interaction.channelId, serverConfig)) {
         return interaction.reply({
           content: '⚠️ Saluran ini dikecualikan dari fitur Social Media Embedder.',
-          ephemeral: true,
+          flags: MessageFlags.Ephemeral,
         });
       }
     }

@@ -18,9 +18,7 @@ module.exports = {
   async execute(interaction, client) {
     const [, modalType] = interaction.customId.split('|');
 
-    // =========================================================================
     // 1. MODERASI: Banding Member
-    // =========================================================================
     if (modalType === 'mod_appeal') {
       const sanksiJenis = interaction.fields.getTextInputValue('sanksi_jenis');
       const alasanBanding = interaction.fields.getTextInputValue('alasan_banding');
@@ -56,9 +54,7 @@ module.exports = {
       });
     }
 
-    // =========================================================================
     // 2. MODERASI: Sanksi Cepat Staf
-    // =========================================================================
     if (modalType === 'mod_action') {
       const targetId = interaction.fields.getTextInputValue('target_id').trim();
       const tindakan = interaction.fields.getTextInputValue('tindakan').trim().toLowerCase();
@@ -116,9 +112,7 @@ module.exports = {
       return interaction.reply({ content: '⚠️ Tindakan tidak dikenali. Pilih salah satu: `ban`, `kick`, `timeout`, atau `warn`.', flags: MessageFlags.Ephemeral });
     }
 
-    // =========================================================================
     // 3. MODERASI: Warn
-    // =========================================================================
     if (modalType === 'mod_warn') {
       const targetId = interaction.fields.getTextInputValue('target_id').trim();
       const alasan = interaction.fields.getTextInputValue('alasan').trim();
@@ -141,9 +135,7 @@ module.exports = {
       return interaction.reply({ embeds: [BotEmbed.success('Peringatan Tercatat', `Peringatan \`${newWarn.id}\` berhasil diberikan kepada ${targetUser.tag}.`)], flags: MessageFlags.Ephemeral });
     }
 
-    // =========================================================================
     // 4. MODERASI: Purge / Clear Chat
-    // =========================================================================
     if (modalType === 'mod_clear') {
       const jumlah = Math.min(100, Math.max(1, parseInt(interaction.fields.getTextInputValue('jumlah')) || 10));
       const targetId = interaction.fields.getTextInputValue('target_id').trim();
@@ -162,9 +154,7 @@ module.exports = {
       return interaction.editReply({ embeds: [BotEmbed.success('Pesan Dihapus', `Berhasil membersihkan **${deleted.size}** pesan di saluran ini.`)] });
     }
 
-    // =========================================================================
     // 5. KEAMANAN: Lapor Ancaman / Celah
-    // =========================================================================
     if (modalType === 'sec_report_threat') {
       const judul = interaction.fields.getTextInputValue('judul');
       const pelaku = interaction.fields.getTextInputValue('pelaku');
@@ -196,9 +186,7 @@ module.exports = {
       });
     }
 
-    // =========================================================================
     // 6. KEAMANAN: Konfigurasi Automod Admin
-    // =========================================================================
     if (modalType === 'sec_config') {
       const antiInvite = interaction.fields.getTextInputValue('anti_invite').trim().toLowerCase() === 'true';
       const antiSpam = interaction.fields.getTextInputValue('anti_spam').trim().toLowerCase() === 'true';
@@ -216,9 +204,7 @@ module.exports = {
       return interaction.reply({ embeds: [BotEmbed.success('Pengaturan Disimpan', 'Konfigurasi filter keamanan automod berhasil diperbarui.')], flags: MessageFlags.Ephemeral });
     }
 
-    // =========================================================================
     // 7. VERIFIKASI: Konfigurasi Admin
-    // =========================================================================
     if (modalType === 'verify_admin_config') {
       const roleId = interaction.fields.getTextInputValue('role_id').trim();
       const unverifiedRoleId = interaction.fields.getTextInputValue('unverified_role_id').trim();
@@ -238,9 +224,7 @@ module.exports = {
       return interaction.reply({ embeds: [BotEmbed.success('Parameter Disimpan', 'Parameter sistem verifikasi berhasil disimpan.')], flags: MessageFlags.Ephemeral });
     }
 
-    // =========================================================================
     // 8. SETUP: Quick Setup
-    // =========================================================================
     if (modalType === 'setup_quick') {
       const welcomeChan = interaction.fields.getTextInputValue('welcome_channel_id').trim();
       const leaveChan = interaction.fields.getTextInputValue('leave_channel_id').trim();
@@ -257,9 +241,7 @@ module.exports = {
       return interaction.reply({ embeds: [BotEmbed.success('Setup Cepat Selesai', 'Konfigurasi saluran dan peran server telah diperbarui.')], flags: MessageFlags.Ephemeral });
     }
 
-    // =========================================================================
     // 9. INFO: Ubah Bio Profil
-    // =========================================================================
     if (modalType === 'info_bio') {
       const bio = interaction.fields.getTextInputValue('bio').trim();
       const quote = interaction.fields.getTextInputValue('quote').trim();
@@ -270,9 +252,7 @@ module.exports = {
       return interaction.reply({ embeds: [BotEmbed.success('Bio Diperbarui', 'Bio profil warga Anda telah berhasil disimpan dan tampil di `/info user`!')], flags: MessageFlags.Ephemeral });
     }
 
-    // =========================================================================
     // 10. INFO: Lookup User Admin
-    // =========================================================================
     if (modalType === 'info_lookup') {
       const targetId = interaction.fields.getTextInputValue('target_id').trim();
       const user = await client.users.fetch(targetId).catch(() => null);
@@ -302,9 +282,7 @@ module.exports = {
       return interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
     }
 
-    // =========================================================================
     // 11. EKONOMI: Transfer Koin Member
-    // =========================================================================
     if (modalType === 'eco_transfer') {
       const targetId = interaction.fields.getTextInputValue('target_id').trim();
       const amount = parseInt(interaction.fields.getTextInputValue('amount'));
@@ -337,9 +315,7 @@ module.exports = {
       }
     }
 
-    // =========================================================================
     // 12. EKONOMI: Admin Funds Adjustment
-    // =========================================================================
     if (modalType === 'eco_admin_funds') {
       const action = interaction.fields.getTextInputValue('action').trim().toLowerCase();
       const targetId = interaction.fields.getTextInputValue('target_id').trim();
@@ -381,9 +357,7 @@ module.exports = {
       }
     }
 
-    // =========================================================================
     // 13. EKONOMI: Tambah Item Toko Admin
-    // =========================================================================
     if (modalType === 'eco_add_item') {
       const name = interaction.fields.getTextInputValue('name').trim();
       const price = parseInt(interaction.fields.getTextInputValue('price'));
@@ -408,9 +382,7 @@ module.exports = {
       });
     }
 
-    // =========================================================================
     // 14. LEVEL: Kustomisasi Kartu Rank
-    // =========================================================================
     if (modalType === 'level_custom_card') {
       const accent = interaction.fields.getTextInputValue('accent_color').trim();
       const banner = interaction.fields.getTextInputValue('banner_url').trim();
@@ -423,9 +395,7 @@ module.exports = {
       return interaction.reply({ embeds: [BotEmbed.success('Kustomisasi Disimpan', 'Warna aksen dan banner kartu profil Anda berhasil diperbarui!')], flags: MessageFlags.Ephemeral });
     }
 
-    // =========================================================================
     // 15. LEVEL: Admin Set XP / Level
-    // =========================================================================
     if (modalType === 'level_admin_set') {
       const targetId = interaction.fields.getTextInputValue('target_id').trim();
       const mode = interaction.fields.getTextInputValue('mode').trim().toLowerCase();
@@ -451,9 +421,7 @@ module.exports = {
       return interaction.reply({ content: '❌ Mode tidak dikenali. Ketik `set-level`, `tambah-xp`, atau `kurangi-xp`.', flags: MessageFlags.Ephemeral });
     }
 
-    // =========================================================================
     // 16. GAMES: Tantang Teman Tic-Tac-Toe
-    // =========================================================================
     if (modalType === 'game_ttt_challenge') {
       const targetId = interaction.fields.getTextInputValue('target_id').trim();
       const bet = Math.max(10, parseInt(interaction.fields.getTextInputValue('bet')) || 10);
@@ -479,9 +447,7 @@ module.exports = {
       });
     }
 
-    // =========================================================================
     // 17. GAMES: Konfigurasi Taruhan Admin
-    // =========================================================================
     if (modalType === 'game_admin_config') {
       const minBet = Math.max(1, parseInt(interaction.fields.getTextInputValue('min_bet')) || 10);
       const maxBet = Math.max(minBet, parseInt(interaction.fields.getTextInputValue('max_bet')) || 50000);
@@ -490,9 +456,7 @@ module.exports = {
       return interaction.reply({ embeds: [BotEmbed.success('Regulasi Disimpan', `Batas taruhan arcade diatur ke **${minBet.toLocaleString('id-ID')} - ${maxBet.toLocaleString('id-ID')} Koin**.`)] , flags: MessageFlags.Ephemeral });
     }
 
-    // =========================================================================
     // 18. PROTEKSI: Permohonan Akses / Role Khusus (Member)
-    // =========================================================================
     if (modalType === 'protect_request_access') {
       const peranDiminta = interaction.fields.getTextInputValue('peran_diminta');
       const alasanPengajuan = interaction.fields.getTextInputValue('alasan_pengajuan');
@@ -531,9 +495,7 @@ module.exports = {
       });
     }
 
-    // =========================================================================
     // 19. PROTEKSI: Konfigurasi Restricted Guard (Admin)
-    // =========================================================================
     if (modalType === 'protect_config') {
       const adminRoleId = interaction.fields.getTextInputValue('admin_role_id')?.trim();
       const modRoleId = interaction.fields.getTextInputValue('mod_role_id')?.trim();

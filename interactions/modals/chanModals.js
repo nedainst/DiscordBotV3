@@ -4,8 +4,11 @@ const {
   buildCategoryDashboard,
   getChannelTypeName,
 } = require('../../utils/channelDashboard.js');
-const BotEmbed = require('../../utils/embedBuilder.js');
-const { getServerConfig } = require('../../config/database.js');
+const {
+  requireGuildPermission,
+  requireBotPermission,
+  sendModAuditLog,
+} = require('../../utils/shared/interactionGuards.js');
 
 module.exports = {
   customId: [
@@ -18,44 +21,15 @@ module.exports = {
   ],
 
   async execute(interaction) {
-    const isOwner = interaction.guild?.ownerId === interaction.user.id;
-    const isAdmin = interaction.member?.permissions?.has(PermissionFlagsBits.Administrator);
-    const canManage = interaction.member?.permissions?.has(PermissionFlagsBits.ManageChannels);
-
-    if (!isOwner && !isAdmin && !canManage) {
-      return interaction.reply({
-        content: 'Anda membutuhkan izin **Manage Channels** atau **Administrator** untuk melakukan tindakan ini.',
-        flags: MessageFlags.Ephemeral,
-      });
-    }
-
-    const botMember = interaction.guild.members.me;
-    if (!botMember?.permissions?.has(PermissionFlagsBits.ManageChannels)) {
-      return interaction.reply({
-        content: 'Bot membutuhkan izin **Manage Channels** untuk menjalankan tindakan ini.',
-        flags: MessageFlags.Ephemeral,
-      });
-    }
+    if (!(await requireGuildPermission(interaction, PermissionFlagsBits.ManageChannels, 'Manage Channels'))) return;
+    if (!(await requireBotPermission(interaction, PermissionFlagsBits.ManageChannels, 'Manage Channels'))) return;
 
     const parts = interaction.customId.split('|');
     const modalType = parts[0];
     const targetId = parts[1];
 
-    const sendLog = (title, targetChan, reason, fields = []) => {
-      try {
-        const dbConfig = getServerConfig(interaction.guildId);
-        const logChannelId = dbConfig.logChannel || dbConfig.logModChannel;
-        if (!logChannelId) return;
-        const logChan = interaction.guild.channels.cache.get(logChannelId);
-        if (logChan) {
-          logChan
-            .send({
-              embeds: [BotEmbed.modLog(title, interaction.user, targetChan, reason, fields, interaction.guild)],
-            })
-            .catch(() => {});
-        }
-      } catch (_) {}
-    };
+    const sendLog = (title, targetChan, reason, fields = []) =>
+      sendModAuditLog(interaction, title, targetChan, reason, fields);
 
     if (modalType === 'chan_modal_name') {
       const targetChannel = interaction.guild.channels.cache.get(targetId);

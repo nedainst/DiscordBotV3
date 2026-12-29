@@ -33,9 +33,7 @@ module.exports = {
     const resolved = VerifyManager.resolveEffectiveMode(config, check.trust, check.raidActive);
     const currentMode = resolved.mode;
 
-    // ========================================================
     // MODE 1: ⚡ 1-Klik Langsung (Tanpa Tantangan)
-    // ========================================================
     if (currentMode === 'direct') {
       await interaction.deferReply({ flags: MessageFlags.Ephemeral });
       try {
@@ -72,9 +70,7 @@ module.exports = {
       }
     }
 
-    // ========================================================
     // MODE: 📜 Persetujuan Rules Interaktif
-    // ========================================================
     if (currentMode === 'rules') {
       const defaultRules =
         `1. Hormati Sesama: Dilarang melakukan pelecehan, diskriminasi, atau ujaran kebencian.\n` +
@@ -115,9 +111,7 @@ module.exports = {
       });
     }
 
-    // ========================================================
     // MODE: ✍️ Pendaftaran Wawancara / Review Staf
-    // ========================================================
     if (currentMode === 'manual') {
       const modal = new ModalBuilder()
         .setCustomId('v_manual_intake_modal')
@@ -157,9 +151,7 @@ module.exports = {
       return interaction.showModal(modal);
     }
 
-    // ========================================================
     // MODE 2: 🖼️ Canvas Image Captcha (Tinggi / Anti-Bot Mutakhir)
-    // ========================================================
     if (currentMode === 'image') {
       await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
@@ -206,9 +198,7 @@ module.exports = {
       });
     }
 
-    // ========================================================
     // MODE 3: 🎯 Emoji Match Picker (Mudah & Ramah Ponsel)
-    // ========================================================
     if (currentMode === 'emoji') {
       await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
@@ -275,9 +265,7 @@ module.exports = {
       return interaction.showModal(modal);
     }
 
-    // ========================================================
     // MODE 5: 🔤 Kode Teks Acak (Alfanumerik)
-    // ========================================================
     const textCode = captchaManager.createSession(interaction.user.id, config.verifyMaxAttempts);
 
     const modal = new ModalBuilder()

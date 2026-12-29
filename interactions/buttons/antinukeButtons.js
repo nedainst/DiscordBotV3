@@ -14,7 +14,7 @@ const {
   disableEmergencyPanicLockdown,
 } = require('../../utils/antinukeManager.js');
 const { getServerConfig, updateServerConfig } = require('../../config/database.js');
-const BotEmbed = require('../../utils/embedBuilder.js');
+const { requireGuildPermission } = require('../../utils/shared/interactionGuards.js');
 
 module.exports = {
   customId: [
@@ -32,15 +32,7 @@ module.exports = {
   ],
 
   async execute(interaction) {
-    const isOwner = interaction.guild?.ownerId === interaction.user.id;
-    const isAdmin = interaction.member?.permissions?.has(PermissionFlagsBits.Administrator);
-
-    if (!isOwner && !isAdmin) {
-      return interaction.reply({
-        embeds: [BotEmbed.error('Akses Ditolak', 'Hanya Administrator atau Server Owner yang dapat mengelola sistem Anti-Nuke.')],
-        flags: MessageFlags.Ephemeral,
-      });
-    }
+    if (!(await requireGuildPermission(interaction, PermissionFlagsBits.Administrator, 'Administrator'))) return;
 
     const action = interaction.customId;
     const cfg = getServerConfig(interaction.guildId);
