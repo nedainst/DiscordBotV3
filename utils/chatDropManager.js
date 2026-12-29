@@ -315,11 +315,34 @@ function buildPartyEmbed(drop) {
     .setFooter({ text: 'Maksimal 1 kali klaim per anggota • Terintegrasi ke Dompet & Leveling' });
 }
 
+function getChannelDropProgress(channelId, guildId) {
+  const cfg = getServerConfig(guildId);
+  const act = channelActivity.get(channelId) || { count: 0, speakers: new Set() };
+  const lastDrop = channelLastDropAt.get(channelId) || 0;
+  const cooldownMs = Math.max(10, Number(cfg.chatDropCooldownSec) || 600) * 1000;
+  const remainingCooldownSec = lastDrop > 0 ? Math.max(0, Math.ceil((lastDrop + cooldownMs - Date.now()) / 1000)) : 0;
+  const allowed = Array.isArray(cfg.chatDropChannels) ? cfg.chatDropChannels : [];
+  const isAllowedChannel =
+    channelId !== cfg.trapChannel &&
+    channelId !== cfg.suggestionFormChannel &&
+    (allowed.length === 0 || allowed.includes(channelId));
+
+  return {
+    count: act.count || 0,
+    interval: Math.max(5, Number(cfg.chatDropInterval) || 35),
+    speakers: act.speakers?.size || 0,
+    minUsers: Math.max(1, Number(cfg.chatDropMinUsers) || 1),
+    remainingCooldownSec,
+    isAllowedChannel,
+  };
+}
+
 /**
  * Memunculkan peti harta karun di channel tertentu (fastest | party | key | cipher)
  */
-async function spawnChatDrop(channel, guildId, durationSec = null, forcedMode = null) {
-  if (!channel || !guildId) return null;
+async function spawnChatDrop(channel, guildId, durationSec = null, forcedMode = null, options = {}) {
+  if (!channel || !guildId) return { error: 'Saluran tujuan tidak ditemukan.' };
+  const isManualTest = Boolean(options?.isManualTest);
 
   const cfg = getServerConfig(guildId);
   const effDuration = Math.max(15, Number(durationSec) || Number(cfg.chatDropDurationSec) || 60);
@@ -432,11 +455,19 @@ async function spawnChatDrop(channel, guildId, durationSec = null, forcedMode = 
     );
   }
 
-  const sentMsg = await channel.send({ embeds: [embed], components: [row] }).catch(() => null);
-  if (!sentMsg) return null;
+  let sentMsg = null;
+  try {
+    sentMsg = await channel.send({ embeds: [embed], components: [row] });
+  } catch (err) {
+    console.error(`[CHATDROP SEND ERROR] Channel ${channel.id}:`, err.message);
+    return { error: err.message };
+  }
+  if (!sentMsg) return { error: 'Gagal mengirim pesan peti ke saluran.' };
 
-  channelLastDropAt.set(channel.id, spawnedAt);
-  channelActivity.set(channel.id, { count: 0, speakers: new Set() });
+  if (!isManualTest) {
+    channelLastDropAt.set(channel.id, spawnedAt);
+    channelActivity.set(channel.id, { count: 0, speakers: new Set() });
+  }
 
   const dropData = {
     dropId,
@@ -527,14 +558,14 @@ async function trackMessageForDrop(message, serverConfig) {
   act.count += 1;
   if (message.author?.id) act.speakers.add(message.author.id);
 
-  const interval = Math.max(10, Number(serverConfig.chatDropInterval) || 35);
-  const cooldownMs = Math.max(60, Number(serverConfig.chatDropCooldownSec) || 600) * 1000;
-  const minUsers = Math.max(1, Number(serverConfig.chatDropMinUsers) || 2);
+  const interval = Math.max(5, Number(serverConfig.chatDropInterval) || 35);
+  const cooldownMs = Math.max(10, Number(serverConfig.chatDropCooldownSec) || 600) * 1000;
+  const minUsers = Math.max(1, Number(serverConfig.chatDropMinUsers) || 1);
   const lastDrop = channelLastDropAt.get(channelId) || 0;
 
   if (act.count >= interval && act.speakers.size >= minUsers && Date.now() - lastDrop >= cooldownMs) {
-    await spawnChatDrop(message.channel, message.guild.id);
-    return true;
+    const res = await spawnChatDrop(message.channel, message.guild.id);
+    return Boolean(res && !res.error);
   }
 
   return false;
@@ -690,6 +721,7 @@ module.exports = {
   rollDropMode,
   generateCipherPuzzle,
   getGuildDropStats,
+  getChannelDropProgress,
   spawnChatDrop,
   trackMessageForDrop,
   claimDrop,

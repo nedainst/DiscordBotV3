@@ -7,7 +7,7 @@ const {
   ChannelType,
 } = require('discord.js');
 const { getServerConfig } = require('../config/database.js');
-const { getGuildDropStats } = require('./chatDropManager.js');
+const { getGuildDropStats, getChannelDropProgress } = require('./chatDropManager.js');
 
 const MODE_LABELS = {
   all: 'Semua Mode (Acak)',
@@ -16,7 +16,7 @@ const MODE_LABELS = {
   challenge: 'Tantangan (Kunci & Kode)',
 };
 
-function buildChatDropDashboard(guildId, guild, notice = null) {
+function buildChatDropDashboard(guildId, guild, notice = null, currentChannelId = null) {
   const cfg = getServerConfig(guildId);
   const enabled = Boolean(cfg.chatDropEnabled);
   const interval = cfg.chatDropInterval || 35;
@@ -26,10 +26,18 @@ function buildChatDropDashboard(guildId, guild, notice = null) {
   const modeKey = cfg.chatDropMode || 'all';
   const mult = Number(cfg.chatDropMultiplier) || 1;
   const autoClean = cfg.chatDropAutoClean !== false;
-  const minUsers = cfg.chatDropMinUsers || 2;
+  const minUsers = cfg.chatDropMinUsers || 1;
   const channels = Array.isArray(cfg.chatDropChannels) ? cfg.chatDropChannels : [];
 
   const stats = getGuildDropStats(guildId);
+  const progressLine = currentChannelId
+    ? (() => {
+        const p = getChannelDropProgress(currentChannelId, guildId);
+        if (!p.isAllowedChannel) return '\n**Channel Ini:** `Bukan target drop`';
+        const cdStr = p.remainingCooldownSec > 0 ? ` • Cooldown \`${p.remainingCooldownSec}d\`` : '';
+        return `\n**Progres Channel Ini:** \`${p.count}/${p.interval} pesan\` • Speaker \`${p.speakers}/${p.minUsers}\`${cdStr}`;
+      })()
+    : '';
   const fastestStr = stats.fastestRecord
     ? `<@${stats.fastestRecord.userId}> (\`${(stats.fastestRecord.ms / 1000).toFixed(2)}d\`)`
     : '`Belum ada`';
@@ -70,7 +78,7 @@ function buildChatDropDashboard(guildId, guild, notice = null) {
       {
         name: 'Statistik Server',
         value:
-          `**Total Klaim:** \`${stats.totalClaims}\`  •  **Pemburu:** \`${stats.totalHunters}\`  •  **Rekor Tercepat:** ${fastestStr}`,
+          `**Total Klaim:** \`${stats.totalClaims}\`  •  **Pemburu:** \`${stats.totalHunters}\`  •  **Rekor Tercepat:** ${fastestStr}${progressLine}`,
         inline: false,
       },
       {

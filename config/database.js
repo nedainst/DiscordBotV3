@@ -222,7 +222,7 @@ function getServerConfig(guildId) {
     chatDropMode: ['all', 'fastest', 'party', 'challenge'].includes(server.chatDropMode) ? server.chatDropMode : 'all',
     chatDropMultiplier: [1, 1.5, 2].includes(Number(server.chatDropMultiplier)) ? Number(server.chatDropMultiplier) : 1,
     chatDropAutoClean: server.chatDropAutoClean !== undefined ? Boolean(server.chatDropAutoClean) : true,
-    chatDropMinUsers: server.chatDropMinUsers !== undefined ? Math.max(1, Math.min(10, Number(server.chatDropMinUsers) || 2)) : 2,
+    chatDropMinUsers: server.chatDropMinUsers !== undefined ? Math.max(1, Math.min(10, Number(server.chatDropMinUsers) || 1)) : 1,
     chatDropChannels: Array.isArray(server.chatDropChannels) ? server.chatDropChannels : [],
     wordChainChannel: server.wordChainChannel || null,
     confessionEnabled: server.confessionEnabled !== undefined ? Boolean(server.confessionEnabled) : false,

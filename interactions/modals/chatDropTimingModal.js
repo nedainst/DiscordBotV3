@@ -11,9 +11,9 @@ module.exports = {
     const rawDuration = parseInt(interaction.fields.getTextInputValue('cd_duration_sec').trim(), 10);
     const rawMinUsers = parseInt(interaction.fields.getTextInputValue('cd_min_users').trim(), 10);
 
-    if (Number.isNaN(rawInterval) || rawInterval < 10 || rawInterval > 500) {
+    if (Number.isNaN(rawInterval) || rawInterval < 5 || rawInterval > 500) {
       return interaction.reply({
-        content: 'Interval pesan harus berupa angka antara **10 sampai 500**.',
+        content: 'Interval pesan harus berupa angka antara **5 sampai 500**.',
         flags: MessageFlags.Ephemeral,
       });
     }
@@ -26,7 +26,7 @@ module.exports = {
     }
 
     const durationSec = Number.isNaN(rawDuration) ? 60 : Math.max(15, Math.min(300, rawDuration));
-    const minUsers = Number.isNaN(rawMinUsers) ? 2 : Math.max(1, Math.min(10, rawMinUsers));
+    const minUsers = Number.isNaN(rawMinUsers) ? 1 : Math.max(1, Math.min(10, rawMinUsers));
 
     updateServerConfig(interaction.guildId, {
       chatDropInterval: rawInterval,

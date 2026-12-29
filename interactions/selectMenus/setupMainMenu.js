@@ -62,7 +62,7 @@ module.exports = {
       }
       case 'chatdrop': {
         const { buildChatDropDashboard } = require('../../utils/chatDropDashboard.js');
-        dashboard = buildChatDropDashboard(interaction.guildId, interaction.guild);
+        dashboard = buildChatDropDashboard(interaction.guildId, interaction.guild, null, interaction.channelId);
         break;
       }
       case 'report': {

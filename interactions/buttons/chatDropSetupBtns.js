@@ -69,24 +69,24 @@ module.exports = {
       if (param === 'chill') {
         updateServerConfig(guildId, {
           chatDropEnabled: true,
-          chatDropInterval: 25,
-          chatDropCooldownSec: 300,
+          chatDropInterval: 20,
+          chatDropCooldownSec: 180,
           chatDropDurationSec: 60,
-          chatDropMinUsers: 2,
+          chatDropMinUsers: 1,
         });
-        const dash = buildChatDropDashboard(guildId, interaction.guild, 'Preset Santai diterapkan (25 pesan, cooldown 5 menit, min 2 speaker).');
+        const dash = buildChatDropDashboard(guildId, interaction.guild, 'Preset Santai diterapkan (20 pesan, cooldown 3 menit, min 1 speaker).', interaction.channelId);
         return interaction.update({ embeds: [dash.embed], components: dash.components });
       }
 
       if (param === 'active') {
         updateServerConfig(guildId, {
           chatDropEnabled: true,
-          chatDropInterval: 55,
+          chatDropInterval: 50,
           chatDropCooldownSec: 600,
           chatDropDurationSec: 45,
-          chatDropMinUsers: 3,
+          chatDropMinUsers: 2,
         });
-        const dash = buildChatDropDashboard(guildId, interaction.guild, 'Preset Server Ramai diterapkan (55 pesan, cooldown 10 menit, min 3 speaker).');
+        const dash = buildChatDropDashboard(guildId, interaction.guild, 'Preset Server Ramai diterapkan (50 pesan, cooldown 10 menit, min 2 speaker).', interaction.channelId);
         return interaction.update({ embeds: [dash.embed], components: dash.components });
       }
     }
@@ -100,7 +100,7 @@ module.exports = {
         new ActionRowBuilder().addComponents(
           new TextInputBuilder()
             .setCustomId('cd_interval')
-            .setLabel('Interval Pesan Sebelum Drop (10 - 500)')
+            .setLabel('Interval Pesan Sebelum Drop (5 - 500)')
             .setStyle(TextInputStyle.Short)
             .setValue(String(cfg.chatDropInterval || 35))
             .setRequired(true)
@@ -126,7 +126,7 @@ module.exports = {
             .setCustomId('cd_min_users')
             .setLabel('Minimal Speaker Aktif (1 - 10 orang)')
             .setStyle(TextInputStyle.Short)
-            .setValue(String(cfg.chatDropMinUsers || 2))
+            .setValue(String(cfg.chatDropMinUsers || 1))
             .setRequired(true)
         )
       );
@@ -136,8 +136,19 @@ module.exports = {
 
     if (baseId === 'chatdrop_btn_spawn') {
       await interaction.deferUpdate().catch(() => {});
-      await spawnChatDrop(interaction.channel, guildId);
-      const dash = buildChatDropDashboard(guildId, interaction.guild, `Peti uji coba berhasil dijatuhkan di <#${interaction.channelId}>.`);
+
+      const targetChannel =
+        interaction.channel ||
+        interaction.guild.channels.cache.get(interaction.channelId) ||
+        (await interaction.guild.channels.fetch(interaction.channelId).catch(() => null));
+
+      const result = await spawnChatDrop(targetChannel, guildId, null, null, { isManualTest: true });
+      const notice =
+        result && !result.error
+          ? `Peti uji coba berhasil dijatuhkan di <#${targetChannel.id}>.`
+          : `Gagal menjatuhkan peti di <#${interaction.channelId}>: ${result?.error || 'Pastikan bot memiliki izin Send Messages & Embed Links.'}`;
+
+      const dash = buildChatDropDashboard(guildId, interaction.guild, notice, interaction.channelId);
       return interaction.editReply({ embeds: [dash.embed], components: dash.components }).catch(() => {});
     }
   },

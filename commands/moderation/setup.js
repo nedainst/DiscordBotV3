@@ -84,7 +84,7 @@ module.exports = {
         dashboard = buildConfessionDashboard(guildId, guild);
         break;
       case 'chatdrop':
-        dashboard = buildChatDropDashboard(guildId, guild);
+        dashboard = buildChatDropDashboard(guildId, guild, null, interaction.channelId);
         break;
       case 'voice':
         dashboard = buildVoiceDashboard(guildId, guild);

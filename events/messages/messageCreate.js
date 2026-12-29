@@ -162,19 +162,19 @@ module.exports = {
         );
       }
 
-      // Random Chat Drop (Peti Harta Karun Acak di channel aktif)
-      if (serverConfig.chatDropEnabled) {
-        trackMessageForDrop(message, serverConfig).catch((err) =>
-          console.warn('[CHATDROP ERROR]', err.message)
-        );
-      }
-
       // Sticky Message (Otomatis menjaga pesan tempel tetap di paling bawah channel)
       handleStickyActivity(message);
 
       // Perbarui aktivitas terakhir jika pesan berada di dalam channel tiket aktif
       touchTicketActivity(message.channel.id);
     } catch (_) {}
+
+    // Random Chat Drop (Terisolasi agar tidak terganggu error modul lain)
+    if (serverConfig.chatDropEnabled) {
+      trackMessageForDrop(message, serverConfig).catch((err) =>
+        console.warn('[CHATDROP ERROR]', err.message)
+      );
+    }
 
     // SISTEM PEMBERSIH & PANDUAN OTOMATIS CHANNEL SARAN
     if (serverConfig.suggestionCleanChannel && serverConfig.suggestionFormChannel && message.channel.id === serverConfig.suggestionFormChannel) {
