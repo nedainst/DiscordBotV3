@@ -5,6 +5,11 @@ const {
   ActionRowBuilder,
   ButtonBuilder,
   ButtonStyle,
+  StringSelectMenuBuilder,
+  StringSelectMenuOptionBuilder,
+  ModalBuilder,
+  TextInputBuilder,
+  TextInputStyle,
 } = require('discord.js');
 
 const DATA_DIR = path.join(__dirname, '..', 'data');
@@ -185,6 +190,7 @@ function createSuggestion(data) {
     title: (data.title || '').trim().slice(0, 100),
     description: (data.description || '').trim().slice(0, 2000),
     category: data.category || 'Umum',
+    priority: data.priority || 'normal', // 'normal', 'important', 'urgent'
     imageUrl: cleanImageUrl,
     upvotes: [],
     downvotes: [],
@@ -478,6 +484,12 @@ function generateSuggestionEmbed(sug, options = {}) {
   }
 
   const catEmoji = getCategoryEmoji(sug.category);
+  const priorityMap = {
+    normal: '🟢 Ringan',
+    important: '🟡 Penting',
+    urgent: '🔴 Mendesak',
+  };
+  const priorityBadge = priorityMap[sug.priority] || null;
   const titleStar = isPopular ? ' ⭐' : '';
   const safeDesc = String(sug.description || '')
     .replace(/@everyone/gi, '@\u200beveryone')
@@ -493,7 +505,11 @@ function generateSuggestionEmbed(sug, options = {}) {
     .setDescription(`>>> ${safeDesc}`)
     .addFields(
       { name: '👤 Pengusul', value: authorFieldText, inline: true },
-      { name: '🏷️ Kategori', value: `${catEmoji} \`${sug.category || 'Umum'}\``, inline: true },
+      {
+        name: '🏷️ Kategori',
+        value: `${catEmoji} \`${sug.category || 'Umum'}\`${priorityBadge ? ` • ${priorityBadge}` : ''}`,
+        inline: true,
+      },
       { name: '📌 Status', value: `**${statusLabel}**`, inline: true },
       {
         name: isPopular ? '🌟 Dukungan Komunitas (Populer!)' : '📊 Dukungan Komunitas',
@@ -798,7 +814,211 @@ async function renderSuggestionStatusUpdate(guildId, sug, moderator, note = '') 
   return { embeds: [embed] };
 }
 
+// ==========================================
+// STUDIO SARAN COMPOSER (EPHEMERAL DRAFT)
+// ==========================================
+const SUG_CATEGORIES = [
+  { value: 'Fitur Bot', label: 'Fitur Bot', emoji: '🤖', desc: 'Penambahan atau peningkatan fitur bot' },
+  { value: 'Event', label: 'Event & Kegiatan', emoji: '🎉', desc: 'Ide turnamen, giveaway, atau event komunitas' },
+  { value: 'Server', label: 'Saluran & Peran (Role)', emoji: '📁', desc: 'Penataan channel text/voice atau role baru' },
+  { value: 'Kritik & Keluhan', label: 'Kritik & Keluhan', emoji: '⚠️', desc: 'Kritik membangun & kenyamanan server (default anonim)' },
+  { value: 'Website & Sosmed', label: 'Website & Sosmed', emoji: '🌐', desc: 'Saran branding, web, atau media sosial' },
+  { value: 'Umum', label: 'Saran Umum', emoji: '💡', desc: 'Ide kreatif atau masukan bebas lainnya' },
+];
+
+const SUG_PRIORITIES = {
+  normal: { key: 'normal', label: 'Ringan', emoji: '🟢', next: 'important' },
+  important: { key: 'important', label: 'Penting', emoji: '🟡', next: 'urgent' },
+  urgent: { key: 'urgent', label: 'Mendesak', emoji: '🔴', next: 'normal' },
+};
+
+const sugDrafts = new SafeLRUCache({ maxSize: 400, ttlMs: 15 * 60 * 1000 });
+
+function getOrCreateSugDraft(guildId, userId, initialCategory = null) {
+  const key = `${guildId}:${userId}`;
+  const existing = sugDrafts.get(key);
+  if (existing) {
+    if (initialCategory) {
+      existing.category = initialCategory;
+      if (initialCategory === 'Kritik & Keluhan') existing.isAnonymous = true;
+    }
+    return existing;
+  }
+  const cat = initialCategory || 'Umum';
+  const fresh = {
+    category: cat,
+    priority: 'normal',
+    isAnonymous: cat === 'Kritik & Keluhan',
+  };
+  sugDrafts.set(key, fresh);
+  return fresh;
+}
+
+function getSugDraft(guildId, userId) {
+  return sugDrafts.get(`${guildId}:${userId}`) || null;
+}
+
+function updateSugDraft(guildId, userId, patch) {
+  const draft = getOrCreateSugDraft(guildId, userId);
+  Object.assign(draft, patch);
+  sugDrafts.set(`${guildId}:${userId}`, draft);
+  return draft;
+}
+
+function clearSugDraft(guildId, userId) {
+  sugDrafts.delete(`${guildId}:${userId}`);
+}
+
+function buildSuggestionComposer(guildId, userId, serverConfig = {}, draftOverride = null) {
+  const draft = draftOverride || getOrCreateSugDraft(guildId, userId);
+  const allowAnon = serverConfig.suggestionAllowAnonymous !== false;
+  const effectiveAnon = allowAnon && draft.isAnonymous;
+  const prio = SUG_PRIORITIES[draft.priority] || SUG_PRIORITIES.normal;
+  const catEmoji = getCategoryEmoji(draft.category);
+
+  const embed = new EmbedBuilder()
+    .setColor('#6366F1')
+    .setTitle('✨ Studio Kritik & Saran — Atur Sebelum Mengirim')
+    .setDescription(
+      'Pilih **kategori**, **tingkat prioritas**, dan **mode identitas** cukup lewat tombol di bawah — tanpa perlu mengetik manual!\n' +
+      '_Panel ini bersifat privat (hanya kamu yang melihatnya)._'
+    )
+    .addFields(
+      { name: '🏷️ Kategori', value: `${catEmoji} **${draft.category}**`, inline: true },
+      { name: '🚦 Prioritas', value: `${prio.emoji} **${prio.label}**`, inline: true },
+      {
+        name: '🎭 Mode Identitas',
+        value: !allowAnon
+          ? '👤 **Terbuka** *(Anonim dimatikan admin)*'
+          : effectiveAnon
+            ? '🕵️ **Anonim** *(Nama disamarkan)*'
+            : '👤 **Tampilkan Nama**',
+        inline: true,
+      }
+    )
+    .setFooter({ text: 'Siap? Klik "✍️ Tulis & Kirim Usulan" di bawah!' });
+
+  const catSelect = new StringSelectMenuBuilder()
+    .setCustomId('sug_draft_cat')
+    .setPlaceholder(`🏷️ Kategori: ${draft.category} (klik untuk ganti)...`)
+    .addOptions(
+      SUG_CATEGORIES.map((c) =>
+        new StringSelectMenuOptionBuilder()
+          .setLabel(c.label)
+          .setValue(c.value)
+          .setDescription(c.desc)
+          .setEmoji(c.emoji)
+          .setDefault(c.value === draft.category)
+      )
+    );
+
+  const rowBtns = new ActionRowBuilder().addComponents(
+    new ButtonBuilder()
+      .setCustomId('sug_draft_write')
+      .setLabel('Tulis & Kirim Usulan')
+      .setStyle(ButtonStyle.Success)
+      .setEmoji('✍️'),
+    new ButtonBuilder()
+      .setCustomId('sug_draft_priority')
+      .setLabel(`Prioritas: ${prio.label}`)
+      .setStyle(ButtonStyle.Primary)
+      .setEmoji(prio.emoji),
+    new ButtonBuilder()
+      .setCustomId('sug_draft_anon')
+      .setLabel(effectiveAnon ? 'Mode: Anonim' : 'Mode: Tampil Nama')
+      .setStyle(effectiveAnon ? ButtonStyle.Secondary : ButtonStyle.Primary)
+      .setEmoji(effectiveAnon ? '🕵️' : '👤')
+      .setDisabled(!allowAnon)
+  );
+
+  return {
+    embed,
+    components: [new ActionRowBuilder().addComponents(catSelect), rowBtns],
+  };
+}
+
+function buildSuggestionComposeModal(draft) {
+  const category = draft?.category || 'Umum';
+  const isKritik = category === 'Kritik & Keluhan';
+  const anonFlag = draft?.isAnonymous ? 'true' : 'false';
+  const priority = draft?.priority || 'normal';
+
+  const modal = new ModalBuilder()
+    .setCustomId(`sug_create_modal|${category}|${anonFlag}|${priority}`)
+    .setTitle(isKritik ? '⚠️ Tulis Kritik & Keluhan' : `💡 Saran: ${category}`.slice(0, 45));
+
+  const titleInput = new TextInputBuilder()
+    .setCustomId('sug_title')
+    .setLabel(isKritik ? 'Hal yang Ingin Diperbaiki / Dikeluhkan' : 'Judul Ide Singkat')
+    .setStyle(TextInputStyle.Short)
+    .setPlaceholder(isKritik ? 'Cth: Penataan voice room, aturan chat...' : 'Cth: Tambah Event Mabar Mingguan')
+    .setRequired(true)
+    .setMaxLength(100);
+
+  const descInput = new TextInputBuilder()
+    .setCustomId('sug_description')
+    .setLabel(isKritik ? 'Penjelasan Detail & Usulan Solusi' : 'Detail Usulan & Manfaatnya Bagi Server')
+    .setStyle(TextInputStyle.Paragraph)
+    .setPlaceholder('Tuliskan penjelasan lengkap agar komunitas & staf mudah memahami usulan Anda...')
+    .setRequired(true)
+    .setMaxLength(1500);
+
+  const imageInput = new TextInputBuilder()
+    .setCustomId('sug_image')
+    .setLabel('Link Gambar / Screenshot Pendukung (Opsional)')
+    .setStyle(TextInputStyle.Short)
+    .setPlaceholder('https://... (kosongkan jika tidak ada)')
+    .setRequired(false)
+    .setMaxLength(300);
+
+  modal.addComponents(
+    new ActionRowBuilder().addComponents(titleInput),
+    new ActionRowBuilder().addComponents(descInput),
+    new ActionRowBuilder().addComponents(imageInput)
+  );
+  return modal;
+}
+
+async function syncSuggestionPanelAfterPost(guild) {
+  const { getServerConfig, updateServerConfig } = require('../config/database.js');
+  const { generateSuggestionPanel } = require('./suggestionDashboard.js');
+  const cfg = getServerConfig(guild.id);
+  const formChanId = cfg.suggestionFormChannel || cfg.suggestionChannel;
+  const voteChanId = cfg.suggestionChannel || cfg.suggestionFormChannel;
+  const msgId = cfg.suggestionFormMessageId || cfg.suggestionMessageId;
+  if (!formChanId || !msgId) return;
+
+  const isSeparated = Boolean(cfg.suggestionFormChannel && cfg.suggestionChannel && cfg.suggestionFormChannel !== cfg.suggestionChannel);
+  const formChan = await getGuildChannel(guild, formChanId);
+  if (!formChan) return;
+
+  const panel = generateSuggestionPanel(guild.id, guild);
+  if (isSeparated) {
+    const existing = await fetchChannelMessage(formChan, msgId);
+    if (existing) await existing.edit({ embeds: [panel.embed], components: panel.components }).catch(() => {});
+  } else if (cfg.suggestionStickyPanel !== false && formChanId === voteChanId) {
+    const oldMsg = await fetchChannelMessage(formChan, msgId);
+    if (oldMsg) await oldMsg.delete().catch(() => {});
+    const sent = await formChan.send({ embeds: [panel.embed], components: panel.components }).catch(() => null);
+    if (sent) {
+      updateServerConfig(guild.id, {
+        suggestionFormMessageId: sent.id,
+        suggestionMessageId: sent.id,
+      });
+    }
+  }
+}
+
 module.exports = {
+  SUG_CATEGORIES,
+  SUG_PRIORITIES,
+  getOrCreateSugDraft,
+  getSugDraft,
+  updateSugDraft,
+  clearSugDraft,
+  buildSuggestionComposer,
+  buildSuggestionComposeModal,
+  syncSuggestionPanelAfterPost,
   createSuggestion,
   getSuggestion,
   updateSuggestion,

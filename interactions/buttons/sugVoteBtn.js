@@ -106,8 +106,8 @@ module.exports = {
           } catch (_) {}
           if (!paid) {
             try {
-              const { addCoins } = require('../../utils/gameManager.js');
-              addCoins(interaction.guildId, updatedSug.authorId, 50);
+              const { updateCoins } = require('../../utils/gameManager.js');
+              updateCoins(interaction.guildId, updatedSug.authorId, 50, 'SUGGESTION_POPULAR', `Bonus Saran #${sugId} Populer`);
             } catch (_) {}
           }
           if (updatedSug.threadId) {

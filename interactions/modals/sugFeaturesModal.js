@@ -6,26 +6,15 @@ module.exports = {
   customId: 'sug_features_modal',
 
   async execute(interaction) {
-    const rawThread = interaction.fields.getTextInputValue('txt_sug_auto_thread').trim().toLowerCase();
-    const rawDirect = interaction.fields.getTextInputValue('txt_sug_direct_vote').trim().toLowerCase();
-    const rawAnon = interaction.fields.getTextInputValue('txt_sug_allow_anon').trim().toLowerCase();
-    const rawNotify = interaction.fields.getTextInputValue('txt_sug_notify_dm').trim().toLowerCase();
     const rawThreshold = interaction.fields.getTextInputValue('txt_sug_threshold').trim();
+    const rawCooldown = interaction.fields.getTextInputValue('txt_sug_cooldown').trim();
 
-    const isYes = (str) => ['ya', 'yes', 'true', '1', 'aktif', 'enable', 'on'].includes(str);
-
-    const autoThread = isYes(rawThread);
-    const directVote = isYes(rawDirect);
-    const allowAnon = isYes(rawAnon);
-    const notifyAuthor = isYes(rawNotify);
-    const threshold = Math.max(1, parseInt(rawThreshold, 10) || 5);
+    const threshold = Math.max(1, Math.min(500, parseInt(rawThreshold, 10) || 5));
+    const cooldownSec = Math.max(5, Math.min(3600, parseInt(rawCooldown, 10) || 30));
 
     updateServerConfig(interaction.guildId, {
-      suggestionAutoThread: autoThread,
-      suggestionDirectVote: directVote,
-      suggestionAllowAnonymous: allowAnon,
-      suggestionNotifyAuthor: notifyAuthor,
       suggestionUpvoteThreshold: threshold,
+      suggestionCooldownSec: cooldownSec,
     });
 
     const dashboard = buildSuggestionDashboard(interaction.guildId, interaction.guild);
@@ -43,10 +32,12 @@ module.exports = {
       });
     } catch {
       if (!interaction.replied && !interaction.deferred) {
-        await interaction.reply({
-          content: '✅ Pengaturan fitur saran berhasil diperbarui!',
-          flags: MessageFlags.Ephemeral,
-        }).catch(() => {});
+        await interaction
+          .reply({
+            content: `✅ Batas Populer (**${threshold} Upvote**) & Cooldown (**${cooldownSec} detik**) berhasil disimpan!`,
+            flags: MessageFlags.Ephemeral,
+          })
+          .catch(() => {});
       }
     }
   },

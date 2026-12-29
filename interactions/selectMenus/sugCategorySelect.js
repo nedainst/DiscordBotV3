@@ -1,64 +1,96 @@
-const { ModalBuilder, TextInputBuilder, TextInputStyle, ActionRowBuilder } = require('discord.js');
+const {
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
+  EmbedBuilder,
+  MessageFlags,
+} = require('discord.js');
+const { getServerConfig } = require('../../config/database.js');
+const {
+  getOrCreateSugDraft,
+  updateSugDraft,
+  buildSuggestionComposer,
+  getSuggestion,
+  getCategoryEmoji,
+} = require('../../utils/suggestionManager.js');
 
 module.exports = {
-  customId: 'sug_select_category',
+  customId: ['sug_select_category', 'sug_draft_cat', 'sug_my_manage'],
 
   async execute(interaction) {
-    const selectedCategory = interaction.values[0];
-    const isKritik = selectedCategory === 'Kritik & Keluhan';
+    const baseId = interaction.customId.split('|')[0];
+    const serverConfig = getServerConfig(interaction.guildId);
 
-    const modal = new ModalBuilder()
-      .setCustomId(`sug_create_modal|${selectedCategory}`)
-      .setTitle(isKritik ? '⚠️ Formulir Kritik & Keluhan' : '💡 Formulir Saran & Ide Baru');
+    // 1. Member memilih kategori dari Panel Publik -> buka Studio Saran (Ephemeral)
+    if (baseId === 'sug_select_category') {
+      const selectedCategory = interaction.values?.[0] || 'Umum';
+      const draft = getOrCreateSugDraft(interaction.guildId, interaction.user.id, selectedCategory);
+      const composer = buildSuggestionComposer(interaction.guildId, interaction.user.id, serverConfig, draft);
 
-    const titleInput = new TextInputBuilder()
-      .setCustomId('sug_title')
-      .setLabel(isKritik ? '📌 Hal yang Dikeluhkan / Diperbaiki' : '📌 Judul Ide Singkat Anda')
-      .setStyle(TextInputStyle.Short)
-      .setPlaceholder(
-        isKritik
-          ? 'Cth: Penataan voice channel, lag bot, aturan server...'
-          : 'Cth: Tambahkan Saluran Mabar Valorant & Role Notifikasi'
-      )
-      .setRequired(true)
-      .setMaxLength(100);
+      return interaction.reply({
+        embeds: [composer.embed],
+        components: composer.components,
+        flags: MessageFlags.Ephemeral,
+      });
+    }
 
-    const descInput = new TextInputBuilder()
-      .setCustomId('sug_description')
-      .setLabel(isKritik ? '📝 Penjelasan Detail Kendala & Usulan Solusi' : '📝 Deskripsi Detail & Manfaatnya')
-      .setStyle(TextInputStyle.Paragraph)
-      .setPlaceholder(
-        isKritik
-          ? 'Jelaskan kendala yang Anda rasakan serta harapan perbaikannya...'
-          : 'Ceritakan detail ide ini dan bagaimana manfaatnya bagi server...'
-      )
-      .setRequired(true)
-      .setMaxLength(1500);
+    // 2. Member mengganti kategori di dalam Studio Saran
+    if (baseId === 'sug_draft_cat') {
+      const selectedCategory = interaction.values?.[0] || 'Umum';
+      const patch = { category: selectedCategory };
+      if (selectedCategory === 'Kritik & Keluhan') patch.isAnonymous = true;
+      const draft = updateSugDraft(interaction.guildId, interaction.user.id, patch);
+      const composer = buildSuggestionComposer(interaction.guildId, interaction.user.id, serverConfig, draft);
 
-    const imageInput = new TextInputBuilder()
-      .setCustomId('sug_image')
-      .setLabel('🖼️ Link Gambar / Bukti (Opsional)')
-      .setStyle(TextInputStyle.Short)
-      .setPlaceholder('https://cdn.discordapp.com/... atau https://i.imgur.com/...')
-      .setRequired(false)
-      .setMaxLength(300);
+      return interaction.update({
+        embeds: [composer.embed],
+        components: composer.components,
+      });
+    }
 
-    const anonInput = new TextInputBuilder()
-      .setCustomId('sug_anon')
-      .setLabel('🕵️ Kirim Secara Anonim? (Ketik: Ya / Tidak)')
-      .setStyle(TextInputStyle.Short)
-      .setPlaceholder(isKritik ? 'Ketik "Ya" jika ingin nama Anda disamarkan di publik' : 'Ketik: Ya atau Tidak (Default: Tidak)')
-      .setValue(isKritik ? 'Ya' : 'Tidak')
-      .setRequired(false)
-      .setMaxLength(10);
+    // 3. Member memilih salah satu usulan aktif miliknya untuk di-Edit atau Ditarik
+    if (baseId === 'sug_my_manage') {
+      const sugId = interaction.values?.[0];
+      const sug = getSuggestion(sugId);
 
-    modal.addComponents(
-      new ActionRowBuilder().addComponents(titleInput),
-      new ActionRowBuilder().addComponents(descInput),
-      new ActionRowBuilder().addComponents(imageInput),
-      new ActionRowBuilder().addComponents(anonInput)
-    );
+      if (!sug || sug.authorId !== interaction.user.id) {
+        return interaction.reply({
+          content: '⚠️ Usulan tersebut tidak ditemukan atau bukan milik Anda.',
+          flags: MessageFlags.Ephemeral,
+        });
+      }
 
-    return interaction.showModal(modal);
+      if (!['review', 'voting', 'considered'].includes(sug.status)) {
+        return interaction.reply({
+          content: `🔒 Usulan **#${sug.id}** sudah berstatus **${sug.status.toUpperCase()}** sehingga tidak bisa diubah lagi.`,
+          flags: MessageFlags.Ephemeral,
+        });
+      }
+
+      const catEmoji = getCategoryEmoji(sug.category);
+      const embed = new EmbedBuilder()
+        .setColor('#6366F1')
+        .setTitle(`✏️ Kelola Usulan #${sug.id}`)
+        .setDescription(
+          `${catEmoji} **${sug.title}**\n\n` +
+          `> ${String(sug.description || '').slice(0, 600)}\n\n` +
+          'Pilih tindakan di bawah untuk memperbaiki teks (typo) atau menarik kembali usulan ini.'
+        );
+
+      const row = new ActionRowBuilder().addComponents(
+        new ButtonBuilder()
+          .setCustomId(`btn_sug_my_edit|${sug.id}`)
+          .setLabel('Edit Judul & Isi')
+          .setStyle(ButtonStyle.Primary)
+          .setEmoji('✏️'),
+        new ButtonBuilder()
+          .setCustomId(`btn_sug_my_withdraw|${sug.id}`)
+          .setLabel('Tarik / Hapus Usulan')
+          .setStyle(ButtonStyle.Danger)
+          .setEmoji('🗑️')
+      );
+
+      return interaction.update({ embeds: [embed], components: [row] });
+    }
   },
 };

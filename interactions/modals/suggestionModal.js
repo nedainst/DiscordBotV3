@@ -16,18 +16,63 @@ const {
   generateStaffReviewButtons,
   checkSuggestionCooldown,
   setSuggestionCooldown,
+  clearSugDraft,
+  getSuggestion,
+  syncSuggestionPanelAfterPost,
+  fetchChannelMessage,
   getGuildChannel,
   isValidImageUrl,
   getCategoryEmoji,
 } = require('../../utils/suggestionManager.js');
 
 module.exports = {
-  customId: ['sug_flow_modal_submit', 'sug_create_modal'],
+  customId: ['sug_flow_modal_submit', 'sug_create_modal', 'sug_edit_own_modal'],
 
   async execute(interaction) {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
     const serverConfig = getServerConfig(interaction.guildId);
+    const parts = interaction.customId.split('|');
+
+    // 0. Member mengedit judul/isi usulan miliknya sendiri
+    if (parts[0] === 'sug_edit_own_modal') {
+      const sugId = parts[1];
+      const existing = getSuggestion(sugId);
+      if (!existing || existing.authorId !== interaction.user.id) {
+        return interaction.editReply({ content: '⚠️ Usulan tidak ditemukan atau bukan milik Anda.' });
+      }
+      if (!['review', 'voting', 'considered'].includes(existing.status)) {
+        return interaction.editReply({ content: '🔒 Usulan yang sudah final tidak dapat diedit.' });
+      }
+
+      const newTitle = (interaction.fields.getTextInputValue('sug_title') || '').trim().slice(0, 100);
+      const newDesc = (interaction.fields.getTextInputValue('sug_description') || '').trim().slice(0, 2000);
+      const updated = updateSuggestion(sugId, { title: newTitle, description: newDesc });
+
+      if (updated.channelId && updated.messageId) {
+        const ch = await getGuildChannel(interaction.guild, updated.channelId);
+        const msg = ch ? await fetchChannelMessage(ch, updated.messageId) : null;
+        if (msg) {
+          const emb = generateSuggestionEmbed(updated, {
+            viewerIsStaff: false,
+            threshold: serverConfig.suggestionUpvoteThreshold || 5,
+          });
+          await msg.edit({ embeds: [emb] }).catch(() => {});
+        }
+      }
+
+      if (updated.staffChannelId && updated.staffMessageId) {
+        const sch = await getGuildChannel(interaction.guild, updated.staffChannelId);
+        const smsg = sch ? await fetchChannelMessage(sch, updated.staffMessageId) : null;
+        if (smsg) {
+          await smsg.edit({ embeds: [generateStaffReviewEmbed(updated)] }).catch(() => {});
+        }
+      }
+
+      return interaction.editReply({
+        content: `✅ Usulan **#${updated.id}** berhasil diperbarui menjadi **"${updated.title}"**!`,
+      });
+    }
 
     // 1. Pengecekan Cooldown Anti-Spam (Bypass untuk Administrator / Staff)
     const isStaffMember =
@@ -44,8 +89,6 @@ module.exports = {
         });
       }
     }
-
-    const parts = interaction.customId.split('|');
 
     // 2. Ekstraksi Judul (fleksibel sug_title atau sug_flow_title)
     const title = (
@@ -85,6 +128,8 @@ module.exports = {
       isAnonymous = false;
     }
 
+    const priority = ['normal', 'important', 'urgent'].includes(parts[3]) ? parts[3] : 'normal';
+
     // 6. Ekstraksi & Validasi Gambar Lampiran
     const rawImage = (
       interaction.fields.fields.get('sug_image')?.value ||
@@ -116,6 +161,7 @@ module.exports = {
         isAnonymous,
         title,
         category,
+        priority,
         description,
         imageUrl,
         status: 'review',
@@ -133,6 +179,8 @@ module.exports = {
         updateSuggestion(sug.id, { staffMessageId: staffMsg.id });
 
         setSuggestionCooldown(interaction.guildId, interaction.user.id);
+        clearSugDraft(interaction.guildId, interaction.user.id);
+        syncSuggestionPanelAfterPost(interaction.guild).catch(() => {});
 
         const catEmoji = getCategoryEmoji(category);
         const anonNotice = isAnonymous ? '\n🕵️ *Usulan ini dikirimkan dalam Mode Anonim. Nama Anda disamarkan dari publik.*' : '';
@@ -189,6 +237,7 @@ module.exports = {
       isAnonymous,
       title,
       category,
+      priority,
       description,
       imageUrl,
       status: 'voting',
@@ -242,6 +291,8 @@ module.exports = {
       }
 
       setSuggestionCooldown(interaction.guildId, interaction.user.id);
+      clearSugDraft(interaction.guildId, interaction.user.id);
+      syncSuggestionPanelAfterPost(interaction.guild).catch(() => {});
 
       const catEmoji = getCategoryEmoji(category);
       const anonNotice = isAnonymous ? '\n🕵️ *Usulan ini dipublikasikan dalam Mode Anonim.*' : '';

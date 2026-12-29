@@ -88,8 +88,8 @@ module.exports = {
 
         if (!paid) {
           try {
-            const { addCoins } = require('../../utils/gameManager.js');
-            addCoins(interaction.guildId, updatedSug.authorId, rewardCoins);
+            const { updateCoins } = require('../../utils/gameManager.js');
+            updateCoins(interaction.guildId, updatedSug.authorId, rewardCoins, 'SUGGESTION_REWARD', `Apresiasi Saran #${sugId}`);
           } catch (_) {}
         }
 

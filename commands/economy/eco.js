@@ -633,6 +633,8 @@ module.exports = {
         BOSS_RAID: '🐉',
         QUEST: '📜',
         CHAT_DROP: '📦',
+        SUGGESTION_POPULAR: '🌟',
+        SUGGESTION_REWARD: '💡',
         REWARD: '🌟',
         SPEND: '🛒',
         ADMIN_ADJUST: '⚖️',
