@@ -26,7 +26,6 @@ const {
   getGuildChannel,
   fetchChannelMessage,
 } = require('../../utils/suggestionManager.js');
-const { renderSuggestionRoadmapCard } = require('../../utils/suggestionRenderer.js');
 
 function buildExplorerPayload(guild, filterKey = 'voting') {
   const guildId = guild.id;
@@ -304,11 +303,13 @@ module.exports = {
     }
 
     // ==========================================
-    // 4. ROADMAP VISUAL PNG & STATISTIK PUBLIK
+    // 4. STATISTIK & RINGKASAN ASPIRASI (PURE EMBED)
     // ==========================================
     if (baseId === 'btn_sug_public_stats') {
       const stats = getSuggestionStats(interaction.guildId);
-      const roadmapFile = renderSuggestionRoadmapCard(interaction.guild.name, stats);
+      const decided = (stats.acceptedCount || 0) + (stats.implementedCount || 0) + (stats.rejectedCount || 0);
+      const positive = (stats.acceptedCount || 0) + (stats.implementedCount || 0);
+      const acceptPct = decided > 0 ? Math.round((positive / decided) * 100) : 0;
 
       const topLines =
         stats.topUpvoted.length > 0
@@ -320,20 +321,23 @@ module.exports = {
                 const scoreStr = net > 0 ? `+${net}` : `${net}`;
                 const link =
                   s.channelId && s.messageId
-                    ? ` • [Pesan](https://discord.com/channels/${s.guildId}/${s.channelId}/${s.messageId})`
+                    ? ` • [Buka](https://discord.com/channels/${s.guildId}/${s.channelId}/${s.messageId})`
                     : '';
-                return `**${idx + 1}.** #${s.id} **${s.title}** (👍 ${up} • 👎 ${down} | \`${scoreStr}\`)${link}`;
+                return `**${idx + 1}.** #${s.id} **${s.title}** (\`${scoreStr}\` • ${up} setuju)${link}`;
               })
               .join('\n')
           : '*Belum ada usulan yang masuk.*';
 
       const embed = new EmbedBuilder()
-        .setColor('#6366F1')
-        .setTitle(`📊 Roadmap & Statistik Aspirasi • ${interaction.guild.name}`)
-        .setDescription(`**🌟 5 Usulan Terpopuler Komunitas:**\n${topLines}`)
-        .setImage('attachment://sug-roadmap.png')
-        .setFooter({ text: 'Klik tombol bawah untuk menjelajahi ide berdasarkan status!' })
-        .setTimestamp();
+        .setColor('#2B2D31')
+        .setTitle(`Statistik & Top Usulan — ${interaction.guild.name}`)
+        .addFields(
+          { name: 'Total Ide', value: `\`${stats.total}\``, inline: true },
+          { name: 'Voting Aktif', value: `\`${stats.votingCount}\``, inline: true },
+          { name: 'Tingkat Disetujui', value: `\`${acceptPct}%\` (${positive} diterima/rilis)`, inline: true },
+          { name: 'Usulan Terpopuler', value: topLines, inline: false }
+        )
+        .setFooter({ text: 'Gunakan tombol filter di bawah untuk menjelajahi usulan.' });
 
       const row = new ActionRowBuilder().addComponents(
         new ButtonBuilder().setCustomId('btn_sug_explore_filter|voting').setLabel('Voting Aktif').setStyle(ButtonStyle.Primary),
@@ -345,7 +349,6 @@ module.exports = {
       return interaction.reply({
         embeds: [embed],
         components: [row],
-        files: [roadmapFile],
         flags: MessageFlags.Ephemeral,
       });
     }

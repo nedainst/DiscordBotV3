@@ -8,7 +8,6 @@ const {
   ChannelType,
 } = require('discord.js');
 const { getServerConfig } = require('../config/database.js');
-const { renderVerifyBannerCard } = require('./verifyVisualRenderer.js');
 const config = require('../config.json');
 
 const MODE_LABELS = {
@@ -31,17 +30,36 @@ const MODE_DESCRIPTIONS = {
   manual: 'Member mengisi formulir pendaftaran, staf meninjau via kartu review sebelum meloloskan.',
 };
 
+const CLEAN_MODE_NAMES = {
+  image: 'Image Captcha',
+  emoji: 'Emoji Match',
+  math: 'Hitungan Matematika',
+  text: 'Kode Keamanan',
+  direct: 'Verifikasi 1-Klik',
+  rules: 'Persetujuan Aturan',
+  manual: 'Peninjauan Staf',
+};
+
 /**
- * Membuat Embed, Banner Visual PNG, dan Komponen Panel Live Verifikasi (Minimalis & Elegan)
+ * Membuat Embed dan Komponen Panel Live Verifikasi (Minimalis, Bersih, Tanpa Gambar Visual)
  */
 function generateLivePanel(guildId, guild) {
   const serverConfig = getServerConfig(guildId);
   const currentMode = serverConfig.verifyMode || 'image';
   const btnText = serverConfig.verifyButtonText || 'Verifikasi';
+  const minAge = serverConfig.verifyMinAccountAgeDays || 0;
 
   const defaultDesc =
     `Selamat datang di **${guild.name}**.\n` +
-    `Klik tombol **${btnText}** di bawah untuk membuktikan bahwa Anda bukan bot dan membuka akses seluruh saluran.`;
+    `Klik tombol **${btnText}** di bawah untuk menyelesaikan verifikasi singkat dan membuka akses seluruh saluran server.`;
+
+  const fields = [
+    { name: 'Metode', value: `\`${CLEAN_MODE_NAMES[currentMode] || 'Image Captcha'}\``, inline: true },
+    { name: 'Proteksi', value: '`Anti-Bot Aktif`', inline: true },
+  ];
+  if (minAge > 0) {
+    fields.push({ name: 'Syarat Akun', value: `\`Min. ${minAge} hari\``, inline: true });
+  }
 
   const embed = new EmbedBuilder()
     .setColor(serverConfig.verifyColor || '#2B2D31')
@@ -51,6 +69,7 @@ function generateLivePanel(guildId, guild) {
     })
     .setTitle(serverConfig.verifyTitle || 'Verifikasi Member')
     .setDescription(serverConfig.verifyDesc || defaultDesc)
+    .addFields(fields)
     .setFooter({
       text: serverConfig.verifyFooter || 'Akses penuh diberikan otomatis setelah verifikasi selesai.',
     });
@@ -58,21 +77,8 @@ function generateLivePanel(guildId, guild) {
   if (serverConfig.verifyThumbnail) {
     embed.setThumbnail(serverConfig.verifyThumbnail);
   }
-
-  const files = [];
   if (serverConfig.verifyImage) {
     embed.setImage(serverConfig.verifyImage);
-  } else {
-    const banner = renderVerifyBannerCard({
-      serverName: guild.name,
-      mode: currentMode,
-      minAgeDays: serverConfig.verifyMinAccountAgeDays || 0,
-      accentHex: serverConfig.verifyColor && /^#[0-9A-Fa-f]{6}$/.test(serverConfig.verifyColor)
-        ? serverConfig.verifyColor
-        : '#22C55E',
-    });
-    files.push(banner);
-    embed.setImage('attachment://verify-banner.png');
   }
 
   const buttonStyle =
@@ -100,7 +106,7 @@ function generateLivePanel(guildId, guild) {
 
   const row = new ActionRowBuilder().addComponents(verifyBtn, helpBtn);
 
-  return { embed, components: [row], files };
+  return { embed, components: [row], files: [] };
 }
 
 /**
