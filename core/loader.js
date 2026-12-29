@@ -3,7 +3,7 @@ const path = require('path');
 
 // Whitelist prevents stale untracked command files on container storage from registering.
 const ACTIVE_COMMAND_FILES = new Set([
-  'eco.js', 'game.js', 'wordchain.js',
+  'eco.js', 'fun.js', 'game.js', 'wordchain.js',
   'giveaway.js', 'mod.js', 'setup.js', 'timeoutUserMenu.js', 'warnUserMenu.js',
   'afk.js', 'bookmarkMessageMenu.js', 'confess.js', 'editEmbedMenu.js',
   'getAvatarMenu.js', 'help.js', 'info.js', 'level.js', 'menu.js', 'poll.js',

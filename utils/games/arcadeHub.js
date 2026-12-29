@@ -152,7 +152,12 @@ function buildArcadeHub(guildId, user) {
       .setCustomId('game_hub_profile')
       .setLabel('Statistik')
       .setStyle(ButtonStyle.Secondary)
-      .setEmoji('📊')
+      .setEmoji('📊'),
+    new ButtonBuilder()
+      .setCustomId('game_hub_fun')
+      .setLabel('Party & Fun')
+      .setStyle(ButtonStyle.Primary)
+      .setEmoji('🎉')
   );
 
   return {

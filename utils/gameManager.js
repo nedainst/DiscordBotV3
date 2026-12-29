@@ -181,11 +181,21 @@ function formatCoins(amount) {
   return `🪙 **${(amount || 0).toLocaleString('id-ID')}** Koin`;
 }
 
+function recordWin(guildId, userId, gameName, coinReward = 0) {
+  return recordGame(guildId, userId, gameName, 'win', Math.abs(coinReward || 0));
+}
+
+function recordLoss(guildId, userId, gameName, coinPenalty = 0) {
+  return recordGame(guildId, userId, gameName, 'loss', -Math.abs(coinPenalty || 0));
+}
+
 module.exports = {
   getUserStats,
   updateCoins,
   claimDaily,
   recordGame,
+  recordWin,
+  recordLoss,
   getLeaderboard,
   formatCoins,
   checkGameChannelAccess,

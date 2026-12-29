@@ -23,7 +23,8 @@ const HELP_CATEGORIES = {
     staffOnly: false,
     shortDesc: 'Arcade mini-games, sambung kata, koin, rank card & leaderboard',
     commands: [
-      { emoji: '🕹️', name: 'game', usage: '/game <hub|blackjack|tictactoe|slot|rps|trivia|tebakangka|coinflip|daily|leaderboard>', desc: 'Pusat Arcade & 7 mini-game interaktif berhadiah koin.' },
+      { emoji: '🕹️', name: 'game', usage: '/game <hub|buckshot|uno|blackjack|tictactoe|slot|rps|trivia|tebakangka|coinflip|daily|leaderboard>', desc: 'Pusat Arcade 14 mini-game visual HD (Buckshot Roulette, UNO, Hangman, dll) berhadiah koin.' },
+      { emoji: '🎉', name: 'fun', usage: '/fun <hub|tod|wyr|khodam|ship|ramalan|8ball|impostor>', desc: 'Hiburan sosial & party: Truth or Dare, Pilih Mana, Cek Khodam PNG, Ship Meter, Ramalan Hoki & Tebak Impostor!' },
       { emoji: '🔤', name: 'wordchain', usage: '/wordchain <start|stop|stats>', desc: 'Game multiplayer Sambung Kata berantai dengan combo & rekor server.' },
       { emoji: '💰', name: 'eco', usage: '/eco <menu|balance|daily|weekly|work|transfer|deposit|withdraw|shop|buy|inventory|leaderboard>', desc: 'Sistem ekonomi koin lengkap, bank, transfer, & toko server.' },
       { emoji: '🏆', name: 'level', usage: '/level <rank|leaderboard|rewards|menu>', desc: 'Kartu Rank XP, streak harian (+50% XP), Leaderboard 3 mode, & hadiah role.' },
@@ -35,9 +36,9 @@ const HELP_CATEGORIES = {
     emoji: '💬',
     color: '#38BDF8',
     staffOnly: false,
-    shortDesc: 'Menfess 3.0, Temp Voice 2.0, tiket, pengingat, AFK, polling & info',
+    shortDesc: 'Menfess 4.0, Temp Voice 2.0, tiket, pengingat, AFK, polling & info',
     commands: [
-      { emoji: '💌', name: 'confess', usage: '/confess pesan:<isi> [kategori] [untuk] [gambar]', desc: 'Kirim Menfess 100% anonim (6 kategori, upload gambar, Like & Balas di Thread).' },
+      { emoji: '💌', name: 'confess', usage: '/confess pesan:<isi> [kategori] [tag] [untuk] [gambar]', desc: 'Menfess 4.0: Studio Tag Member (Ping/Senyap), 8 kategori, Spoiler, OP Badge, & Reaksi Suka/Relate.' },
       { emoji: '🎙️', name: 'voice', usage: '/voice <lock|unlock|limit|rename|claim|permit|reject|transfer|info>', desc: 'Kelola room Temp Voice pribadi (atau langsung pakai Control Deck di chat voice).' },
       { emoji: '🎫', name: 'ticket', usage: '/ticket <panel|claim|unclaim|close|reopen|add|remove|transcript|stats>', desc: 'Layanan tiket bantuan pribadi & manajemen tiket staf.' },
       { emoji: '🚨', name: 'report', usage: '/report [target] [kategori] [alasan] [bukti]', desc: 'Laporkan pelanggaran member ke tim staf secara aman & rahasia (mendukung lampiran bukti).' },

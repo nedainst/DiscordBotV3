@@ -7,6 +7,7 @@ const {
   formatCoins,
 } = require('../../utils/gameManager.js');
 const { buildArcadeHub } = require('../../utils/games/arcadeHub.js');
+const { buildFunHubPayload } = require('../../utils/entertainment/funEngine.js');
 const { launchGameByKey } = require('../selectMenus/gameHubSelect.js');
 
 const RANDOM_POOL = ['buckshot', 'uno', 'hangman', 'mines', 'elemental', 'vault', 'reaction', 'trivia', 'rps', 'coinflip', 'tictactoe'];
@@ -18,9 +19,14 @@ module.exports = {
     'game_hub_profile',
     'game_hub_back',
     'game_hub_random',
+    'game_hub_fun',
   ],
 
   async execute(interaction) {
+    if (interaction.customId === 'game_hub_fun') {
+      return interaction.reply(buildFunHubPayload(interaction.user));
+    }
+
     if (interaction.customId === 'game_hub_back') {
       const hub = buildArcadeHub(interaction.guildId, interaction.user);
       return interaction.update({ embeds: [hub.embed], components: hub.components, files: [], attachments: [] });

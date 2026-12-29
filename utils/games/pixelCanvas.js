@@ -1,6 +1,20 @@
+const fs = require('fs');
+const path = require('path');
 const zlib = require('zlib');
 
-// Crisp 5x7 uppercase + digit + symbol bitmap font (works identically on any OS without font files).
+let loadedFont = null;
+try {
+  const opentype = require('opentype.js');
+  const fontPath = path.join(__dirname, '..', '..', 'assets', 'fonts', 'Poppins-Bold.ttf');
+  if (fs.existsSync(fontPath)) {
+    const raw = fs.readFileSync(fontPath);
+    loadedFont = opentype.parse(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength));
+  }
+} catch (_) {
+  loadedFont = null;
+}
+
+// Fallback 5x7 bitmap font (only used if bundled TTF font is unavailable).
 const FONT_5X7 = {
   '0': ['01110', '10001', '10011', '10101', '11001', '10001', '01110'],
   '1': ['00100', '01100', '00100', '00100', '00100', '00100', '01110'],
@@ -55,12 +69,84 @@ const FONT_5X7 = {
   ' ': ['00000', '00000', '00000', '00000', '00000', '00000', '00000'],
 };
 
+// Flatten opentype.js glyph path commands into directed line-segment edges for scanline fill.
+function pathToEdges(commands) {
+  const edges = [];
+  let cx = 0;
+  let cy = 0;
+  let sx = 0;
+  let sy = 0;
+
+  const pushEdge = (x0, y0, x1, y1) => {
+    if (y0 === y1) return;
+    if (y0 < y1) {
+      edges.push({ x0, y0, x1, y1, dir: 1 });
+    } else {
+      edges.push({ x0: x1, y0: y1, x1: x0, y1: y0, dir: -1 });
+    }
+  };
+
+  for (const cmd of commands) {
+    if (cmd.type === 'M') {
+      cx = sx = cmd.x;
+      cy = sy = cmd.y;
+    } else if (cmd.type === 'L') {
+      pushEdge(cx, cy, cmd.x, cmd.y);
+      cx = cmd.x;
+      cy = cmd.y;
+    } else if (cmd.type === 'Q') {
+      const steps = 6;
+      let px = cx;
+      let py = cy;
+      for (let i = 1; i <= steps; i++) {
+        const t = i / steps;
+        const mt = 1 - t;
+        const nx = mt * mt * cx + 2 * mt * t * cmd.x1 + t * t * cmd.x;
+        const ny = mt * mt * cy + 2 * mt * t * cmd.y1 + t * t * cmd.y;
+        pushEdge(px, py, nx, ny);
+        px = nx;
+        py = ny;
+      }
+      cx = cmd.x;
+      cy = cmd.y;
+    } else if (cmd.type === 'C') {
+      const steps = 8;
+      let px = cx;
+      let py = cy;
+      for (let i = 1; i <= steps; i++) {
+        const t = i / steps;
+        const mt = 1 - t;
+        const nx =
+          mt * mt * mt * cx +
+          3 * mt * mt * t * cmd.x1 +
+          3 * mt * t * t * cmd.x2 +
+          t * t * t * cmd.x;
+        const ny =
+          mt * mt * mt * cy +
+          3 * mt * mt * t * cmd.y1 +
+          3 * mt * t * t * cmd.y2 +
+          t * t * t * cmd.y;
+        pushEdge(px, py, nx, ny);
+        px = nx;
+        py = ny;
+      }
+      cx = cmd.x;
+      cy = cmd.y;
+    } else if (cmd.type === 'Z') {
+      pushEdge(cx, cy, sx, sy);
+      cx = sx;
+      cy = sy;
+    }
+  }
+  return edges;
+}
+
 const CRC_TABLE = (() => {
   const table = new Uint32Array(256);
   for (let n = 0; n < 256; n++) {
     let c = n;
     for (let k = 0; k < 8; k++) {
-      c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+      c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
     }
     table[n] = c >>> 0;
   }
@@ -93,6 +179,10 @@ function parseHex(hex, alpha = 255) {
     parseInt(clean.slice(4, 6), 16),
     alpha,
   ];
+}
+
+function scaleToFontSize(scale) {
+  return Math.max(10, Math.round(scale * 9.5));
 }
 
 class PixelCanvas {
@@ -248,17 +338,119 @@ class PixelCanvas {
     }
   }
 
-  measureText(text, scale = 3) {
-    const str = String(text || '').toUpperCase();
+  measureFontText(text, fontSize = 20) {
+    const str = String(text || '');
     if (!str.length) return 0;
+    if (loadedFont) {
+      return loadedFont.getAdvanceWidth(str, fontSize);
+    }
+    const approxScale = Math.max(1, fontSize / 9.5);
+    return str.length * (6 * approxScale) - approxScale;
+  }
+
+  drawFontText(text, x, y, fontSize = 20, hex = '#F8FAFC', align = 'left', alpha = 255) {
+    const str = String(text || '');
+    if (!str.length) return;
+
+    if (!loadedFont) {
+      return this.drawBitmapText(str, x, y, Math.max(1, Math.round(fontSize / 9.5)), hex, align);
+    }
+
+    const totalW = loadedFont.getAdvanceWidth(str, fontSize);
+    const drawX = align === 'center' ? x - totalW / 2 : align === 'right' ? x - totalW : x;
+    const baselineY = y + fontSize * 0.72;
+    const glyphPath = loadedFont.getPath(str, drawX, baselineY, fontSize);
+    const edges = pathToEdges(glyphPath.commands);
+    if (edges.length === 0) return;
+
+    const bbox = glyphPath.getBoundingBox();
+    const minY = Math.max(0, Math.floor(bbox.y1));
+    const maxY = Math.min(this.height - 1, Math.ceil(bbox.y2));
+    const minX = Math.max(0, Math.floor(bbox.x1));
+    const maxX = Math.min(this.width - 1, Math.ceil(bbox.x2));
+    if (minY > maxY || minX > maxX) return;
+
+    const [r, g, b] = parseHex(hex);
+    const subRows = 4;
+    const spanW = maxX - minX + 1;
+    const covRow = new Float32Array(spanW);
+
+    for (let py = minY; py <= maxY; py++) {
+      covRow.fill(0);
+
+      for (let s = 0; s < subRows; s++) {
+        const sy = py + (s + 0.5) / subRows;
+        const hits = [];
+
+        for (let i = 0; i < edges.length; i++) {
+          const e = edges[i];
+          if (sy >= e.y0 && sy < e.y1) {
+            const ix = e.x0 + ((sy - e.y0) / (e.y1 - e.y0)) * (e.x1 - e.x0);
+            hits.push({ x: ix, dir: e.dir });
+          }
+        }
+
+        if (hits.length < 2) continue;
+        hits.sort((a, bHit) => a.x - bHit.x);
+
+        let winding = 0;
+        let spanStart = 0;
+        for (let i = 0; i < hits.length; i++) {
+          const prevW = winding;
+          winding += hits[i].dir;
+          if (prevW === 0 && winding !== 0) {
+            spanStart = hits[i].x;
+          } else if (prevW !== 0 && winding === 0) {
+            const xA = Math.max(minX, spanStart);
+            const xB = Math.min(maxX + 1, hits[i].x);
+            if (xB <= xA) continue;
+
+            const ixA = Math.floor(xA);
+            const ixB = Math.floor(xB);
+            if (ixA === ixB) {
+              if (ixA >= minX && ixA <= maxX) covRow[ixA - minX] += xB - xA;
+            } else {
+              if (ixA >= minX && ixA <= maxX) covRow[ixA - minX] += ixA + 1 - xA;
+              for (let px = Math.max(minX, ixA + 1); px < Math.min(maxX + 1, ixB); px++) {
+                covRow[px - minX] += 1;
+              }
+              if (ixB >= minX && ixB <= maxX) covRow[ixB - minX] += xB - ixB;
+            }
+          }
+        }
+      }
+
+      for (let i = 0; i < spanW; i++) {
+        if (covRow[i] > 0) {
+          const a = Math.min(255, Math.round((covRow[i] / subRows) * alpha));
+          this.blendPixel(minX + i, py, r, g, b, a);
+        }
+      }
+    }
+  }
+
+  measureText(text, scale = 3) {
+    const str = String(text || '');
+    if (!str.length) return 0;
+    if (loadedFont) {
+      return Math.round(loadedFont.getAdvanceWidth(str, scaleToFontSize(scale)));
+    }
     return str.length * (6 * scale) - scale;
   }
 
   drawText(text, x, y, scale = 3, hex = '#F8FAFC', align = 'left') {
+    if (loadedFont) {
+      return this.drawFontText(text, x, y, scaleToFontSize(scale), hex, align, 255);
+    }
+    return this.drawBitmapText(text, x, y, scale, hex, align);
+  }
+
+  drawBitmapText(text, x, y, scale = 3, hex = '#F8FAFC', align = 'left') {
     const str = String(text || '').toUpperCase();
     const [r, g, b] = parseHex(hex);
-    const totalW = this.measureText(str, scale);
-    let cursorX = align === 'center' ? Math.round(x - totalW / 2) : align === 'right' ? Math.round(x - totalW) : Math.round(x);
+    const totalW = str.length * (6 * scale) - scale;
+    let cursorX =
+      align === 'center' ? Math.round(x - totalW / 2) : align === 'right' ? Math.round(x - totalW) : Math.round(x);
 
     for (const ch of str) {
       const glyph = FONT_5X7[ch] || FONT_5X7[' '];
@@ -281,15 +473,15 @@ class PixelCanvas {
     const stride = this.width * 4;
     const raw = Buffer.alloc((stride + 1) * this.height);
     for (let y = 0; y < this.height; y++) {
-      raw[y * (stride + 1)] = 0; // Filter type 0 (None)
+      raw[y * (stride + 1)] = 0;
       this.buf.copy(raw, y * (stride + 1) + 1, y * stride, (y + 1) * stride);
     }
 
     const ihdr = Buffer.alloc(13);
     ihdr.writeUInt32BE(this.width, 0);
     ihdr.writeUInt32BE(this.height, 4);
-    ihdr[8] = 8; // bit depth
-    ihdr[9] = 6; // RGBA
+    ihdr[8] = 8;
+    ihdr[9] = 6;
     ihdr[10] = 0;
     ihdr[11] = 0;
     ihdr[12] = 0;
