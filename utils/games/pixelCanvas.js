@@ -338,6 +338,180 @@ class PixelCanvas {
     }
   }
 
+  fillLinearGradientRect(x, y, w, h, radius, hex1, hex2, angleDeg = 135, alpha = 255) {
+    const [r1, g1, b1] = parseHex(hex1);
+    const [r2, g2, b2] = parseHex(hex2);
+    const rad = Math.min(radius, w / 2, h / 2);
+    const theta = (angleDeg * Math.PI) / 180;
+    const cos = Math.cos(theta);
+    const sin = Math.sin(theta);
+    const cx0 = x + w / 2;
+    const cy0 = y + h / 2;
+    const span = Math.abs(w * cos) + Math.abs(h * sin) || 1;
+
+    const x0 = Math.max(0, Math.floor(x));
+    const y0 = Math.max(0, Math.floor(y));
+    const x1 = Math.min(this.width - 1, Math.ceil(x + w));
+    const y1 = Math.min(this.height - 1, Math.ceil(y + h));
+
+    for (let py = y0; py <= y1; py++) {
+      for (let px = x0; px <= x1; px++) {
+        const cx = px + 0.5;
+        const cy = py + 0.5;
+        const dx = Math.max(x + rad - cx, 0, cx - (x + w - rad));
+        const dy = Math.max(y + rad - cy, 0, cy - (y + h - rad));
+        const dist = Math.hypot(dx, dy) - rad;
+        if (dist >= 0.5) continue;
+
+        const edge = dist <= -0.5 ? 1 : 0.5 - dist;
+        const proj = ((cx - cx0) * cos + (cy - cy0) * sin) / span + 0.5;
+        const t = Math.max(0, Math.min(1, proj));
+        const r = Math.round(r1 + (r2 - r1) * t);
+        const g = Math.round(g1 + (g2 - g1) * t);
+        const b = Math.round(b1 + (b2 - b1) * t);
+        this.blendPixel(px, py, r, g, b, Math.round(alpha * edge));
+      }
+    }
+  }
+
+  fillRadialGlow(cx, cy, radius, hex, maxAlpha = 140) {
+    const [r, g, b] = parseHex(hex);
+    const x0 = Math.max(0, Math.floor(cx - radius));
+    const y0 = Math.max(0, Math.floor(cy - radius));
+    const x1 = Math.min(this.width - 1, Math.ceil(cx + radius));
+    const y1 = Math.min(this.height - 1, Math.ceil(cy + radius));
+
+    for (let py = y0; py <= y1; py++) {
+      for (let px = x0; px <= x1; px++) {
+        const d = Math.hypot(px + 0.5 - cx, py + 0.5 - cy) / radius;
+        if (d >= 1) continue;
+        // Smooth quadratic falloff for soft neon/ambient bloom
+        const falloff = (1 - d) * (1 - d);
+        this.blendPixel(px, py, r, g, b, Math.round(maxAlpha * falloff));
+      }
+    }
+  }
+
+  fillEllipse(cx, cy, rx, ry, hex, alpha = 255) {
+    const [r, g, b] = parseHex(hex);
+    const x0 = Math.max(0, Math.floor(cx - rx - 1));
+    const y0 = Math.max(0, Math.floor(cy - ry - 1));
+    const x1 = Math.min(this.width - 1, Math.ceil(cx + rx + 1));
+    const y1 = Math.min(this.height - 1, Math.ceil(cy + ry + 1));
+
+    for (let py = y0; py <= y1; py++) {
+      for (let px = x0; px <= x1; px++) {
+        const ux = (px + 0.5 - cx) / rx;
+        const uy = (py + 0.5 - cy) / ry;
+        const d = Math.hypot(ux, uy);
+        if (d <= 0.96) this.blendPixel(px, py, r, g, b, alpha);
+        else if (d < 1.04) this.blendPixel(px, py, r, g, b, Math.round(alpha * ((1.04 - d) / 0.08)));
+      }
+    }
+  }
+
+  strokeArc(cx, cy, radius, thickness, startDeg, endDeg, hex, alpha = 255) {
+    const [r, g, b] = parseHex(hex);
+    const half = thickness / 2;
+    const x0 = Math.max(0, Math.floor(cx - radius - half - 2));
+    const y0 = Math.max(0, Math.floor(cy - radius - half - 2));
+    const x1 = Math.min(this.width - 1, Math.ceil(cx + radius + half + 2));
+    const y1 = Math.min(this.height - 1, Math.ceil(cy + radius + half + 2));
+
+    const norm = (deg) => ((deg % 360) + 360) % 360;
+    const s = norm(startDeg);
+    const sweep = Math.max(0, Math.min(360, endDeg - startDeg));
+    if (sweep <= 0) return;
+
+    for (let py = y0; py <= y1; py++) {
+      for (let px = x0; px <= x1; px++) {
+        const dx = px + 0.5 - cx;
+        const dy = py + 0.5 - cy;
+        const dist = Math.abs(Math.hypot(dx, dy) - radius) - half;
+        if (dist >= 0.5) continue;
+
+        let deg = (Math.atan2(dy, dx) * 180) / Math.PI;
+        deg = norm(deg);
+        const delta = norm(deg - s);
+        if (delta > sweep) continue;
+
+        const edge = dist <= -0.5 ? 1 : 0.5 - dist;
+        this.blendPixel(px, py, r, g, b, Math.round(alpha * edge));
+      }
+    }
+
+    // Rounded endcaps for crisp modern gauges
+    const sRad = (startDeg * Math.PI) / 180;
+    const eRad = (endDeg * Math.PI) / 180;
+    this.fillCircle(cx + Math.cos(sRad) * radius, cy + Math.sin(sRad) * radius, half, hex, alpha);
+    this.fillCircle(cx + Math.cos(eRad) * radius, cy + Math.sin(eRad) * radius, half, hex, alpha);
+  }
+
+  fillPolygon(points, hex, alpha = 255) {
+    if (!Array.isArray(points) || points.length < 3) return;
+    const [r, g, b] = parseHex(hex);
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (const [px, py] of points) {
+      if (px < minX) minX = px;
+      if (px > maxX) maxX = px;
+      if (py < minY) minY = py;
+      if (py > maxY) maxY = py;
+    }
+
+    const x0 = Math.max(0, Math.floor(minX));
+    const y0 = Math.max(0, Math.floor(minY));
+    const x1 = Math.min(this.width - 1, Math.ceil(maxX));
+    const y1 = Math.min(this.height - 1, Math.ceil(maxY));
+    const n = points.length;
+    const sub = 2;
+
+    for (let py = y0; py <= y1; py++) {
+      for (let px = x0; px <= x1; px++) {
+        let inside = 0;
+        for (let sy = 0; sy < sub; sy++) {
+          for (let sx = 0; sx < sub; sx++) {
+            const tx = px + (sx + 0.5) / sub;
+            const ty = py + (sy + 0.5) / sub;
+            let odd = false;
+            for (let i = 0, j = n - 1; i < n; j = i++) {
+              const [xi, yi] = points[i];
+              const [xj, yj] = points[j];
+              if (yi > ty !== yj > ty && tx < ((xj - xi) * (ty - yi)) / (yj - yi) + xi) {
+                odd = !odd;
+              }
+            }
+            if (odd) inside++;
+          }
+        }
+        if (inside > 0) {
+          this.blendPixel(px, py, r, g, b, Math.round((alpha * inside) / (sub * sub)));
+        }
+      }
+    }
+  }
+
+  drawStar(cx, cy, outerR, innerR, numPoints, hex, alpha = 255) {
+    const pts = [];
+    const total = numPoints * 2;
+    for (let i = 0; i < total; i++) {
+      const r = i % 2 === 0 ? outerR : innerR;
+      const a = (i * Math.PI) / numPoints - Math.PI / 2;
+      pts.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]);
+    }
+    this.fillPolygon(pts, hex, alpha);
+  }
+
+  drawGlassPanel(x, y, w, h, radius, fillHex = '#151E33', borderHex = '#FFFFFF', fillAlpha = 195) {
+    this.fillRoundedRect(x + 2, y + 4, w, h, radius, '#04070E', 110);
+    this.fillRoundedRect(x, y, w, h, radius, fillHex, fillAlpha);
+    // Subtle top gloss highlight
+    this.fillRoundedRect(x + 2, y + 1, w - 4, Math.max(2, Math.round(h * 0.14)), radius, '#FFFFFF', 14);
+    this.strokeRoundedRect(x, y, w, h, radius, 1.4, borderHex, 75);
+  }
+
   measureFontText(text, fontSize = 20) {
     const str = String(text || '');
     if (!str.length) return 0;

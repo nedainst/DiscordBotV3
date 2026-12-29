@@ -270,6 +270,7 @@ function buildPetPayload(guildId, user, notice = null) {
 
   const file = renderPetCard({
     petName: pet.name,
+    speciesKey: sp.key,
     speciesLabel: sp.label,
     stageLabel,
     level: pet.level,
