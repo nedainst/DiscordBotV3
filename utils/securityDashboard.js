@@ -4,9 +4,11 @@ const {
   ButtonBuilder,
   ButtonStyle,
   ChannelSelectMenuBuilder,
+  RoleSelectMenuBuilder,
   ChannelType,
 } = require('discord.js');
 const { getServerConfig } = require('../config/database.js');
+const { getTrapActionMeta } = require('./spamTrapManager.js');
 const config = require('../config.json');
 
 /**
@@ -37,8 +39,11 @@ function buildSecurityDashboard(guildId, guild) {
         inline: true,
       },
       {
-        name: '🪤 Channel Jebakan Anti-Link (Trap Kick)',
-        value: `**Status:** ${serverConfig.trapChannelEnabled ? '🟢 Aktif (Auto-Kick)' : '🔴 Nonaktif'}\n**Channel:** ${trapChanText}`,
+        name: 'Spam Trap (Honeypot)',
+        value:
+          `**Status:** ${serverConfig.trapChannelEnabled ? `Aktif (${getTrapActionMeta(serverConfig.trapAction).label})` : 'Nonaktif'}\n` +
+          `**Channel:** ${trapChanText}\n` +
+          `**Tertangkap:** \`${serverConfig.trapStats?.caughtCount || 0}\``,
         inline: true,
       },
       {
@@ -169,71 +174,107 @@ function buildTrapChannelDashboard(guildId, guild) {
   const serverConfig = getServerConfig(guildId);
 
   const isEnabled = Boolean(serverConfig.trapChannelEnabled);
+  const actionMeta = getTrapActionMeta(serverConfig.trapAction);
+  const dmEnabled = serverConfig.trapDmUser !== false;
   const trapChanText = serverConfig.trapChannel ? `<#${serverConfig.trapChannel}>` : '`Belum dipilih`';
-  const logChanText = serverConfig.logChannel ? `<#${serverConfig.logChannel}>` : '`Belum diatur`';
+  const logChanId = serverConfig.logSecurityChannel || serverConfig.logChannel;
+  const logChanText = logChanId ? `<#${logChanId}>` : '`Belum diatur`';
+  const whitelistRoles = Array.isArray(serverConfig.trapWhitelistRoles) ? serverConfig.trapWhitelistRoles : [];
+  const whitelistText = whitelistRoles.length > 0 ? whitelistRoles.map((r) => `<@&${r}>`).join(', ') : '`Hanya Admin & Mod`';
+  const stats = serverConfig.trapStats || { caughtCount: 0, recent: [] };
+  const lastCatch = stats.recent?.[0];
+  const lastCatchText = lastCatch
+    ? `**${lastCatch.tag}** (<t:${Math.floor(lastCatch.at / 1000)}:R>)`
+    : '`Belum ada`';
 
   const embed = new EmbedBuilder()
-    .setColor(isEnabled ? config.colors.danger : config.colors.warning)
-    .setTitle('⚠️ PERINGATAN KEAMANAN: Channel Jebakan Anti-Link (Trap Auto-Kick)')
+    .setColor(isEnabled ? '#EF4444' : '#2B2D31')
+    .setAuthor({
+      name: `${guild.name} • Keamanan Server`,
+      iconURL: guild.iconURL({ dynamic: true }) || undefined,
+    })
+    .setTitle('Spam Trap (Honeypot)')
     .setDescription(
-      `Fitur ini berfungsi sebagai **Jebakan Honeypot** untuk membasmi akun bot penyebar link/spam secara seketika.\n\n` +
-      `> ⚠️ **PERHATIAN PENTING SEBELUM MENGAKTIFKAN:**\n` +
-      `> • Setiap member reguler yang mengirimkan **PESAN ATAU LINK APAPUN** di channel ini akan **LANGSUNG DI-KICK DARI SERVER** secara otomatis!\n` +
-      `> • Bot akan otomatis menghapus pesan pelanggar, mengirimkan alasan kick melalui DM, dan mencatatnya ke channel log audit.\n` +
-      `> • Administrator dan Moderator tidak akan terkena kick.\n` +
-      `> • Pastikan Anda memasang pengumuman atau menamai channel dengan jelas (contoh: \`#dilarang-kirim-apapun\` atau \`#anti-link-trap\`) agar member tidak salah ketik.`
+      'Saluran jebakan otomatis untuk menangkap akun spam, bot, dan penyebar link phising seketika.\n' +
+      `Tindakan aktif: **${actionMeta.label}** — *${actionMeta.short}*.`
     )
     .addFields(
-      {
-        name: '📊 Status Fitur',
-        value: isEnabled
-          ? '🟢 **AKTIF — Trap Auto-Kick Sedang Bekerja!**'
-          : '🔴 **NONAKTIF — Belum ada auto-kick**',
-        inline: false,
-      },
-      { name: '📍 Channel Jebakan Terpilih', value: trapChanText, inline: true },
-      { name: '📋 Pencatatan Log Audit', value: logChanText, inline: true }
+      { name: 'Status', value: isEnabled ? '`Aktif`' : '`Nonaktif`', inline: true },
+      { name: 'Saluran Jebakan', value: trapChanText, inline: true },
+      { name: 'Log Audit', value: logChanText, inline: true },
+      { name: 'Tindakan Otomatis', value: `\`${actionMeta.label}\``, inline: true },
+      { name: 'Notifikasi DM', value: dmEnabled ? '`Aktif`' : '`Nonaktif`', inline: true },
+      { name: 'Total Tertangkap', value: `\`${stats.caughtCount || 0} akun\``, inline: true },
+      { name: 'Role Kebal (Whitelist)', value: whitelistText, inline: true },
+      { name: 'Deteksi Terakhir', value: lastCatchText, inline: true }
     )
-    .setFooter({ text: 'Pilih channel di bawah, lalu klik konfirmasi untuk mengaktifkan.' })
-    .setTimestamp();
+    .setFooter({ text: 'Pilih saluran atau klik Auto-Setup untuk membuat & memasang jebakan otomatis.' });
 
-  // Dropdown Pilih Channel Trap
   const trapSelect = new ChannelSelectMenuBuilder()
     .setCustomId('sec_cfg_select_trap_channel')
-    .setPlaceholder('📍 Pilih channel yang dijadikan jebakan trap kick...')
+    .setPlaceholder('Pilih saluran jebakan (Honeypot)...')
     .setChannelTypes(ChannelType.GuildText)
     .setMaxValues(1);
+  if (serverConfig.trapChannel && guild.channels.cache.has(serverConfig.trapChannel)) {
+    trapSelect.setDefaultChannels(serverConfig.trapChannel);
+  }
 
-  const rowSelect = new ActionRowBuilder().addComponents(trapSelect);
+  const whitelistSelect = new RoleSelectMenuBuilder()
+    .setCustomId('sec_cfg_select_trap_whitelist')
+    .setPlaceholder('Pilih role kebal / whitelist (opsional, maks 5)...')
+    .setMinValues(0)
+    .setMaxValues(5);
 
-  // Tombol Aksi Konfirmasi
-  const rowBtns = new ActionRowBuilder().addComponents(
+  const rowToggles = new ActionRowBuilder().addComponents(
+    isEnabled
+      ? new ButtonBuilder()
+          .setCustomId('sec_btn_disable_trap')
+          .setLabel('Matikan Trap')
+          .setStyle(ButtonStyle.Secondary)
+      : new ButtonBuilder()
+          .setCustomId('sec_btn_confirm_trap')
+          .setLabel('Aktifkan Trap')
+          .setStyle(ButtonStyle.Danger)
+          .setDisabled(!serverConfig.trapChannel),
     new ButtonBuilder()
-      .setCustomId('sec_btn_confirm_trap')
-      .setLabel('Saya Paham, Aktifkan Auto-Kick')
-      .setStyle(ButtonStyle.Danger)
-      .setEmoji('⚠️')
-      .setDisabled(!serverConfig.trapChannel || isEnabled),
+      .setCustomId('sec_btn_trap_cycle_action')
+      .setLabel(`Sanksi: ${actionMeta.label}`)
+      .setStyle(ButtonStyle.Primary),
     new ButtonBuilder()
-      .setCustomId('sec_btn_disable_trap')
-      .setLabel('Matikan Auto-Kick')
-      .setStyle(ButtonStyle.Secondary)
-      .setEmoji('⏹️')
-      .setDisabled(!isEnabled),
+      .setCustomId('sec_btn_trap_toggle_dm')
+      .setLabel(`DM: ${dmEnabled ? 'ON' : 'OFF'}`)
+      .setStyle(dmEnabled ? ButtonStyle.Primary : ButtonStyle.Secondary),
+    new ButtonBuilder()
+      .setCustomId('sec_btn_trap_autosetup')
+      .setLabel('Auto-Setup 1-Klik')
+      .setStyle(ButtonStyle.Success)
+  );
+
+  const rowActions = new ActionRowBuilder().addComponents(
     new ButtonBuilder()
       .setCustomId('sec_btn_send_trap_warning')
-      .setLabel('Kirim Peringatan ke Channel')
-      .setStyle(ButtonStyle.Primary)
-      .setEmoji('📢')
+      .setLabel('Pasang Pesan Peringatan')
+      .setStyle(ButtonStyle.Secondary)
       .setDisabled(!serverConfig.trapChannel),
+    new ButtonBuilder()
+      .setCustomId('sec_btn_trap_history')
+      .setLabel('Riwayat Tertangkap')
+      .setStyle(ButtonStyle.Secondary),
     new ButtonBuilder()
       .setCustomId('sec_btn_back_to_sec')
       .setLabel('Kembali')
       .setStyle(ButtonStyle.Secondary)
-      .setEmoji('⬅️')
   );
 
-  return { embed, components: [rowSelect, rowBtns] };
+  return {
+    embed,
+    components: [
+      new ActionRowBuilder().addComponents(trapSelect),
+      new ActionRowBuilder().addComponents(whitelistSelect),
+      rowToggles,
+      rowActions,
+    ],
+  };
 }
 
 module.exports = {

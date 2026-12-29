@@ -1,6 +1,7 @@
 const { MessageFlags, PermissionFlagsBits } = require('discord.js');
 const { updateServerConfig, getServerConfig } = require('../../config/database.js');
 const { buildTrapChannelDashboard } = require('../../utils/securityDashboard.js');
+const { getTrapActionMeta } = require('../../utils/spamTrapManager.js');
 const BotEmbed = require('../../utils/embedBuilder.js');
 
 module.exports = {
@@ -11,18 +12,26 @@ module.exports = {
 
     if (!serverConfig.trapChannel) {
       return interaction.reply({
-        embeds: [BotEmbed.warning('Channel Belum Dipilih', 'Silakan pilih channel jebakan terlebih dahulu pada dropdown!')],
+        embeds: [BotEmbed.warning('Channel Belum Dipilih', 'Silakan pilih channel jebakan terlebih dahulu pada dropdown.')],
         flags: MessageFlags.Ephemeral,
       });
     }
 
+    const actionMeta = getTrapActionMeta(serverConfig.trapAction);
     const botMember = interaction.guild.members.me;
-    if (!botMember.permissions.has(PermissionFlagsBits.KickMembers) || !botMember.permissions.has(PermissionFlagsBits.ManageMessages)) {
+    const neededPerm =
+      actionMeta.key === 'timeout'
+        ? PermissionFlagsBits.ModerateMembers
+        : actionMeta.key === 'ban' || actionMeta.key === 'softban'
+          ? PermissionFlagsBits.BanMembers
+          : PermissionFlagsBits.KickMembers;
+
+    if (!botMember.permissions.has(neededPerm) || !botMember.permissions.has(PermissionFlagsBits.ManageMessages)) {
       return interaction.reply({
         embeds: [
           BotEmbed.error(
             'Izin Bot Tidak Cukup',
-            'Bot membutuhkan izin **Kick Members** (Keluarkan Anggota) dan **Manage Messages** (Kelola Pesan) untuk menjalankan fitur trap kick ini!'
+            `Mode **${actionMeta.label}** membutuhkan izin **Manage Messages** serta izin moderasi yang sesuai (Timeout / Kick / Ban Members).`
           ),
         ],
         flags: MessageFlags.Ephemeral,
@@ -32,7 +41,6 @@ module.exports = {
     updateServerConfig(interaction.guildId, { trapChannelEnabled: true });
 
     const dashboard = buildTrapChannelDashboard(interaction.guildId, interaction.guild);
-
     await interaction.update({
       embeds: [dashboard.embed],
       components: dashboard.components,
@@ -41,9 +49,8 @@ module.exports = {
     await interaction.followUp({
       embeds: [
         BotEmbed.success(
-          'Trap Auto-Kick Berhasil Diaktifkan!',
-          `Fitur honeypot trap kini telah **AKTIF** di channel <#${serverConfig.trapChannel}>.\n\n` +
-            `🚨 **Perhatian:** Setiap member biasa yang mengirim pesan atau link apapun di channel tersebut akan **langsung di-kick otomatis** dari server!`
+          'Spam Trap Aktif',
+          `Honeypot aktif di <#${serverConfig.trapChannel}> dengan tindakan **${actionMeta.label}**.`
         ),
       ],
       flags: MessageFlags.Ephemeral,

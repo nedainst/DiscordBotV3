@@ -234,7 +234,17 @@ function getServerConfig(guildId) {
     confessionOptOutUsers: Array.isArray(server.confessionOptOutUsers) ? server.confessionOptOutUsers : [],
     confessionBannedUsers: Array.isArray(server.confessionBannedUsers) ? server.confessionBannedUsers : [],
     trapChannel: server.trapChannel || null,
-    trapChannelEnabled: server.trapChannelEnabled || false,
+    trapChannelEnabled: Boolean(server.trapChannelEnabled),
+    trapAction: ['timeout', 'kick', 'softban', 'ban'].includes(server.trapAction) ? server.trapAction : 'kick',
+    trapDmUser: server.trapDmUser !== undefined ? Boolean(server.trapDmUser) : true,
+    trapWhitelistRoles: Array.isArray(server.trapWhitelistRoles) ? server.trapWhitelistRoles : [],
+    trapWarningMessageId: server.trapWarningMessageId || null,
+    trapStats: server.trapStats && typeof server.trapStats === 'object'
+      ? {
+          caughtCount: Number(server.trapStats.caughtCount) || 0,
+          recent: Array.isArray(server.trapStats.recent) ? server.trapStats.recent : [],
+        }
+      : { caughtCount: 0, recent: [] },
     tempVoiceMasterChannel: server.tempVoiceMasterChannel || null,
     tempVoiceCategory: server.tempVoiceCategory || null,
     tempVoiceEnabled: server.tempVoiceEnabled !== undefined ? server.tempVoiceEnabled : false,

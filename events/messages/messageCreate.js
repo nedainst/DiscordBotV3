@@ -22,6 +22,7 @@ const { trackMessageForDrop } = require('../../utils/chatDropManager.js');
 const { handleChannelActivity: handleStickyActivity } = require('../../utils/stickyMessageManager.js');
 const { touchTicketActivity } = require('../../utils/ticketManager.js');
 const { socialEmbedManager } = require('../../utils/socialEmbed/socialEmbedManager.js');
+const { handleTrapTrigger } = require('../../utils/spamTrapManager.js');
 
 // Memory tracker untuk deteksi spam per user: userId -> Array of timestamps
 const userMessageMap = new Map();
@@ -51,6 +52,12 @@ module.exports = {
 
     // Dapatkan konfigurasi server instan dari memory cache
     const serverConfig = getServerConfig(message.guild.id);
+
+    // Honeypot / Spam Trap intercept (prioritas tertinggi sebelum XP, AFK, Quest, dll.)
+    if (serverConfig.trapChannel && serverConfig.trapChannelEnabled && message.channel.id === serverConfig.trapChannel) {
+      const trapped = await handleTrapTrigger(message, serverConfig);
+      if (trapped) return;
+    }
 
     // SISTEM AFK (Away From Keyboard)
     // 1. Cek jika pengirim pesan sebelumnya berstatus AFK
@@ -212,7 +219,6 @@ module.exports = {
 
     // Fast-Exit: Jika tidak ada fitur keamanan pesan yang aktif di server ini, lewati langsung (Hemat CPU 80%!)
     const hasActiveSecurity =
-      (serverConfig.trapChannel && serverConfig.trapChannelEnabled) ||
       serverConfig.antiPhishing ||
       serverConfig.antiInvite ||
       serverConfig.antiBadwords ||
@@ -230,56 +236,6 @@ module.exports = {
       member.permissions.has(PermissionFlagsBits.Administrator) ||
       member.permissions.has(PermissionFlagsBits.ManageGuild) ||
       member.permissions.has(PermissionFlagsBits.ManageMessages);
-
-    // 0. SISTEM TRAP / HONEYPOT CHANNEL KHUSUS (AUTO-KICK APAPUN PESANNYA)
-    if (serverConfig.trapChannel && serverConfig.trapChannelEnabled && message.channel.id === serverConfig.trapChannel) {
-      if (!isAdminOrMod) {
-        try {
-          await message.delete().catch(() => {});
-
-          if (member.kickable) {
-            await member.send({
-              embeds: [
-                BotEmbed.error(
-                  'Dikeluarkan dari Server (Auto-Kick)',
-                  `Anda telah dikeluarkan (**di-kick**) dari server **${message.guild.name}** karena mengirim pesan di saluran terlarang / trap channel (<#${message.channel.id}>).\n` +
-                  `Saluran tersebut diawasi ketat dan dilarang mengirimkan pesan atau link apapun.`
-                ),
-              ],
-            }).catch(() => {});
-
-            await member.kick('Mengirim pesan di Channel Terlarang / Trap Anti-Link');
-
-            const kickAlert = await message.channel.send({
-              content: `🚨 **${message.author.tag}** telah otomatis **DI-KICK** dari server karena mengirim pesan di channel terlarang ini!`,
-            });
-            setTimeout(() => kickAlert.delete().catch(() => {}), 5000);
-
-            if (serverConfig.logChannel) {
-              const logChan = message.guild.channels.cache.get(serverConfig.logChannel);
-              if (logChan) {
-                const logEmbed = BotEmbed.securityLog(
-                  'Eksekusi Trap Channel (Instant Kick)',
-                  message.author,
-                  message.channel,
-                  `**Pesan Pelanggar:**\n\`\`\`${message.content.substring(0, 500) || '_Tanpa teks (file/media)_'}\`\`\`\n**Tindakan:** Member langsung di-kick otomatis dari server.`,
-                  message.guild
-                );
-                logChan.send({ embeds: [logEmbed] }).catch(() => {});
-              }
-            }
-          } else {
-            const failAlert = await message.channel.send({
-              content: `⚠️ ${message.author}, dilarang mengirim pesan di channel ini! (Gagal kick: Posisi role bot tidak cukup tinggi).`,
-            });
-            setTimeout(() => failAlert.delete().catch(() => {}), 5000);
-          }
-        } catch (trapErr) {
-          console.error('[TRAP CHANNEL ERROR]', trapErr);
-        }
-        return;
-      }
-    }
 
     // 1. SISTEM PROTEKSI ANTI-PHISHING & SCAM LINK (Prioritas Tertinggi)
     if (serverConfig.antiPhishing && !isAdminOrMod && message.content) {
